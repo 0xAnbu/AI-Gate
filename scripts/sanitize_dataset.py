@@ -39,48 +39,91 @@ INVENTORY = Path("data/processed/dataset_sessions.tsv")
 
 
 def migrate() -> int:
+    """Migrate v1 manifests that do not have a v2 counterpart yet.
+
+    No se rehace una migración ya escrita: el v1 es evidencia inmutable y el v2
+    guarda el backfill. Para regenerar uno, borra su v2 y vuelve a ejecutar.
+    """
     sources = [
         path for path in sorted(V1_DIR.glob("*.yaml")) if path.parent == V1_DIR and path.is_file()
     ]
+    written = 0
     for path in sources:
+        destination = V2_DIR / f"{path.stem}.yaml"
+        if destination.is_file():
+            continue
         migrate_file(path, V2_DIR)
-    print(f"Manifiestos v1 migrados: {len(sources)} → {V2_DIR}")
-    return len(sources)
+        written += 1
+    print(f"Manifiestos v1 migrados: {written} (ya migrados: {len(sources) - written}) → {V2_DIR}")
+    return written
 
 
 def controls() -> int:
-    written = 0
+    """Generate v2 manifests for controls that do not have one yet.
+
+    No se rehace uno existente: el manifiesto guarda el backfill y el estado de
+    aceptación, incluida una cuarentena por falta de tráfico.
+    """
+    written = existing = 0
     for directory in sorted(CONTROLS_DIR.iterdir()):
         metadata = directory / "control.tsv"
         if not metadata.is_file():
             continue
+        destination = V2_DIR / f"{directory.name}.yaml"
+        if destination.is_file():
+            existing += 1
+            continue
         record = control_record(directory, PROCESSED)
-        write_manifest_v2(V2_DIR / f"{record['session_id']}.yaml", record)
+        write_manifest_v2(destination, record)
         written += 1
-    print(f"Manifiestos v2 de control generados: {written}")
+    print(f"Manifiestos v2 de control generados: {written} (ya existentes: {existing})")
     return written
+
+
+def quarantine(path: Path, record: dict, reason: str) -> None:
+    """Exclude a session from the dataset, recording why."""
+    updated = dict(record)
+    updated["acceptance"] = {
+        "valid": False,
+        "reason": reason,
+        "accepted_at_utc": None,
+        "source": "backfill",
+    }
+    anomalies = list(updated.get("anomalies") or [])
+    if reason not in anomalies:
+        anomalies.append(reason)
+    updated["anomalies"] = anomalies
+    write_manifest_v2(path, updated)
 
 
 def materialize() -> int:
     """Generate Zeek logs for accepted sessions that do not have them yet.
 
     Es el único paso que ejecuta Zeek, y solo sobre PCAP ya capturados. No
-    modifica manifiestos ni el inventario.
+    modifica manifiestos salvo para excluir una captura sin tráfico: una sesión
+    sin flujos no es una muestra, es un hueco.
     """
-    created = 0
+    created = quarantined = 0
     for path in sorted(V2_DIR.glob("*.yaml")):
         record = load_manifest_v2(path)
+        if not record["acceptance"]["valid"]:
+            continue
         logdir = PROCESSED / record["session_id"] / "zeek"
         if (logdir / "conn.log").is_file():
             continue
-        pcap = Path(record.get("pcap_file") or "")
+        pcap = Path(record.get("pcap_file") or "").resolve()
         if not pcap.is_file():
             print(f"OMITIDO {record['session_id']}: sin PCAP en {pcap}")
             continue
         logdir.mkdir(parents=True, exist_ok=True)
         subprocess.run(["zeek", "-C", "-r", str(pcap), "local"], cwd=logdir, check=True)
+        if not (logdir / "conn.log").is_file():
+            print(f"EXCLUIDO {record['session_id']}: la captura no contiene flujos")
+            quarantine(path, record, "no_traffic_captured")
+            quarantined += 1
+            continue
         created += 1
-    print(f"Sesiones materializadas con Zeek: {created}")
+    print(f"Sesiones materializadas con Zeek: {created} (excluidas sin tráfico: {quarantined})")
     return created
 
 

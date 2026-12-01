@@ -241,6 +241,8 @@ control() (
                 "  sudo ./scripts/lab_session.sh exec s01 -- $client" >&2
             control_client="$client"
             start_control "$id" CLIENT_RUNTIME_IDLE 600
+            # El id canónico es N-06; la variante vive en el método y en el nombre del directorio.
+            control_id="N-06"
             method="$client en reposo, ruta seleccionada a mano por el operador"
             ;;
         N-07)

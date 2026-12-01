@@ -961,11 +961,12 @@ Estas propuestas **no** están aceptadas y no deben citarse como decisiones del 
 
 | ID | Propuesta | Estado |
 |---|---|---|
-| P-11 | Re-capturar `N-05` con actividad humana real | Pendiente: requiere intervención del usuario |
-| P-12 | Ampliar `HUMAN_REFERENCE`, `AUTOMATION_NON_AI`, `CLIENT_RUNTIME_IDLE` y `BACKGROUND_NOISE` hasta tres sesiones independientes | Pendiente |
+| P-11 | Re-capturar `N-05` con actividad humana real | **Resuelta**: cinco sesiones manuales nuevas y la anterior conservada como limitación declarada (D-031) |
+| P-12 | Ampliar `HUMAN_REFERENCE`, `AUTOMATION_NON_AI`, `CLIENT_RUNTIME_IDLE` y `BACKGROUND_NOISE` hasta tres sesiones independientes | **Ejecutada** el 2026-12-01: 6 / 4 / 8 / 4 sesiones aceptadas |
 | P-13 | Incorporar ISCXVPN2016 Non-VPN como población externa no-agente | Pendiente de descarga y aprobación |
 | P-14 | Aplicar `sample_weight ∝ 1/rows_in_session` en la Entrega 5 | Pendiente: se decide tras medir el dataset final |
-| P-15 | Registrar `agent_client` de forma estructurada en controles re-capturados | Pendiente |
+| P-15 | Registrar `agent_client` de forma estructurada en controles re-capturados | **Ejecutada para N-06**; `N-01`…`N-05` y `N-07` siguen sin declararlo |
+| P-16 | Decidir qué actividad genera el ruido base de `N-01`: dos de tres capturas salieron con cero paquetes y se excluyeron | **Resuelta** (D-032): se queda como está y se declara la escasez |
 
 ---
 

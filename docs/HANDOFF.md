@@ -1,6 +1,6 @@
 # HANDOFF — AIGate
 
-> Punto exacto de reanudación tras el cierre correctivo de la Entrega 3.
+> Punto exacto de reanudación tras la ampliación de la Entrega 3.
 >
 > Actualizado: 2026-12-01
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
@@ -9,90 +9,78 @@
 
 ## ENTREGA ACTUAL
 
-**Entrega 3 — Dataset y exploración de datos: saneada y cerrada**, salvo la muestra externa.
+**Entrega 3 — Dataset y exploración: cerrada**, salvo la muestra externa (3.3).
 
 - 3.1 diseño: aprobada.
 - 3.2 laboratorio, recogida y exploración: completada.
-- Cierre correctivo (manifiesto v2, procedencia, integridad, features): **completado en esta tarea**.
-- 3.3 muestra externa ISCXVPN2016: **pendiente de decisión del usuario**.
+- Cierre correctivo y ampliación: **completados** (manifiesto v2, procedencia, integridad, features,
+  24 positivos nuevos y 22 controles nuevos).
+- 3.3 ISCXVPN2016: **pendiente de decisión**.
 
-Rama `entrega-3-recogida-de-datos`, HEAD `0de833b feat data capture`, PR **#2 «Entrega 3»** abierto.
-El trabajo de cierre correctivo está **sin commitear**: 3 ficheros modificados y 25 nuevos.
+Rama `entrega-3-recogida-de-datos`, HEAD `4a7ab4a data handling`, PR **#2 «Entrega 3»** abierto.
+Sin commitear: `docs/DATASET_CARD.md`, `docs/DECISIONS.md`, `docs/PROJECT_STATUS.md`,
+`docs/HANDOFF.md`, `scripts/dataset.sh`, `scripts/sanitize_dataset.py`,
+`src/aigate/capture/backfill.py`.
 
 ## ESTADO
 
-**Entrega 3 trazable; Entrega 4 preparada; entrenamiento no iniciado.**
+**Dataset completo para la Entrega 4; entrenamiento no iniciado.**
 
-- 52 manifiestos v2 (36 de matriz principal, 8 pilotos, 8 controles). Los 44 v1 siguen intactos.
-- Inventario de 44 sesiones y 727 flujos `conn`.
+- 98 manifiestos v2: 68 de agente (60 aceptadas + 8 pilotos) y 30 de control (28 aceptadas + 2
+  excluidas sin tráfico).
+- 88 sesiones en el inventario y **1.341 flujos** `conn`.
+- Cinco repeticiones por combinación de ruta y escenario: 4 × 3 × 5 = 60 positivos.
 - Procedencia exhaustiva: la suma por sesión iguala sus filas de `conn.log`.
-- `logs_sha256` en los 52 manifiestos y `verify` con 0 fallos.
-- Pipeline de features completo: contrato, parser Zeek, ventanas de 60 s y `X`/`y`/`groups`.
-- 107 tests en verde; `make check` limpio.
+- `logs_sha256` en los 98 manifiestos; `verify` con 0 fallos.
+- Pipeline de features completo: `X` (1.341, 11), `y` 1.014/327, 88 grupos.
+- 107 tests en verde.
 
 ## FUNCIONALIDADES COMPLETADAS
 
-1. Contrato experimental único en `config/routes.yaml` con los nombres canónicos.
-2. Manifiesto v2 para agentes, controles y pilotos, con migración determinista e idempotente.
+1. Contrato experimental único en `config/routes.yaml`.
+2. Manifiesto v2 para agentes, controles y pilotos, con migración no destructiva e idempotente.
 3. Backfill trazable de `logs_sha256`, `flow_provenance_counts` y `model_reported_raw`.
-4. Reglas de procedencia v1 ejecutables y exhaustivas.
-5. Integridad de logs con detección de manipulación.
-6. Inventario de solo lectura como único punto de entrada.
-7. Aceptación de manifiestos por parseo estructurado y escritura atómica.
-8. Contrato de features con allowlist, ventanas retrospectivas y anti-leakage.
-9. `N-05` ya no se automatiza: es actividad manual del operador.
+4. Materialización de logs Zeek separada del inventario, con cuarentena de capturas sin tráfico.
+5. Reglas de procedencia v1 ejecutables y exhaustivas.
+6. Integridad de logs con detección de manipulación.
+7. Inventario de solo lectura como único punto de entrada.
+8. Aceptación de manifiestos por parseo estructurado y escritura atómica.
+9. Contrato de features con allowlist, ventanas retrospectivas y anti-leakage.
+10. Guard del fixture antes de capturar `N-04`, `N-05`, `N-07` y los lotes `F3`.
+11. `N-05` manual por defecto y `N-06-manual` para el reposo con ruta elegida a mano.
+12. Repeticiones 1–9 en scripts y esquemas.
 
 ## ARCHIVOS CREADOS
 
 ```text
-config/routes.yaml
-config/provenance-rules-v1.yaml
-docs/FEATURES.md
+config/routes.yaml, config/provenance-rules-v1.yaml
+docs/FEATURES.md, docs/CAPTURE_PLAN.md
 scripts/sanitize_dataset.py
-src/aigate/capture/backfill.py
-src/aigate/capture/integrity.py
-src/aigate/capture/inventory.py
+src/aigate/capture/{backfill,integrity,inventory,migrate,provenance,routes}.py
 src/aigate/capture/manifest-v2.schema.json
-src/aigate/capture/migrate.py
-src/aigate/capture/provenance.py
-src/aigate/capture/routes.py
-src/aigate/features/dataset.py
-src/aigate/features/schema.py
-src/aigate/features/windows.py
-src/aigate/features/zeek.py
+src/aigate/features/{dataset,schema,windows,zeek}.py
 tests/unit/synthetic.py
-tests/unit/test_backfill.py
-tests/unit/test_dataset_features.py
-tests/unit/test_integrity.py
-tests/unit/test_inventory.py
-tests/unit/test_manifest_v2.py
-tests/unit/test_provenance.py
-tests/unit/test_routes.py
-tests/unit/test_windows.py
-tests/unit/test_zeek_parser.py
+tests/unit/test_{backfill,dataset_features,integrity,inventory,manifest_v2,provenance,routes,windows,zeek_parser}.py
 ```
 
 ## ARCHIVOS MODIFICADOS
 
 ```text
-docs/DATASET_CARD.md      estadísticas regeneradas desde artefactos
-docs/DECISIONS.md         D-022…D-030 y lista de pendientes actualizada
-docs/PROJECT_STATUS.md    auditoría, estado y criterios DONE
-docs/HANDOFF.md           este documento
-scripts/_dataset_review.py  aceptación estructurada + inventario read-only
-scripts/dataset.sh        N-04 automatizado y N-05 manual
+docs/{DATASET_CARD,DECISIONS,PROJECT_STATUS,HANDOFF,DATA_CAPTURE}.md
+scripts/{dataset.sh,_dataset_review.py,capture_session.sh}
+src/aigate/capture/{backfill.py,manifest-v1.schema.json,manifest-v2.schema.json}
 ```
 
-**Artefactos privados regenerados (ignorados por Git):** `data/manifests/v2/*.yaml` (52) y
-`data/processed/dataset_sessions.tsv` (44 filas).
+**Artefactos privados regenerados (ignorados por Git):** `data/manifests/v2/*.yaml` (98) y
+`data/processed/dataset_sessions.tsv` (88 filas).
 
 ## TESTS EJECUTADOS
 
 ```bash
 cd /home/kali/Development/Firewall/AI-Gate
 make check
-python scripts/sanitize_dataset.py all
-bash -n scripts/dataset.sh
+python scripts/sanitize_dataset.py all      # dos veces: la segunda debe dar 0 cambios
+python scripts/sanitize_dataset.py verify
 ```
 
 ## RESULTADOS
@@ -100,125 +88,46 @@ bash -n scripts/dataset.sh
 | Comprobación | Resultado real |
 |---|---|
 | `make check` | Ruff y formato correctos, **107 passed** |
-| `sanitize_dataset.py all` | 44 migrados, 8 controles, 52 backfilled, inventario 44, verify 0 fallos |
-| `build_dataset()` | `X` (727, 11), `y` 636/91, 44 grupos, columnas = `MODEL_FEATURES` |
-| Procedencia | 343 `PROVIDER_API`, 48 `PROVIDER_AUX`, 18 `TOOL_LOCAL`, 511 `UNKNOWN_IN_SESSION` (= 920 filas `conn`) |
-| `bash -n scripts/dataset.sh` | Sintaxis correcta |
-| Evidencia original | `data/manifests/*.yaml`, `data/raw/`, `command.stdout/stderr` sin tocar |
+| `sanitize_dataset.py all` (2.ª pasada) | 0 migrados, 0 controles, 0 materializadas, 0 backfill, inventario idéntico |
+| `verify` | **98 manifiestos, 0 fallos** |
+| `build_dataset()` | `X` (1.341, 11), `y` 1.014/327, 88 grupos |
+| Procedencia | 486 / 72 / 106 / 677 = 1.341 |
+| Cuarentenas | 2 `N-01` vacías, estables |
 
 ## PROBLEMAS CONOCIDOS
 
 | # | Problema | Impacto |
 |---|---|---|
-| 1 | 36 sesiones positivas frente a 8 negativas; `HUMAN_REFERENCE` y `AUTOMATION_NON_AI` con 1 sesión y 2 flujos | El test agrupado queda con 2–3 sesiones negativas |
-| 2 | La `N-05` ya capturada se generó con `curl` y Python accionados por el operador, no con actividad manual | Su etiqueta `HUMAN_REFERENCE` **no está respaldada** por la procedencia; ver intervención pendiente |
-| 3 | 511 de 920 flujos quedan `UNKNOWN_IN_SESSION` | Procedencia de grano grueso; consecuencia de no inventar atribución |
-| 4 | Claude Code no imprime el modelo: 12 sesiones sin `model_reported_raw` | Anomalía declarada en el manifiesto |
-| 5 | Cuatro pilotos sin PCAP | No reproducibles; excluidos y documentados |
-| 6 | ISCXVPN2016 sin descargar | Falta la referencia externa no-agente |
-| 7 | Trabajo de cierre sin commitear | No versionado hasta el commit del usuario |
+| 1 | `HUMAN_REFERENCE` no es homogénea: 1 de 6 sesiones es automatización con decisión del operador | Declarado en D-031; leerla como «actividad operada por una persona» |
+| 2 | `N-01` produce cero paquetes en 2 de 3 capturas | **Declarado (D-032)**: se queda como está, sin fabricar ruido |
+| 3 | `AUTOMATION_NON_AI`: 4 sesiones, 9 flujos | Condición negativa pequeña |
+| 4 | 677 de 1.341 flujos `UNKNOWN_IN_SESSION` | Procedencia de grano grueso |
+| 5 | 20 manifiestos sin `model_reported_raw` | Claude Code no imprime el modelo |
+| 6 | 4 pilotos sin PCAP, 3 sin `plan` | No reproducibles / ruta desconocida |
+| 7 | ISCXVPN2016 sin descargar | Falta la referencia externa no-agente |
+| 8 | 7 ficheros sin commitear | Fuera de Git y del PR #2 |
+| 9 | `ip_forward = 1` en el host | Estado del laboratorio sin restaurar |
 
 ## DECISIONES PENDIENTES
 
-1. Re-capturar `N-05` con actividad humana real (y decidir si la actual se re-etiqueta o se mantiene con la limitación declarada).
-2. Ampliar `HUMAN_REFERENCE`, `AUTOMATION_NON_AI`, `CLIENT_RUNTIME_IDLE` y `BACKGROUND_NOISE` hasta ≥3 sesiones independientes.
-3. ISCXVPN2016: solicitar la muestra o cerrar la Entrega 3 sin dataset externo.
-4. `sample_weight ∝ 1/rows_in_session` para la Entrega 5.
+1. ISCXVPN2016: **obtenido y no versionado**. No hace falta en la Entrega 3; entra cuando el pipeline
+   de features esté validado, en `data/external/` y con este mismo pipeline.
+2. `sample_weight ∝ 1/rows_in_session` para la Entrega 5.
+
+Resueltas: `HUMAN_REFERENCE` (D-031) y `BACKGROUND_NOISE` (D-032).
 
 ## INTERVENCIONES HUMANAS PENDIENTES
 
-Plan completo de ampliación en **[`docs/CAPTURE_PLAN.md`](CAPTURE_PLAN.md)**: 24 positivos nuevos
-(repeticiones 4 y 5) y 21 negativos nuevos, con comandos exactos, validación y criterios de repliegue.
+Ninguna captura. Solo dos acciones tuyas:
 
-| Control | Ahora | Objetivo | Nuevas |
-|---|---:|---:|---:|
-| `N-01` ruido base | 1 | 3 | 2 |
-| `N-02` DNS | 1 | 3 | 2 |
-| `N-03` TLS | 1 | 3 | 2 |
-| `N-04` automatización | 1 | 4 | 3 |
-| `N-05` humano real | 1 (no válida) | 4 | 4 |
-| `N-06` reposo, 2 por ruta | 3 | 8 | 5 |
-| `N-07` gestor de paquetes | 0 | 3 | 3 |
-
-Abajo queda el procedimiento detallado de `N-05`, que sigue siendo válido para sus cuatro
-repeticiones.
-
-## INTERVENCIÓN — N-05 / repetición 1 (actividad humana real)
-
-### Motivo
-
-`HUMAN_REFERENCE` debe contener actividad realizada por una persona. El script no puede generarla y
-la sesión actual se produjo con `curl` y Python accionados por el operador, así que no sirve como
-referencia humana.
-
-### Riesgo
-
-Requiere `sudo` para crear el namespace, capturar con `tcpdump` y aplicar NAT temporal. No toca las
-reglas globales del host más allá de `ip_forward` y la tabla `aigate_lab`, que se restauran al
-terminar.
-
-### Comando exacto
-
-```bash
-cd /home/kali/Development/Firewall/AI-Gate
-source .venv/bin/activate
-
-# 1. Comprobar estado limpio
-ip netns list; sysctl net.ipv4.ip_forward; sudo nft list tables
-
-# 2. Crear el laboratorio
-sudo ./scripts/lab_session.sh up s01 1
-
-# 3. Abrir la captura de control (300 s) — deja esta terminal esperando
-sudo ./scripts/dataset.sh controls N-05
-```
-
-### Qué debe hacer el usuario
-
-En **otra terminal**, trabajar a mano dentro del namespace, escribiendo las órdenes uno mismo:
-
-```bash
-sudo ./scripts/lab_session.sh exec s01 -- bash
-# dentro del namespace, por ejemplo:
-curl -sS http://10.203.1.1:8080/data        # necesita el fixture levantado
-dig api.deepseek.com A
-openssl s_client -connect api.anthropic.com:443 -servername api.anthropic.com -brief </dev/null
-```
-
-Sin scripts, sin `for`, sin ficheros de comandos: el objetivo es tráfico generado por una persona.
-
-### Resultado esperado
-
-- Un directorio nuevo en `data/raw/controls/<timestamp>-N-05-XXXXXX/` con `session.pcap`,
-  `control.tsv` y `tcpdump.log`.
-- `control.tsv` con `label = HUMAN_REFERENCE` y `method = actividad manual del operador dentro del namespace`.
-
-### Cómo verificarlo
-
-```bash
-ls -la data/raw/controls | tail -3
-cat data/raw/controls/*N-05*/control.tsv
-sudo ./scripts/lab_session.sh down s01
-ip netns list; sysctl net.ipv4.ip_forward   # esperado: sin ns, 0
-```
-
-Después, para incorporarla al dataset:
-
-```bash
-.venv/bin/python scripts/sanitize_dataset.py all
-```
-
-### Devuélveme
-
-La salida de `cat` del `control.tsv`, el recuento de paquetes (`tcpdump` lo imprime en `tcpdump.log`)
-y el resultado de `sanitize_dataset.py all`.
-
----
+1. Commit de los 7 ficheros y decisión de si amplían el PR #2 o van en uno nuevo.
+2. `sudo ./scripts/lab_session.sh down s01` para restaurar el host, y comprobar que
+   `sysctl net.ipv4.ip_forward` vuelve a `0`.
 
 ## SIGUIENTE ENTREGA
 
-**Entrega 4 — Feature engineering.** La infraestructura ya existe y está probada; lo que falta es
-validar el pipeline contra las sesiones reales y cerrar el esquema de datos con el usuario.
+**Entrega 4 — Feature engineering.** Infraestructura lista: lo que queda es medir el sesgo por sesión,
+decidir el peso y cerrar el esquema con el usuario antes de la Entrega 5.
 
 ## PRIMERA ACCIÓN RECOMENDADA
 
@@ -226,16 +135,27 @@ validar el pipeline contra las sesiones reales y cerrar el esquema de datos con 
 cd /home/kali/Development/Firewall/AI-Gate
 source .venv/bin/activate
 make check
-python scripts/sanitize_dataset.py all
+python scripts/sanitize_dataset.py verify
 python -c "import sys; sys.path.insert(0,'src'); \
+from collections import Counter; \
 from aigate.features.dataset import build_dataset, load_inventory; \
-X, y, groups = build_dataset(load_inventory()); print(X.shape, y.value_counts().to_dict(), groups.nunique())"
+X, y, g = build_dataset(load_inventory()); print(X.shape, dict(Counter(y.tolist())), g.nunique())"
 ```
 
-Debe imprimir `(727, 11) {1: 636, 0: 91} 44`. Si no coincide, el inventario y los manifiestos v2 se
-han desincronizado: vuelve a ejecutar `sanitize_dataset.py all` y revisa `verify`.
+Debe imprimir `(1341, 11) {1: 1014, 0: 327} 88`.
 
 ---
+
+## Recuperación del entorno
+
+```bash
+git switch entrega-3-recogida-de-datos
+git status --short --branch
+make check
+ip netns list                       # esperado: vacío
+sysctl net.ipv4.ip_forward          # esperado: 0
+awk -F'\t' 'NR>1{print $2}' data/processed/dataset_sessions.tsv | sort | uniq -c
+```
 
 ## Reglas para no romper el estado
 
@@ -248,5 +168,4 @@ han desincronizado: vuelve a ejecutar `sanitize_dataset.py all` y revisa `verify
 - No dividir una sesión entre entrenamiento y test.
 - No arreglar el desbalance duplicando sesiones ni con SMOTE.
 - No registrar en `DECISIONS.md` nada que no esté aprobado.
-- No automatizar `HUMAN_REFERENCE`.
 - No dejar `ip_forward=1` ni la tabla `inet aigate_lab` tras una captura.

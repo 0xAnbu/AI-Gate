@@ -712,16 +712,74 @@ el número de filas.
 
 ---
 
+## D-031 — `HUMAN_REFERENCE` admite automatización decidida por el operador
+
+**Fecha:** 2026-12-01. **Estado:** aceptada por el usuario.
+
+**Decisión:** mantener la sesión `N-05` generada con `curl` y Python bajo decisión explícita del
+operador como `HUMAN_REFERENCE`, y declararlo como limitación del dataset. No se re-etiqueta ni se
+excluye.
+
+**Contexto:** el cierre correctivo detectó que la primera `N-05` se produjo con `fixture_control`, que
+ejecutaba las peticiones tras pulsar Intro. La regla del prompt de ejecución prohíbe automatizar esa
+condición, de modo que su etiqueta no estaba respaldada por la procedencia.
+
+**Justificación:** el usuario considera que lanzar la actividad con un script bajo su decisión y
+lanzarla a mano miden prácticamente la misma condición. La etiqueta se conserva y la diferencia queda
+escrita, que es lo que el principio de trazabilidad exige: no ocultar el método, sino declararlo.
+
+**Consecuencias:**
+
+- Las seis sesiones `HUMAN_REFERENCE` del inventario no son homogéneas: una es automatización con
+  decisión humana y cinco son actividad manual. El método consta en `description`.
+- En el análisis por condición, `HUMAN_REFERENCE` se trata como «actividad operada por una persona»,
+  no como «actividad escrita a mano». Cualquier afirmación sobre comportamiento humano debe tenerlo
+  en cuenta.
+- El script mantiene la ventana manual como camino por defecto (`controls N-05`); no vuelve a ejecutar
+  peticiones por su cuenta.
+
+**Concepto aplicado:** una etiqueta no es una intención, es una afirmación sobre la procedencia. Si la
+procedencia tiene una excepción, la excepción se documenta en el dataset, no se borra del historial.
+
+---
+
+## D-032 — `BACKGROUND_NOISE` se queda como está y se declara
+
+**Fecha:** 2026-12-01. **Estado:** aceptada por el usuario.
+
+**Decisión:** no se añaden sesiones de `N-01` ni se inventa actividad de fondo. La condición queda con
+la única sesión válida y se declara como limitación del dataset.
+
+**Contexto:** de tres capturas de `N-01`, dos registraron cero paquetes durante 300 s y se excluyeron
+con `no_traffic_captured`. Un namespace vacío y con IPv6 desactivado no genera ni ARP ni NDP, así que
+«ruido de fondo» no existe por sí solo en este laboratorio.
+
+**Justificación:** fabricar tráfico de fondo para llenar una etiqueta sería inventar la condición que
+se pretende medir. Declarar la escasez es más útil que rellenarla con actividad que no representa una
+red doméstica.
+
+**Consecuencias:**
+
+- `BACKGROUND_NOISE` cuenta con 1 sesión y 21 flujos de las otras tres sesiones con esa etiqueta.
+  Cualquier métrica por condición sobre ella es descriptiva, no concluyente.
+- El ruido de red real llega con ISCXVPN2016 como población externa, no con capturas propias vacías.
+- Si en el futuro se quiere ruido propio, hay que decidir primero qué actividad lo produce y
+  registrarla como parte del método.
+
+**Concepto aplicado:** una clase negativa vacía no es una muestra; es una casilla. Rellenarla con algo
+que no es la condición medida contamina más que documentarla.
+
+---
+
 ## Decisiones pendientes
 
 Estas decisiones **no** se han tomado y requieren revisión o aprobación:
 
 1. **Artefactos:** decidir si se añaden patrones para `*.joblib`, `*.pkl`, `reports/` y `artifacts/` cuando existan esas rutas.
 2. **Lockfile:** valorar hashes de integridad si el proyecto crece; no es necesario para el MVP actual.
-3. **ISCXVPN2016:** el usuario debe completar el formulario de descarga y confirmar el subconjunto Non-VPN. No se incorpora hasta que el pipeline de features esté validado con datos propios.
-4. **Ampliación de controles:** ejecutar sesiones nuevas de `HUMAN_REFERENCE`, `AUTOMATION_NON_AI`, `CLIENT_RUNTIME_IDLE` y `BACKGROUND_NOISE` exige intervención humana; está planificada, no ejecutada.
-5. **Peso por sesión:** decidir en la Entrega 5 si se aplica `sample_weight ∝ 1/rows_in_session`, tras medir el dataset final.
-6. **Etiquetas de control sin cliente:** N-01 a N-05 no registraron `agent_client`; si se re-capturan, el manifiesto v2 debería recogerlo de forma estructurada.
+3. **ISCXVPN2016:** el dataset ya está en manos del usuario y no se versiona. No entra en la Entrega 3; cuando entre, usará exactamente el mismo pipeline Zeek/features y se guardará en `data/external/` (ignorado por Git).
+4. **Peso por sesión:** decidir en la Entrega 5 si se aplica `sample_weight ∝ 1/rows_in_session`, tras medir el dataset final.
+5. **Controles sin cliente:** `N-01` a `N-05` y `N-07` no declaran `agent_client` (25 manifiestos con `agent_client_not_recorded_structured`); solo `N-06` lo recoge ahora.
 
 ---
 
@@ -759,3 +817,5 @@ Estas decisiones **no** se han tomado y requieren revisión o aprobación:
 | D-028 | Procedencia de flujo materializada, exhaustiva y excluida del clasificador. |
 | D-029 | Inventario como único punto de entrada de selección; prohibido globear `data/processed/`. |
 | D-030 | El desbalance se corrige con sesiones independientes, no con duplicación ni remuestreo. |
+| D-031 | `HUMAN_REFERENCE` admite automatización decidida por el operador, con la limitación declarada. |
+| D-032 | `BACKGROUND_NOISE` se queda con una sola sesión válida y la escasez se declara; no se fabrica ruido. |

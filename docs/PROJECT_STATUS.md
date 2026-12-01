@@ -1,144 +1,128 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio tras el cierre correctivo de la Entrega 3.
+> Estado real del repositorio tras incorporar la ampliación de la Entrega 3.
 >
 > Verificación: 2026-12-01
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
-> Rama: `entrega-3-recogida-de-datos`, HEAD `0de833b feat data capture` más el trabajo de cierre
-> correctivo **sin commitear** (el commit lo hace el usuario).
-> `main`: `3ae9f4f Merge PR: entrega-2-entorno-y-estructura`. PR **#2 «Entrega 3»** abierto.
+> Rama `entrega-3-recogida-de-datos`, HEAD `4a7ab4a data handling`, PR **#2 «Entrega 3»** abierto.
+> Sin commitear: `docs/DATASET_CARD.md`, `docs/DECISIONS.md`, `scripts/dataset.sh`,
+> `scripts/sanitize_dataset.py`, `src/aigate/capture/backfill.py`.
 
 ---
 
-## 1. Auditoría inicial (§6 del prompt de ejecución final)
+## 1. Auditoría
 
 ```text
 BRANCH:              entrega-3-recogida-de-datos
-HEAD:                0de833b feat data capture
-WORKTREE:            limpio al empezar; el cierre correctivo añade 3 modificados y 25 nuevos
-MANIFEST_VERSION(S): solo 1 al empezar (0 ficheros con schema_version) → ahora 52 v2
-AGENT_SESSIONS:      44 manifiestos (36 matriz principal + 8 pilotos)
-CONTROL_SESSIONS:    8, registrados solo en control.tsv al empezar
+HEAD:                4a7ab4a data handling (sobre 5eb92d9 cierre correctivo)
+WORKTREE:            5 ficheros modificados, 0 nuevos
+MANIFEST_VERSION(S): 68 v1 congelados + 98 v2
+AGENT_SESSIONS:      68 manifiestos de agente (60 aceptadas + 8 pilotos)
+CONTROL_SESSIONS:    30 capturadas, 28 aceptadas, 2 excluidas sin tráfico
 PILOT_SESSIONS:      8 procesados, 4 con PCAP
-INVENTORY_SESSIONS:  44 (36 agente + 8 control)
-CONN_ROWS:           920 en las 52 sesiones procesadas; 727 en las 44 del inventario
+INVENTORY_SESSIONS:  88 (60 agente + 28 control)
+CONN_ROWS:           1.341 en las 88 sesiones del inventario
 ```
-
-**Problemas confirmados al empezar**
-
-| # | Problema | Evidencia |
-|---|---|---|
-| 1 | Los controles no tenían manifiesto y el esquema v1 no podía representarlos | `phase` enum `design\|pilot\|main`; `agent_provider` y `scenario_family` cerrados |
-| 2 | `flow_provenance_counts` vacío en los 44 manifiestos | `_write_capture_manifest.py` lo escribía como constante |
-| 3 | `logs_sha256` nulo en los 44 | Se escribía antes de que Zeek generara los logs |
-| 4 | `model_reported` nulo en los 36 positivos | `dataset.sh` nunca pasaba `--model-reported` |
-| 5 | Aceptación con `str.replace` sobre YAML | `_dataset_review.py:102-103` |
-| 6 | `inventory()` ejecutaba Zeek y escribía logs | `_dataset_review.py:188` |
-| 7 | `features/` y `config/` vacíos | Solo `__init__.py` |
-
-**Discrepancias documentales corregidas:** `DATA_CAPTURE.md` afirmaba «3.2 en curso» y «pendiente la
-recogida de controles»; la comparativa §3.3 conservaba `0.170.0` / `2.1.327` y una fila duplicada de
-Node.js; `HANDOFF.md` daba por inexistente `DATASET_CARD.md`.
 
 ## 2. Estado de las entregas
 
 | Entrega | Estado |
 |---|---|
-| 1 — Diseño y planificación | Completada (sin artefactos en `docs/`; contexto en `MASTER-PROMPT.md`) |
+| 1 — Diseño y planificación | Completada |
 | 2 — Entorno y estructura | **Completada**, integrada en `3ae9f4f` |
-| 3 — Dataset y exploración | **Saneada y cerrada** salvo la muestra externa: 44 sesiones aceptadas, manifiesto v2, procedencia exhaustiva e integridad verificada |
-| 3.3 — Muestra externa ISCXVPN2016 | **Pendiente de decisión**; no se incorpora hasta validar el pipeline con datos propios |
-| 4 — Feature engineering | **Infraestructura lista**, sin entrenamiento: contrato, parser, ventanas, loader y tests |
-| 5 — Entrenamiento y evaluación | Pendiente |
-| 6–10 | Pendientes |
+| 3 — Dataset y exploración | **Cerrada** salvo la muestra externa: 88 sesiones, manifiesto v2, procedencia exhaustiva, integridad verificada y cinco repeticiones por combinación |
+| 3.3 — ISCXVPN2016 | **Pendiente de decisión**; no entra hasta validar el pipeline con datos propios |
+| 4 — Feature engineering | **Infraestructura lista y probada**, sin entrenamiento |
+| 5–10 | Pendientes |
 
 ## 3. Estado por componente
 
 ### 3.1. Captura y contrato de datos
 
-| Componente | Estado | Evidencia |
-|---|---|---|
-| `config/routes.yaml` | Nuevo | Cuatro rutas con nombres canónicos; ninguna cadena duplicada en scripts |
-| `src/aigate/capture/routes.py` | Nuevo | Carga, valida y traduce v1→ruta; `assert_route_consistent` |
-| `src/aigate/capture/manifest-v2.schema.json` | Nuevo | Contrato único agent/control/pilot/main; `null` permitido en campos ausentes |
-| `src/aigate/capture/migrate.py` | Nuevo | v1→v2 determinista, idempotente y no destructiva |
-| `src/aigate/capture/backfill.py` | Nuevo | `logs_sha256`, `flow_provenance_counts` y `model_reported_raw` con fuente registrada |
-| `src/aigate/capture/provenance.py` + `config/provenance-rules-v1.yaml` | Nuevos | Seis categorías, cobertura exhaustiva, sin atribución de proceso inventada |
-| `src/aigate/capture/integrity.py` | Nuevo | Hash y verificación de logs con detección de manipulación |
-| `src/aigate/capture/inventory.py` | Nuevo | Construcción de inventario de solo lectura |
-| `src/aigate/capture/manifest.py` + `manifest-v1.schema.json` | Congelados | v1 sigue legible y validable; los ficheros originales no se tocan |
-| `scripts/sanitize_dataset.py` | Nuevo | `migrate`, `controls`, `backfill`, `inventory`, `verify`, `all` |
-| `scripts/_dataset_review.py` | Refactorizado | Aceptación estructurada y atómica; inventario sin ejecutar Zeek |
+| Componente | Estado |
+|---|---|
+| `config/routes.yaml` + `capture/routes.py` | Contrato de cuatro rutas; `assert_route_consistent` |
+| `capture/manifest-v2.schema.json` | Contrato único agent/control/pilot/main; `null` en campos ausentes |
+| `capture/migrate.py` | v1→v2 determinista e idempotente, no destructiva |
+| `capture/backfill.py` | `logs_sha256`, `flow_provenance_counts`, `model_reported_raw`; normaliza `control_id` (`N-06-manual` → `N-06`) |
+| `capture/provenance.py` + `config/provenance-rules-v1.yaml` | Seis categorías, exhaustiva, sin atribución de proceso inventada |
+| `capture/integrity.py` | Hash y verificación de logs, detección de manipulación |
+| `capture/inventory.py` | Inventario de solo lectura |
+| `scripts/sanitize_dataset.py` | `migrate`, `controls`, `materialize`, `backfill`, `inventory`, `verify`, `all` |
+| `scripts/_dataset_review.py` | Aceptación estructurada y atómica; inventario sin ejecutar Zeek |
+| `scripts/dataset.sh` | `capture`, `review`, `accept`, `controls` (N-01…N-07, `N-06-manual`), fixture verificado antes de capturar |
+
+**Idempotencia:** `migrate` y `controls` no rehacen lo que ya existe; una segunda pasada de
+`all` informa `0 migrados / 0 controles / 0 materializadas / 0 backfill` y deja el inventario
+idéntico. Para regenerar un manifiesto v2 se borra y se vuelve a ejecutar.
+
+**Cuarentena:** `materialize` ejecuta Zeek solo sobre PCAP ya capturados. Si una captura no produce
+`conn.log`, la sesión se marca `acceptance.valid: false` con `reason: no_traffic_captured` y la
+anomalía correspondiente, y queda fuera del inventario sin borrar el PCAP.
 
 ### 3.2. Features
 
-| Componente | Estado |
-|---|---|
-| `docs/FEATURES.md` | Nuevo: once features con los trece atributos por fila |
-| `features/schema.py` | `MODEL_FEATURES`, `FORBIDDEN_MODEL_FIELDS`, `DTYPES`, definiciones |
-| `features/zeek.py` | Lector con `#fields`/`#types`, `unset`/`empty` y tipado |
-| `features/windows.py` | Ventanas retrospectivas `[t-60 s, t]` |
-| `features/dataset.py` | `load_inventory()`, `session_observations()`, `build_dataset()` → `X`, `y`, `groups` |
-| `models/`, `policy/`, `enforcement/` | Sin implementación (entregas 5–8) |
+`docs/FEATURES.md`, `features/schema.py`, `features/zeek.py`, `features/windows.py`,
+`features/dataset.py`. Once variables, allowlist, ventanas retrospectivas de 60 s y `groups = session_id`.
 
 ### 3.3. Datos
 
 | Componente | Estado |
 |---|---|
-| `data/manifests/` (v1) | 44 ficheros originales intactos |
-| `data/manifests/v2/` | 52 manifiestos: 36 matriz principal, 8 pilotos, 8 controles |
-| `data/processed/dataset_sessions.tsv` | 44 sesiones, 727 flujos `conn` |
-| `data/processed/<session>/zeek/` | 52 directorios con logs; hashes verificados |
+| `data/manifests/` (v1) | 68 ficheros originales intactos |
+| `data/manifests/v2/` | 98 manifiestos (68 agente + 30 control) |
+| `data/processed/dataset_sessions.tsv` | 88 sesiones, 1.341 flujos `conn` |
 | `data/external/` | Vacío: ISCXVPN2016 no incorporado |
-| `data/raw/` | 40 capturas propias + 8 controles; sin modificar |
+| `data/raw/` | 64 capturas propias + 30 controles; sin modificar |
 
 ## 4. Validaciones ejecutadas
 
 | Comprobación | Resultado real |
 |---|---|
-| `make check` | Ruff correcto, formato correcto, **107 passed** |
-| `ruff check src tests scripts fixtures` | `All checks passed!` |
-| `python scripts/sanitize_dataset.py all` | 44 migrados, 8 controles, 52 backfilled, inventario 44, `verify` 0 fallos |
-| `build_dataset(load_inventory())` | `X` (727, 11), `y` 636/91, 44 grupos, columnas idénticas a `MODEL_FEATURES` |
-| Procedencia agregada (52 sesiones) | 343 `PROVIDER_API`, 48 `PROVIDER_AUX`, 18 `TOOL_LOCAL`, 511 `UNKNOWN_IN_SESSION`, suma 920 = filas `conn` |
-| `logs_sha256` | 52 de 52 presentes; manipulación de un byte detectada por test |
-| `model_reported_raw` | 30 de 44 recuperados de `command.stderr`; 14 con anomalía declarada |
-| Evidencia histórica | `data/manifests/*.yaml`, `data/raw/`, `command.stdout/stderr` sin modificar |
+| `make check` | Ruff y formato correctos, **107 passed** |
+| `sanitize_dataset.py all` (1.ª pasada) | 0 migrados, 0 controles, 20 materializadas, 2 excluidas sin tráfico, 98 backfill, inventario 88 |
+| `sanitize_dataset.py all` (2.ª pasada) | **0 / 0 / 0 / 0**, inventario idéntico |
+| `sanitize_dataset.py verify` | **98 verificados, 0 fallos** |
+| `build_dataset()` | `X` (1.341, 11), `y` 1.014/327, **88 grupos** |
+| Procedencia | 486 `PROVIDER_API`, 72 `PROVIDER_AUX`, 106 `TOOL_LOCAL`, 677 `UNKNOWN_IN_SESSION` = 1.341 |
+| Cuarentenas | 2 `N-01` con `no_traffic_captured`, estables entre pasadas |
 
 ## 5. Problemas conocidos
 
 | # | Problema | Impacto | Estado |
 |---|---|---|---|
-| 1 | 36 sesiones positivas frente a 8 negativas; dos condiciones con 1 sesión y 2 flujos | El test agrupado tiene pocas sesiones negativas | Documentado; ampliación pendiente de intervención humana |
-| 2 | 511 de 920 flujos `UNKNOWN_IN_SESSION` | La procedencia es de grano grueso | Consecuencia de no inventar atribución; documentado |
-| 3 | Claude Code no imprime su modelo | 12 sesiones sin `model_reported_raw` | Anomalía `model_reported_not_recorded_by_client` |
-| 4 | Cuatro pilotos sin PCAP | No son reproducibles | Marcados como artefacto histórico y excluidos |
-| 5 | ISCXVPN2016 no descargado | Falta la referencia externa no-agente | Decisión del usuario pendiente |
-| 6 | `config/` solo contiene rutas y reglas de procedencia | El gateway no está configurado | Entrega 6 |
-| 7 | Trabajo de cierre correctivo sin commitear | 3 modificados y 25 nuevos fuera de Git | Commit del usuario |
-| 8 | Códigos de salida anómalos en pilotos (`143`, `1`, `130`) e `idle_timeout` | Pilotos excluidos | Registrados en `anomalies`, no ocultados |
+| 1 | `HUMAN_REFERENCE` no es homogénea: una de seis sesiones es automatización con decisión del operador | Las conclusiones sobre tráfico humano deben leerla como «actividad operada por una persona» | **Aceptado como limitación (D-031)** |
+| 2 | `N-01` no produce ruido: dos de tres capturas salieron vacías | Solo queda 1 sesión de ruido base, con 21 flujos entre cuatro sesiones de la etiqueta | Excluidas con `no_traffic_captured`; decisión de qué actividad genera ruido, pendiente |
+| 3 | `AUTOMATION_NON_AI` con 4 sesiones y 9 flujos | Condición negativa pequeña | Documentado; ampliable |
+| 4 | 677 de 1.341 flujos `UNKNOWN_IN_SESSION` | Procedencia de grano grueso | Consecuencia de no inventar atribución |
+| 5 | Claude Code no imprime el modelo: 20 manifiestos con `model_reported_raw: null` | Sin `model_version` para esas sesiones | Anomalía declarada |
+| 6 | 4 pilotos sin PCAP y 3 sin `plan` | No reproducibles / ruta desconocida | Marcados y excluidos |
+| 7 | ISCXVPN2016 sin descargar | Falta la referencia externa no-agente | Decisión del usuario |
+| 8 | 5 ficheros sin commitear | El trabajo no está versionado ni en el PR #2 | Commit del usuario |
+| 9 | `net.ipv4.ip_forward = 1` en el host | Estado del laboratorio sin restaurar | Requiere `sudo` del usuario |
 
-## 6. Estado de las decisiones
+## 6. Decisiones
 
-D-001…D-030 en `docs/DECISIONS.md`. Nuevas en este cierre: D-022 manifiesto v2, D-023 identidad de
-modelo frente a servicio de red, D-024 ruta dual de DeepSeek, D-025 frontera de features, D-026 unidad
-de aprendizaje, D-027 independencia por sesión, D-028 procedencia no predictiva, D-029 inventario como
-único punto de entrada, D-030 controles por sesiones nuevas.
+D-001…D-031 en `docs/DECISIONS.md`. Nuevas del cierre y la ampliación: D-022 manifiesto v2,
+D-023 identidad de modelo frente a servicio de red, D-024 ruta dual de DeepSeek, D-025 frontera de
+features, D-026 unidad de aprendizaje, D-027 independencia por sesión, D-028 procedencia no
+predictiva, D-029 inventario único, D-030 controles por sesiones nuevas, D-031 `HUMAN_REFERENCE`
+admite automatización decidida por el operador.
 
-Pendientes de aprobación: ampliación de controles, peso por sesión en la Entrega 5, ISCXVPN2016 y
-`agent_client` estructurado en controles re-capturados.
+Pendientes: ISCXVPN2016, peso por sesión en la Entrega 5, actividad que genera ruido base y
+`agent_client` en los controles que no lo declaran.
 
 ## 7. Criterios DONE
 
 | Criterio | Estado |
 |---|---|
 | Dataset: manifiestos coherentes, controles representados, inventario único, pilotos excluidos, evidencia intacta | **Cumplido** |
-| Model metadata: nombres canónicos y ruta dual de DeepSeek | **Cumplido**, con raw separado y 14 sesiones marcadas |
-| Integrity: hashes de PCAP y de logs, detección de manipulación | **Cumplido** |
+| Model metadata: nombres canónicos y ruta dual de DeepSeek | **Cumplido**, con `raw` separado y 20 sesiones marcadas |
+| Integrity: hashes de PCAP y logs, detección de manipulación | **Cumplido** (98/98, 0 fallos) |
 | Provenance: reglas versionadas, cobertura exhaustiva, `UNKNOWN` cuando falta evidencia, exclusión de `X` | **Cumplido** |
-| Features: `FEATURES.md`, esquema ejecutable, parser, ventanas, loader, `X`/`y`/`groups`, tests | **Cumplido** |
-| Independencia experimental: `groups = session_id` sin fuga entre sesiones | **Cumplido** |
-| Controles suficientes o limitación explícita | **Limitación explícita**; ampliación planificada |
+| Features: `FEATURES.md`, esquema, parser, ventanas, loader, `X`/`y`/`groups`, tests | **Cumplido** |
+| Independencia experimental: `groups = session_id` | **Cumplido** (88 grupos) |
+| Controles suficientes o limitación explícita | **Cumplido**: 28 sesiones negativas, cinco por condición relevante salvo `N-01` y `AUTOMATION_NON_AI`, declaradas |
 | Quality: Ruff, formato, pytest, `make check` | **Cumplido** (107 tests) |
-| Documentation consistente con Git | **Cumplido** |
+| Documentation consistente con Git | **Cumplido** tras esta actualización |
 | Entrenamiento | **No ejecutado, por diseño** |

@@ -1,8 +1,10 @@
 # CAPTURE PLAN — ampliación de la Entrega 3
 
-> Plan de re-captura preparado el 2026-12-01. **Nada de esto se ha ejecutado**: requiere `sudo`,
-> clientes autenticados y, en los controles humanos, trabajo manual. Los comandos salen del código
-> real de `scripts/dataset.sh` y `scripts/capture_session.sh`; no hay sintaxis inventada.
+> **Ejecutado el 2026-12-01.** Resultado: 24 positivos nuevos (repeticiones 4 y 5) y 22 controles
+> nuevos, con 88 sesiones aceptadas y 1.341 flujos. Dos capturas de `N-01` salieron con cero paquetes
+> y quedaron excluidas con `no_traffic_captured`. Las cifras vigentes están en
+> [`DATASET_CARD.md`](DATASET_CARD.md); este documento se conserva como registro del procedimiento,
+> con los comandos reales de `scripts/dataset.sh` y `scripts/capture_session.sh`.
 
 ---
 

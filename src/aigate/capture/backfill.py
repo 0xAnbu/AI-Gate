@@ -164,6 +164,17 @@ def control_record(
         "opencode": "opencode",
     }.get(declared_client)
 
+    # El identificador canónico es N-NN; una variante (`N-06-manual`) se queda en
+    # la descripción, no en el id del manifiesto.
+    raw_id = (row["control_id"] or "").strip()
+    match = re.fullmatch(r"(N-[0-9]{2})(?:-([a-z0-9-]+))?", raw_id)
+    if match is None:
+        raise ValueError(f"{directory.name}: control_id inválido {raw_id!r}")
+    control_id, variant = match.group(1), match.group(2)
+    description = row["method"]
+    if variant:
+        description = f"{description}; variante: {variant}"
+
     session_id = directory.name
     anomalies = [
         "source_namespace_not_recorded",
@@ -180,8 +191,8 @@ def control_record(
         "label": label,
         "scenario_id": None,
         "scenario_family": None,
-        "control_id": row["control_id"],
-        "description": row["method"],
+        "control_id": control_id,
+        "description": description,
         "generation_method": "control_script",
         "tool_usage": None,
         "model_provider": None,
