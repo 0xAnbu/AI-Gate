@@ -29,7 +29,7 @@ usage() {
     cat <<'HELP'
 Uso: scripts/dataset.sh <acción> [argumentos]
 
-  capture F1 1        Capturar un lote positivo (repetición 1-3).
+  capture F1 1        Capturar un lote positivo (repetición 1-9).
   capture all         Capturar y revisar toda la matriz positiva.
   review F1 1         Revisar un lote positivo con Zeek.
   remaining           Capturar y revisar el resto de la matriz.
@@ -40,6 +40,7 @@ Uso: scripts/dataset.sh <acción> [argumentos]
   accept all          Aceptar toda la matriz positiva revisada.
   controls N-01       Ejecutar un control (N-01 a N-07).
   controls N-06 [cliente]  Capturar Codex, Claude y OpenCode en reposo, o solo uno.
+  controls N-06-manual <cliente>  Ventana de reposo con la ruta elegida a mano.
   inventory           Generar el inventario privado y el borrador de Dataset Card.
 
 Rutas: openai | anthropic | opencode-go | deepseek-direct.
@@ -108,10 +109,10 @@ finish_control() {
     [[ "$status" == 0 || "$status" == 124 ]] || return "$status"
     sudo setfacl -m u:kali:r-- "$control_dir/session.pcap" || return
     digest="$(sha256sum "$control_dir/session.pcap")" || return
-    printf 'control_id\tlabel\tstarted_utc\tended_utc\tpcap_sha256\tmethod\n' \
+    printf 'control_id\tlabel\tstarted_utc\tended_utc\tpcap_sha256\tmethod\tagent_client\n' \
         >"$control_dir/control.tsv"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$control_id" "$control_label" \
-        "$control_started" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${digest%% *}" "$1" \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$control_id" "$control_label" \
+        "$control_started" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${digest%% *}" "$1" "${control_client:-}" \
         >>"$control_dir/control.tsv"
     sudo setfacl -m u:kali:rx data/raw/controls "$control_dir" || return
     sudo setfacl -m u:kali:r-- "$control_dir/control.tsv" "$control_dir/tcpdump.log"
@@ -122,22 +123,47 @@ review_lot() {
     .venv/bin/python scripts/_dataset_review.py review "$1" "$2" "${routes[@]}"
 }
 
+fixture_health() {
+    sudo ./scripts/lab_session.sh exec s01 -- \
+        curl -fsS --max-time 3 http://10.203.1.1:8080/health >/dev/null 2>&1
+}
+
 start_fixture() {
+    local attempt
+    if fixture_health; then
+        printf 'Fixture ya activo en 10.203.1.1:8080: se reutiliza sin relanzarlo.\n' >&2
+        fixture_pid=""
+        return 0
+    fi
+    if ! ip netns list | grep -q '^aigate-s01'; then
+        printf 'No existe el namespace aigate-s01. Levanta el laboratorio:\n' >&2
+        printf '  sudo ./scripts/lab_session.sh up s01 1\n' >&2
+        return 1
+    fi
     .venv/bin/python fixtures/fixture_server.py --host 10.203.1.1 --port 8080 &
     fixture_pid=$!
     trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
-    sudo ./scripts/lab_session.sh exec s01 --         curl -fsS --retry 3 --retry-connrefused --max-time 3 http://10.203.1.1:8080/health
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        if fixture_health; then
+            printf 'Fixture levantado por el script (pid %s).\n' "$fixture_pid" >&2
+            return 0
+        fi
+        sleep 0.5
+    done
+    printf 'El fixture no respondió en 10.203.1.1:8080 tras 5 s.\n' >&2
+    printf 'Revisa que el namespace tenga ruta a 10.203.1.1 y que el puerto 8080 esté libre.\n' >&2
+    return 1
 }
 
 capture_lot() (
     local family="$1" repetition="$2" provider
-    [[ "$repetition" =~ ^[123]$ ]] && known_family "$family" || { usage >&2; return 2; }
+    [[ "$repetition" =~ ^[1-9]$ ]] && known_family "$family" || { usage >&2; return 2; }
     if [[ "$family" == F2 ]]; then
         local baseline=0
         .venv/bin/python -B -m pytest -q -p no:cacheprovider             fixtures/workspace/test_buggy_stats.py || baseline=$?
         [[ "$baseline" == 1 ]] || { echo 'El fixture F2 debe fallar antes de la captura.' >&2; return 1; }
     elif [[ "$family" == F3 ]]; then
-        start_fixture
+        start_fixture || { printf 'F3 necesita el fixture local; abortando el lote.\n' >&2; return 1; }
     fi
     for provider in "${routes[@]}"; do
         capture_positive "$provider" "$family" "$repetition"
@@ -151,7 +177,7 @@ fixture_control() {
 }
 
 control() (
-    local id="$1" client="${2:-}" method status=0
+    local id="$1" client="${2:-}" method status=0 control_client=""
     mkdir -p -m 0700 data/raw/controls
     case "$id" in
         N-01)
@@ -177,7 +203,7 @@ control() (
             method='negociación TLS con openssl; DNS auxiliar'
             ;;
         N-04)
-            start_fixture
+            start_fixture || { printf 'N-04 necesita el fixture local; control abortado.\n' >&2; return 1; }
             start_control "$id" AUTOMATION_NON_AI 300
             fixture_control "$id" || status=$?
             method='curl y Python sobre fixture local'
@@ -185,6 +211,7 @@ control() (
         N-05)
             # HUMAN_REFERENCE no se automatiza: el script solo abre y cierra la
             # ventana de captura. La actividad la realiza el operador a mano.
+            start_fixture || { printf 'N-05 usa el fixture local; control abortado.\n' >&2; return 1; }
             printf '%s\n' \
                 'N-05 mide actividad HUMANA y no se ejecuta desde este script.' \
                 'La captura ya está abierta. En otra terminal, trabaja manualmente:' \
@@ -197,13 +224,27 @@ control() (
             ;;
         N-06)
             printf 'N-06: %s en reposo. Deja el cliente abierto sin introducir un prompt.\n' "$client"
+            control_client="$client"
             start_control "$id" CLIENT_RUNTIME_IDLE 600
             sudo ./scripts/lab_session.sh exec s01 -- \
                 timeout --signal=INT 590 "$client" || status=$?
             [[ "$status" != 124 ]] || status=0
             method="$client abierto en terminal sin introducir un prompt"
             ;;
+        N-06-manual)
+            # Variante manual: el operador deja el cliente en reposo con la ruta
+            # que quiera medir (por ejemplo OpenCode con la API directa de
+            # DeepSeek seleccionada en el TUI). El script solo abre y cierra.
+            printf '%s\n' \
+                "N-06 manual: $client. No lances tareas; solo deja el cliente abierto." \
+                'En otra terminal, ábrelo dentro del namespace y no escribas ningún prompt:' \
+                "  sudo ./scripts/lab_session.sh exec s01 -- $client" >&2
+            control_client="$client"
+            start_control "$id" CLIENT_RUNTIME_IDLE 600
+            method="$client en reposo, ruta seleccionada a mano por el operador"
+            ;;
         N-07)
+            start_fixture || { printf 'N-07 compara contra el fixture local; control abortado.\n' >&2; return 1; }
             start_control "$id" BACKGROUND_NOISE 300
             sudo ./scripts/lab_session.sh exec s01 -- bash -ec '
                 scratch="$(mktemp -d)"
@@ -242,7 +283,7 @@ case "${1:---help}" in
         if [[ "$1" == capture && $# == 2 && "$2" == all ]]; then
             capture_matrix all
         else
-            [[ $# == 3 && "$3" =~ ^[123]$ ]] && known_family "$2" || { usage >&2; exit 2; }
+            [[ $# == 3 && "$3" =~ ^[1-9]$ ]] && known_family "$2" || { usage >&2; exit 2; }
             if [[ "$1" == capture ]]; then capture_lot "$2" "$3"; else review_lot "$2" "$3"; fi
         fi
         ;;
@@ -260,7 +301,7 @@ case "${1:---help}" in
             .venv/bin/python scripts/_dataset_review.py accept-matrix all "${#routes[@]}" \
                 "${routes[@]}" "${families[@]}"
         elif known_family "$2"; then
-            [[ ${3:-all} =~ ^(all|[123])$ ]] || { usage >&2; exit 2; }
+            [[ ${3:-all} =~ ^(all|[1-9])$ ]] || { usage >&2; exit 2; }
             .venv/bin/python scripts/_dataset_review.py accept-matrix "${3:-all}" "${#routes[@]}" \
                 "${routes[@]}" "$2"
         else
@@ -269,6 +310,11 @@ case "${1:---help}" in
         fi
         ;;
     controls)
+        if [[ ${2:-} == N-06-manual ]]; then
+            [[ $# == 3 && -n "$3" ]] || { usage >&2; exit 2; }
+            control N-06-manual "$3"
+            exit $?
+        fi
         if [[ ${2:-} == N-06 ]]; then
             [[ $# -le 3 && ${3:-codex} =~ ^(codex|claude|opencode)$ ]] || { usage >&2; exit 2; }
             clients=(codex claude opencode)

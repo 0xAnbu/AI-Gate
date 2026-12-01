@@ -16,6 +16,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
@@ -60,6 +61,29 @@ def controls() -> int:
     return written
 
 
+def materialize() -> int:
+    """Generate Zeek logs for accepted sessions that do not have them yet.
+
+    Es el único paso que ejecuta Zeek, y solo sobre PCAP ya capturados. No
+    modifica manifiestos ni el inventario.
+    """
+    created = 0
+    for path in sorted(V2_DIR.glob("*.yaml")):
+        record = load_manifest_v2(path)
+        logdir = PROCESSED / record["session_id"] / "zeek"
+        if (logdir / "conn.log").is_file():
+            continue
+        pcap = Path(record.get("pcap_file") or "")
+        if not pcap.is_file():
+            print(f"OMITIDO {record['session_id']}: sin PCAP en {pcap}")
+            continue
+        logdir.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["zeek", "-C", "-r", str(pcap), "local"], cwd=logdir, check=True)
+        created += 1
+    print(f"Sesiones materializadas con Zeek: {created}")
+    return created
+
+
 def backfill() -> int:
     changed = backfill_directory(V2_DIR, PROCESSED)
     print(f"Manifiestos actualizados por backfill: {len(changed)}")
@@ -96,7 +120,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("all", "migrate", "controls", "backfill", "inventory", "verify"),
+        choices=("all", "migrate", "controls", "materialize", "backfill", "inventory", "verify"),
         nargs="?",
         default="all",
     )
@@ -106,6 +130,8 @@ def main() -> int:
         migrate()
     if action in ("all", "controls"):
         controls()
+    if action in ("all", "materialize"):
+        materialize()
     if action in ("all", "backfill"):
         backfill()
     if action in ("all", "inventory"):

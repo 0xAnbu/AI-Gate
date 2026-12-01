@@ -156,12 +156,21 @@ def control_record(
     if label not in CONTROL_LABELS:
         raise ValueError(f"{directory.name}: etiqueta de control desconocida {label!r}")
 
+    declared_client = (row.get("agent_client") or "").strip()
+    canonical_client = {
+        "codex": "codex",
+        "claude": "claude-code",
+        "claude-code": "claude-code",
+        "opencode": "opencode",
+    }.get(declared_client)
+
     session_id = directory.name
     anomalies = [
         "source_namespace_not_recorded",
         "host_and_namespace_ips_not_recorded",
-        "agent_client_not_recorded_structured",
     ]
+    if canonical_client is None:
+        anomalies.append("agent_client_not_recorded_structured")
     return {
         "schema_version": 2,
         "capture_id": session_id,
@@ -178,8 +187,8 @@ def control_record(
         "model_provider": None,
         "model_name": None,
         "model_reported_raw": None,
-        "agent_client": None,
-        "agent_client_raw": None,
+        "agent_client": canonical_client,
+        "agent_client_raw": declared_client or None,
         "client_version": None,
         "access_path": None,
         "gateway_provider": None,

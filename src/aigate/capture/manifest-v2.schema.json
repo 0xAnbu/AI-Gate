@@ -90,7 +90,7 @@
     "exit_code": { "type": ["integer", "null"] },
     "success": { "type": ["boolean", "null"] },
     "timeout_hit": { "type": ["boolean", "null"] },
-    "repetition": { "type": ["integer", "null"], "minimum": 0 },
+    "repetition": { "type": ["integer", "null"], "minimum": 0, "maximum": 9 },
     "fixture_id": { "type": ["string", "null"] },
     "task_prompt_sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
     "fixture_sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },

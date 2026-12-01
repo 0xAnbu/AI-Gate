@@ -127,6 +127,22 @@ bash -n scripts/dataset.sh
 
 ## INTERVENCIONES HUMANAS PENDIENTES
 
+Plan completo de ampliación en **[`docs/CAPTURE_PLAN.md`](CAPTURE_PLAN.md)**: 24 positivos nuevos
+(repeticiones 4 y 5) y 21 negativos nuevos, con comandos exactos, validación y criterios de repliegue.
+
+| Control | Ahora | Objetivo | Nuevas |
+|---|---:|---:|---:|
+| `N-01` ruido base | 1 | 3 | 2 |
+| `N-02` DNS | 1 | 3 | 2 |
+| `N-03` TLS | 1 | 3 | 2 |
+| `N-04` automatización | 1 | 4 | 3 |
+| `N-05` humano real | 1 (no válida) | 4 | 4 |
+| `N-06` reposo, 2 por ruta | 3 | 8 | 5 |
+| `N-07` gestor de paquetes | 0 | 3 | 3 |
+
+Abajo queda el procedimiento detallado de `N-05`, que sigue siendo válido para sus cuatro
+repeticiones.
+
 ## INTERVENCIÓN — N-05 / repetición 1 (actividad humana real)
 
 ### Motivo

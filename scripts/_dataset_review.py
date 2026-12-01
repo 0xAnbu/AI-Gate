@@ -122,7 +122,7 @@ def row_rejected(record: dict) -> bool:
 
 
 def accept_matrix(repetition: str, routes: tuple[str, ...], families: tuple[str, ...]) -> None:
-    repetitions = (1, 2, 3) if repetition == "all" else (int(repetition),)
+    repetitions = tuple(range(1, 10)) if repetition == "all" else (int(repetition),)
     pending = []
     for family in families:
         for index in repetitions:

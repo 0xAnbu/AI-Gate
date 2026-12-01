@@ -60,7 +60,7 @@ Required:
   --lab-id <id>            Lab created by lab_session.sh (1-8 chars).
   --agent <provider>       openai | anthropic | deepseek.
   --family <family>        F1 | F2 | F3.
-  --repetition <n>         1-3.
+  --repetition <n>         1-9.
 
 Options:
   --phase <phase>          pilot (default) | main.
@@ -246,7 +246,7 @@ main() {
     validate_enum "--agent" "$agent" openai anthropic deepseek
     [[ -n "$family" ]] || die "--family is required"
     validate_enum "--family" "$family" F1 F2 F3
-    [[ "$repetition" =~ ^[1-3]$ ]] || die "--repetition must be 1, 2 or 3"
+    [[ "$repetition" =~ ^[1-9]$ ]] || die "--repetition must be 1..9"
     validate_enum "--phase" "$phase" pilot main
     validate_enum "--auth-mode" "$auth_mode" \
         chatgpt_subscription oauth_subscription api_key unknown
