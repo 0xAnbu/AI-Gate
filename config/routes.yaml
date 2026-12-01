@@ -1,0 +1,65 @@
+# Contrato experimental único de AIGate.
+#
+# Fuente de verdad de los nombres canónicos del experimento. Ningún script debe
+# repetir estos literales: los carga desde aquí con aigate.capture.routes.
+#
+# Separación semántica obligatoria:
+#   model_provider   proveedor del modelo (openai / anthropic / deepseek)
+#   model_name       nombre normalizado del modelo
+#   agent_client     cliente o harness que ejecuta al agente
+#   access_path      ruta de acceso al modelo
+#   gateway_provider intermediario de inferencia, si existe
+#   network_service  servicio que la red permite observar
+#
+# La infraestructura observable en red no determina el proveedor del modelo:
+# opencode_go puede no mostrar ningún destino de DeepSeek y seguir siendo
+# model_provider = deepseek.
+
+routes:
+  openai_codex:
+    model_provider: openai
+    model_name: GPT-5.6 Sol
+    agent_client: codex
+    access_path: direct_provider_api
+    gateway_provider: null
+    network_service: chatgpt
+
+  anthropic_claude_code:
+    model_provider: anthropic
+    model_name: Claude Opus 5.5
+    agent_client: claude-code
+    access_path: direct_provider_api
+    gateway_provider: null
+    network_service: anthropic
+
+  deepseek_direct:
+    model_provider: deepseek
+    model_name: DeepSeek-V4.1-Flash
+    agent_client: opencode
+    access_path: direct_deepseek_api
+    gateway_provider: null
+    network_service: deepseek_api
+
+  deepseek_opencode_go:
+    model_provider: deepseek
+    model_name: DeepSeek-V4.1-Flash
+    agent_client: opencode
+    access_path: opencode_go
+    gateway_provider: opencode
+    network_service: opencode_go
+
+# Correspondencia con los manifiestos v1 históricos. La migración v1 → v2 la usa
+# para no reescribir evidencia: solo traduce nombres de campos y normaliza
+# valores declarados por el contrato experimental.
+legacy_agent_provider:
+  openai: openai_codex
+  anthropic: anthropic_claude_code
+
+legacy_plan:
+  deepseek-direct: deepseek_direct
+  opencode-go: deepseek_opencode_go
+
+legacy_agent_client:
+  codex-cli: codex
+  claude-code: claude-code
+  opencode: opencode

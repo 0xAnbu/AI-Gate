@@ -183,19 +183,20 @@ Motivo: un cambio de comportamiento de red puede deberse al cliente (telemetría
 
 ### 3.3. Comparativa
 
-Versiones y modelos **verificados en este equipo** el 2026-11-18 con `--version` y el modelo que cada cliente reporta por defecto. La versión se fija en el manifiesto; el modelo puede cambiar sin cambiar el binario.
+Versiones y modelos **verificados en este equipo** el 2026-12-01 con `--version` y el modelo que cada cliente reporta por defecto. La versión se instala en el manifiesto de cada sesión; el modelo puede cambiar sin cambiar el binario.
 
 | | OpenAI | Anthropic | DeepSeek |
 |---|---|---|---|
 | Cliente | Codex CLI | Claude Code | OpenCode |
-| Versión verificada | `0.170.0` | `2.1.327` | `2.1.4` |
-| Modelo reportado | `gpt-6.2-sol` | `Claude Opus 5.5` (`claude-opus-5-5`) | `deepseek-flash` (`DeepSeek-V4.1-Flash-1017`) |
+| Versión verificada | `0.172.0` | `2.1.333` | `2.1.4` |
+| Versión en el inicio del diseño | `0.170.0` | `2.1.327` | `2.1.4` |
+| Modelo canónico del experimento | `GPT-5.6 Sol` | `Claude Opus 5.5` | `DeepSeek-V4.1-Flash` |
+| Modelo informado por el cliente | `model: gpt-6.2-sol` | no lo imprime | `> build · deepseek-flash` / `> build · step-5` |
 | Instalación | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` | `curl -fsSL https://claude.ai/install.sh \| bash` | Ya instalada; alternativa `dsh` |
 | Autenticación | Login ChatGPT (navegador) o API key | OAuth con Pro/Max/Team/Enterprise o Console | API key |
 | Modo no interactivo | `codex exec` | `claude -p` | `opencode run --standalone` |
 | Aislamiento de red propio | `--sandbox workspace-write`; red **off** por defecto | Sandbox con `bwrap` en Linux | Servidor local; requiere `--standalone` |
 | Coste | Uso confirmado por el usuario sin límites | Uso confirmado por el usuario sin límites | Uso confirmado por el usuario sin límites |
-| Requiere Node.js | No | No | No |
 | Requiere Node.js | No (binario) | No (binario) | No (binario instalado) |
 
 ### 3.4. Justificación por proveedor
@@ -611,10 +612,16 @@ Obligatorios. Sin ellos, un clasificador puede aprender «hay tráfico» en luga
 Los controles se ejecutan como sesiones independientes. `capture_session.sh` admite las
 etiquetas de esta tabla con `--session-label` y permite omitir el prompt en esas
 sesiones. El script captura el comando que se le indique. No selecciona ni ejecuta los
-controles por ID. El manifiesto v1 exige un proveedor, un cliente y una familia F1–F3.
-Esto permite registrar N-06 con su cliente real, aunque el ID N-06 debe registrarse
-aparte. Para N-01 a N-05 y N-07, registra los datos del control aparte hasta disponer
-de un manifiesto que represente controles sin atribuirles un proveedor o cliente ficticio.
+controles por ID.
+
+**Actualización del cierre correctivo.** El manifiesto v2 ya representa controles: los ocho
+existentes tienen manifiesto en `data/manifests/v2/` generado por backfill desde `control.tsv`, con
+`model_provider`, `model_name`, `agent_client`, `access_path`, `gateway_provider` y
+`scenario_family` a `null` y las anomalías correspondientes. No se asigna proveedor ni cliente
+ficticio.
+
+`N-04` se automatiza con `curl` y Python. `N-05` **no se automatiza**: el script abre y cierra la
+ventana de captura y el operador realiza la actividad a mano dentro del namespace.
 
 **N-06 es el control más valioso.** Separa el tráfico «de estar instalado» del tráfico «de ejecutar una tarea». Sin él, un modelo podría aprender la firma de telemetría del cliente y llamarlo detección de agente.
 
@@ -948,11 +955,30 @@ Las propuestas P-01…P-08 y P-10 fueron aceptadas por el usuario el 2026-11-18,
 - **L-05 (MCP)**: si el agente inicia un MCP o una herramienta externa durante la captura, ese tráfico es parte de la sesión y se etiqueta `AGENT_TOOL_MCP`. No hay tráfico humano que lo justifique de otra forma.
 - **Resto de L**: se mantienen las mitigaciones recomendadas en §5.6.
 
+### 14.2. Decisiones pendientes de aprobación
+
+Estas propuestas **no** están aceptadas y no deben citarse como decisiones del proyecto:
+
+| ID | Propuesta | Estado |
+|---|---|---|
+| P-11 | Re-capturar `N-05` con actividad humana real | Pendiente: requiere intervención del usuario |
+| P-12 | Ampliar `HUMAN_REFERENCE`, `AUTOMATION_NON_AI`, `CLIENT_RUNTIME_IDLE` y `BACKGROUND_NOISE` hasta tres sesiones independientes | Pendiente |
+| P-13 | Incorporar ISCXVPN2016 Non-VPN como población externa no-agente | Pendiente de descarga y aprobación |
+| P-14 | Aplicar `sample_weight ∝ 1/rows_in_session` en la Entrega 5 | Pendiente: se decide tras medir el dataset final |
+| P-15 | Registrar `agent_client` de forma estructurada en controles re-capturados | Pendiente |
+
 ---
 
 ## 15. Estado de la sub-entrega 3.2
 
-**En curso.** La infraestructura, el script de captura y los fixtures están implementados y probados sin privilegios. Lo que falta es la captura real de las sesiones.
+**Completada.** La infraestructura, el script de captura, los fixtures y la recogida real están
+hechos: 36 sesiones de la matriz principal, 8 pilotos y 8 controles, con logs Zeek, manifiestos v2 e
+inventario. El estado vigente está en `docs/PROJECT_STATUS.md`; aquí se conserva el registro de cómo
+se llegó hasta ahí.
+
+> Nota de cierre correctivo (2026-12-01): los manifiestos v1 quedaron congelados y el pipeline lee
+> `data/manifests/v2`, con `logs_sha256` y `flow_provenance_counts` rellenados por backfill. Los
+> controles ya tienen manifiesto v2 y dejan de necesitar `control.tsv` como registro único.
 
 ### 15.1. Hecho
 
@@ -1069,8 +1095,17 @@ rutas de OpenCode, Go y la API directa de DeepSeek. Usa los bloques de la
 sección 16 y revisa los resúmenes, los PCAP y la coincidencia de los hashes
 de prompt y fixture antes de continuar con más repeticiones.
 
-Quedan pendientes la recogida de los controles negativos de la sección 8,
-la solicitud de ISCXVPN2016 Non-VPN y la Dataset Card.
+Los controles negativos de la sección 8 se ejecutaron: siete condiciones en
+ocho sesiones, con manifiesto v2 generado por backfill desde `control.tsv`. La
+Dataset Card está redactada con datos reales. Queda pendiente la solicitud de
+ISCXVPN2016 Non-VPN y la ampliación de controles con más sesiones
+independientes.
+
+`N-05` exige actividad humana real: el script abre y cierra la captura, pero no
+ejecuta peticiones. La sesión `N-05` ya capturada se generó con `curl` y Python
+accionados por el operador, así que su etiqueta `HUMAN_REFERENCE` no está
+respaldada por la procedencia; debe re-capturarse si se usa como referencia
+humana.
 
 ---
 
@@ -1211,3 +1246,5 @@ Consultadas en la fecha de referencia (2026-11-16). Las marcadas **[NV]** no pud
 | 2026-11-18 | Creación. Diseño de la sub-entrega 3.1. Sin ejecución. | Diseño AIGate |
 | 2026-11-18 | 3.1 aprobada. D-013…D-020, etiqueta `CLIENT_RUNTIME_IDLE`, `AGENT_TOOL_MCP`, JSON Schema, ISCXVPN2016 Non-VPN y `scripts/lab_session.sh`. | Diseño AIGate |
 | 2026-11-18 | 3.2: `scripts/capture_session.sh`, fixtures F1–F3, workspace, servidor local y tests; límites de captura, hashes y manifiesto `pending-review`. | Diseño AIGate |
+| 2026-12-01 | Recogida completa: 36 positivos, 8 pilotos y 8 controles. | Operación AIGate |
+| 2026-12-01 | Cierre correctivo: manifiesto v2, procedencia ejecutable, `logs_sha256`, inventario read-only, contrato de features, D-022…D-030 y P-11…P-15 como propuestas pendientes. | Cierre AIGate |

@@ -1,6 +1,5 @@
 """Review captures and build the private AIGate dataset inventory."""
 
-import csv
 import hashlib
 import os
 import re
@@ -10,6 +9,9 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
+import yaml
+
+from aigate.capture.inventory import build_inventory, write_inventory
 from aigate.capture.manifest import load_manifest
 
 
@@ -89,19 +91,33 @@ def accept(session: str) -> None:
     if session != Path(session).name or not session:
         raise SystemExit("ID inválido")
     path = Path("data/manifests") / f"{session}.yaml"
-    row = load_manifest(path)
-    write_acceptance(path, acceptance_text(path, row))
+    write_acceptance(path, acceptance(path, load_manifest(path)))
 
 
-def acceptance_text(path: Path, row: dict) -> str:
-    if row["phase"] != "main" or row["exit_code"] != 0 or not row["success"] or row["timeout_hit"]:
+def acceptance(path: Path, record: dict) -> dict:
+    """Return the accepted version of a manifest as a structured object.
+
+    Sustituye a las sustituciones textuales: se parsea el YAML, se cambian dos
+    claves y se valida contra el esquema antes de escribir.
+    """
+    if row_rejected(record):
         sys.exit(f"La sesión no cumple los requisitos para aceptar un positivo: {path.stem}")
-    if (row["valid"], row["invalidation_reason"]) not in ((False, "pending-review"), (True, None)):
+    state = (record["valid"], record["invalidation_reason"])
+    if state not in ((False, "pending-review"), (True, None)):
         sys.exit(f"El estado inicial del manifiesto requiere revisión manual: {path.stem}")
-    text = path.read_text(encoding="utf-8")
-    text = text.replace("\nvalid: false\n", "\nvalid: true\n", 1)
-    return text.replace(
-        "\ninvalidation_reason: pending-review\n", "\ninvalidation_reason: null\n", 1
+    updated = dict(record)
+    updated["valid"] = True
+    updated["invalidation_reason"] = None
+    return updated
+
+
+def row_rejected(record: dict) -> bool:
+    """True when the session cannot become an accepted positive."""
+    return (
+        record["phase"] != "main"
+        or record["exit_code"] != 0
+        or not record["success"]
+        or record["timeout_hit"]
     )
 
 
@@ -112,20 +128,23 @@ def accept_matrix(repetition: str, routes: tuple[str, ...], families: tuple[str,
         for index in repetitions:
             for path, row in select_lot(family, index, routes):
                 verify_pcap(path, row)
-                text = acceptance_text(path, row)
                 if not row["valid"]:
-                    pending.append((path, text))
-    for path, text in pending:
-        write_acceptance(path, text)
+                    pending.append((path, acceptance(path, row)))
+    for path, record in pending:
+        write_acceptance(path, record)
     print(f"Manifiestos aceptados en esta ejecución: {len(pending)}")
 
 
-def write_acceptance(path: Path, text: str) -> None:
+def write_acceptance(path: Path, record: dict) -> None:
+    """Validate and write the manifest atomically."""
+    payload = yaml.safe_dump(record, sort_keys=True, allow_unicode=True)
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=path.parent, delete=False
     ) as stream:
         staged = Path(stream.name)
-        stream.write(text)
+        stream.write(payload)
+        stream.flush()
+        os.fsync(stream.fileno())
     try:
         revised = load_manifest(staged)
         if not revised["valid"] or revised["invalidation_reason"] is not None:
@@ -135,89 +154,20 @@ def write_acceptance(path: Path, text: str) -> None:
         staged.unlink(missing_ok=True)
 
 
-def count_records(path):
-    if not path.is_file():
-        return 0
-    return sum(
-        bool(line.strip()) and not line.startswith("#")
-        for line in path.read_text(encoding="utf-8").splitlines()
-    )
-
-
-def counts(directory):
-    return [count_records(directory / f"{name}.log") for name in ("conn", "dns", "ssl", "http")]
-
-
 def inventory() -> None:
-    rows = []
-    main_states = Counter()
-    for path in sorted(Path("data/manifests").glob("*.yaml")):
-        manifest = load_manifest(path)
-        if manifest["phase"] != "main":
-            continue
-        main_states["aceptada" if manifest["valid"] else "pendiente o excluida"] += 1
-        if manifest["valid"]:
-            rows.append(
-                [
-                    path.stem,
-                    manifest["session_label"],
-                    manifest["agent_provider"],
-                    manifest["scenario_family"],
-                    manifest["plan"] or "",
-                    *counts(Path(manifest["zeek_logdir"])),
-                ]
-            )
+    """Regenerate the inventory snapshot.
 
-    control_folder = Path("data/raw/controls")
-    try:
-        control_sessions = sorted(control_folder.iterdir()) if control_folder.exists() else []
-    except PermissionError as error:
-        sys.exit(f"No se pueden leer los controles en {control_folder}: {error.strerror}")
-    for session in control_sessions:
-        metadata = session / "control.tsv"
-        if not metadata.is_file():
-            continue
-        with metadata.open(encoding="utf-8") as stream:
-            control = next(csv.DictReader(stream, delimiter="\t"))
-        pcap = (metadata.parent / "session.pcap").resolve()
-        with pcap.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != control["pcap_sha256"]:
-                raise SystemExit(f"SHA-256 del control incorrecto: {metadata.parent.name}")
-        logs = Path("data/processed") / metadata.parent.name / "zeek"
-        logs.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["zeek", "-C", "-r", str(pcap), "local"], cwd=logs, check=True)
-        rows.append(
-            [metadata.parent.name, control["label"], "", control["control_id"], "", *counts(logs)]
-        )
-
-    output = Path("data/processed/dataset_sessions.tsv")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.writer(stream, delimiter="\t")
-        writer.writerow(
-            ["session_id", "label", "provider", "scenario", "route", "conn", "dns", "tls", "http"]
-        )
-        writer.writerows(rows)
-
-    totals = Counter(row[1] for row in rows)
-    print(f"Sesiones main: {dict(main_states)}")
+    Read-only sobre los artefactos: no ejecuta Zeek, no crea logs, no modifica
+    manifiestos ni la aceptación de ninguna sesión.
+    """
+    manifest_dir = Path("data/manifests/v2")
+    if not manifest_dir.is_dir() or not any(manifest_dir.glob("*.yaml")):
+        sys.exit("No hay manifiestos v2. Ejecuta: python scripts/sanitize_dataset.py all")
+    rows = build_inventory(manifest_dir, Path("data/processed"))
+    output = write_inventory(rows, Path("data/processed/dataset_sessions.tsv"))
+    totals = Counter(row["label"] for row in rows)
     print(f"Sesiones inventariadas por etiqueta: {dict(totals)}")
     print(f"Inventario privado: {output}")
-    card = Path("docs/DATASET_CARD.md")
-    if not card.exists():
-        with card.open("x", encoding="utf-8") as stream:
-            stream.write("# AIGate Dataset Card\n\n")
-            stream.write("## Tamaño provisional\n\n")
-            for label, amount in sorted(totals.items()):
-                stream.write(f"- `{label}`: {amount} sesiones inventariadas.\n")
-            stream.write(
-                "\n## Revisión pendiente\n\n"
-                "- Confirmar qué intentos de control se incluyen y justificar exclusiones.\n"
-                "- Resumir sesiones por escenario, cliente y repetición.\n"
-                "- Documentar sesiones sin tráfico, anomalías y limitaciones de atribución.\n"
-                "- Describir la separación por sesión para evitar fugas entre conjuntos.\n"
-                "- Publicar únicamente estadísticas agregadas y metadatos saneados.\n"
-            )
 
 
 if __name__ == "__main__":

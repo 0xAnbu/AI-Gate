@@ -1,242 +1,236 @@
 # HANDOFF — AIGate
 
-> Punto exacto de reanudación. Este documento debe bastar para continuar sin depender del historial de la conversación.
+> Punto exacto de reanudación tras el cierre correctivo de la Entrega 3.
 >
-> Última actualización: 2026-12-01T12:19Z
+> Actualizado: 2026-12-01
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
 
 ---
 
 ## ENTREGA ACTUAL
 
-**Entrega 3 — Dataset y exploración de datos.**
+**Entrega 3 — Dataset y exploración de datos: saneada y cerrada**, salvo la muestra externa.
 
-- Sub-entrega **3.1 (investigación y diseño): aprobada.**
-- Sub-entrega **3.2 (laboratorio y piloto): completada.**
-- Recogida principal: **36 positivos aceptados y explorados con Zeek**; **8 controles** ejecutados.
-- Sub-entrega **3.3 (muestra externa): pendiente de decisión.**
+- 3.1 diseño: aprobada.
+- 3.2 laboratorio, recogida y exploración: completada.
+- Cierre correctivo (manifiesto v2, procedencia, integridad, features): **completado en esta tarea**.
+- 3.3 muestra externa ISCXVPN2016: **pendiente de decisión del usuario**.
 
-Rama de trabajo: `entrega-3-recogida-de-datos`, en `a7e4bab feat(e3): add config for delivery n3`, sincronizada con `origin`.
-`main` en `3ae9f4f Merge PR: entrega-2-entorno-y-estructura`.
-Pull request **#2 «Entrega 3» abierto**, con CI en verde; solo incluye hasta `a7e4bab`, no la recogida.
-Estado del árbol: **11 ficheros sin commitear** (6 modificados, 5 nuevos).
+Rama `entrega-3-recogida-de-datos`, HEAD `0de833b feat data capture`, PR **#2 «Entrega 3»** abierto.
+El trabajo de cierre correctivo está **sin commitear**: 3 ficheros modificados y 25 nuevos.
 
 ## ESTADO
 
-**Datos propios completos; metadatos incompletos; Entrega 4 no iniciada.**
+**Entrega 3 trazable; Entrega 4 preparada; entrenamiento no iniciado.**
 
-Existe:
+- 52 manifiestos v2 (36 de matriz principal, 8 pilotos, 8 controles). Los 44 v1 siguen intactos.
+- Inventario de 44 sesiones y 727 flujos `conn`.
+- Procedencia exhaustiva: la suma por sesión iguala sus filas de `conn.log`.
+- `logs_sha256` en los 52 manifiestos y `verify` con 0 fallos.
+- Pipeline de features completo: contrato, parser Zeek, ventanas de 60 s y `X`/`y`/`groups`.
+- 107 tests en verde; `make check` limpio.
 
-- Diseño experimental en `docs/DATA_CAPTURE.md` y decisiones D-013…D-021 en `docs/DECISIONS.md`.
-- `docs/DATASET_CARD.md`: cobertura, calidad, exclusiones, controles y reglas de publicación.
-- `scripts/lab_session.sh` (`up`, `down`, `status`, `exec`, `DRY_RUN`, rollback), `scripts/capture_session.sh` (tcpdump, límites, hashes, manifiesto) y `scripts/dataset.sh` (`capture`, `review`, `inventory`, `control`, `matrix`).
-- `src/aigate/capture/manifest.py` y `manifest-v1.schema.json`, con 12 tests.
-- 40 capturas propias en `data/raw/` (36 positivos + 4 pilotos) y 8 en `data/raw/controls/`.
-- 52 directorios con logs Zeek en `data/processed/`; `conn.log` en todos, `http.log` en 14.
-- 44 manifiestos v1 en `data/manifests/`: 36 `valid: true` y 8 piloto `valid: false`.
-- Inventario `data/processed/dataset_sessions.tsv`: 44 filas, 727 flujos `conn` (636 positivos, 91 controles).
-- `make check` en verde: Ruff sobre 18 archivos y `25 passed`.
+## FUNCIONALIDADES COMPLETADAS
 
-No existe:
+1. Contrato experimental único en `config/routes.yaml` con los nombres canónicos.
+2. Manifiesto v2 para agentes, controles y pilotos, con migración determinista e idempotente.
+3. Backfill trazable de `logs_sha256`, `flow_provenance_counts` y `model_reported_raw`.
+4. Reglas de procedencia v1 ejecutables y exhaustivas.
+5. Integridad de logs con detección de manipulación.
+6. Inventario de solo lectura como único punto de entrada.
+7. Aceptación de manifiestos por parseo estructurado y escritura atómica.
+8. Contrato de features con allowlist, ventanas retrospectivas y anti-leakage.
+9. `N-05` ya no se automatiza: es actividad manual del operador.
 
-- Ningún módulo de features, modelo, política ni enforcement (solo `__init__.py`).
-- Ningún esquema de variables ni dataset procesado para el modelo.
-- Ningún dataset externo: `data/external/` solo tiene `.gitkeep`.
-- Ningún manifiesto v1 para los 8 controles (solo `control.tsv`).
-- Ningún `logs_sha256` calculado ni `model_reported` relleno.
+## ARCHIVOS CREADOS
 
-## HECHO
+```text
+config/routes.yaml
+config/provenance-rules-v1.yaml
+docs/FEATURES.md
+scripts/sanitize_dataset.py
+src/aigate/capture/backfill.py
+src/aigate/capture/integrity.py
+src/aigate/capture/inventory.py
+src/aigate/capture/manifest-v2.schema.json
+src/aigate/capture/migrate.py
+src/aigate/capture/provenance.py
+src/aigate/capture/routes.py
+src/aigate/features/dataset.py
+src/aigate/features/schema.py
+src/aigate/features/windows.py
+src/aigate/features/zeek.py
+tests/unit/synthetic.py
+tests/unit/test_backfill.py
+tests/unit/test_dataset_features.py
+tests/unit/test_integrity.py
+tests/unit/test_inventory.py
+tests/unit/test_manifest_v2.py
+tests/unit/test_provenance.py
+tests/unit/test_routes.py
+tests/unit/test_windows.py
+tests/unit/test_zeek_parser.py
+```
 
-### 3.1 — Diseño
+## ARCHIVOS MODIFICADOS
 
-1. Comparativa de Codex CLI, Claude Code y OpenCode/DeepSeek con fuentes oficiales.
-2. Análisis económico, de autenticación, credenciales y 12 puntos de fuga.
-3. Arquitectura netns + veth + tcpdump + Zeek + nftables, con limpieza y rollback.
-4. 27 sesiones planificadas + rutas OpenCode Go y API directa de DeepSeek; 7 controles.
-5. Etiquetado de sesión y procedencia de flujo, sin atribución por paquete.
-6. Esquema de manifiesto v1 y evaluación de datasets externos.
-7. Viabilidad temporal y plan de repliegue.
-8. Registro de D-013…D-020 en `DECISIONS.md`.
+```text
+docs/DATASET_CARD.md      estadísticas regeneradas desde artefactos
+docs/DECISIONS.md         D-022…D-030 y lista de pendientes actualizada
+docs/PROJECT_STATUS.md    auditoría, estado y criterios DONE
+docs/HANDOFF.md           este documento
+scripts/_dataset_review.py  aceptación estructurada + inventario read-only
+scripts/dataset.sh        N-04 automatizado y N-05 manual
+```
 
-### 3.2 — Laboratorio, recogida y exploración
+**Artefactos privados regenerados (ignorados por Git):** `data/manifests/v2/*.yaml` (52) y
+`data/processed/dataset_sessions.tsv` (44 filas).
 
-1. Instalación y verificación de los tres clientes.
-2. Implementación de `lab_session.sh`, `capture_session.sh`, `_write_capture_manifest.py` y `dataset.sh`.
-3. Esquema de manifiesto v1, validador e inventario por sesión.
-4. Fixtures: prompts F1–F3, workspace inicial y servidor local con 3 tests.
-5. Recogida principal: 36 positivos (4 rutas × 3 escenarios × 3 repeticiones).
-6. Controles N-01…N-06, con N-06 repetido por cliente: 8 sesiones.
-7. Exploración Zeek (DNS, TLS, HTTP) y redacción de `DATASET_CARD.md`.
-8. 8 manifiestos de piloto marcados `valid: false` y excluidos de la matriz.
+## TESTS EJECUTADOS
 
-## ARCHIVOS CREADOS SIN COMMITEAR
+```bash
+cd /home/kali/Development/Firewall/AI-Gate
+make check
+python scripts/sanitize_dataset.py all
+bash -n scripts/dataset.sh
+```
 
-- `docs/DATASET_CARD.md`
-- `scripts/dataset.sh`
-- `scripts/_dataset_review.py`
-- `scripts/_isolate_capture_data.sh`
-- `scripts/_session_user.sh`
+## RESULTADOS
 
-## ARCHIVOS MODIFICADOS SIN COMMITEAR
+| Comprobación | Resultado real |
+|---|---|
+| `make check` | Ruff y formato correctos, **107 passed** |
+| `sanitize_dataset.py all` | 44 migrados, 8 controles, 52 backfilled, inventario 44, verify 0 fallos |
+| `build_dataset()` | `X` (727, 11), `y` 636/91, 44 grupos, columnas = `MODEL_FEATURES` |
+| Procedencia | 343 `PROVIDER_API`, 48 `PROVIDER_AUX`, 18 `TOOL_LOCAL`, 511 `UNKNOWN_IN_SESSION` (= 920 filas `conn`) |
+| `bash -n scripts/dataset.sh` | Sintaxis correcta |
+| Evidencia original | `data/manifests/*.yaml`, `data/raw/`, `command.stdout/stderr` sin tocar |
 
-- `docs/DATA_CAPTURE.md` — §15–16: recogida, validación y exploración.
-- `docs/DECISIONS.md` — D-021.
-- `docs/PROJECT_STATUS.md` — estado verificado del 2026-12-01.
-- `docs/HANDOFF.md` — este documento.
-- `scripts/capture_session.sh`, `scripts/lab_session.sh` — aislamiento de datos y usuario de sesión.
+## PROBLEMAS CONOCIDOS
 
-**Ya versionados en `a7e4bab`:** diseño 3.1, manifiesto v1, fixtures, Makefile, CI, `.gitignore`, `README.md`, `docs/CONFIG.md`.
+| # | Problema | Impacto |
+|---|---|---|
+| 1 | 36 sesiones positivas frente a 8 negativas; `HUMAN_REFERENCE` y `AUTOMATION_NON_AI` con 1 sesión y 2 flujos | El test agrupado queda con 2–3 sesiones negativas |
+| 2 | La `N-05` ya capturada se generó con `curl` y Python accionados por el operador, no con actividad manual | Su etiqueta `HUMAN_REFERENCE` **no está respaldada** por la procedencia; ver intervención pendiente |
+| 3 | 511 de 920 flujos quedan `UNKNOWN_IN_SESSION` | Procedencia de grano grueso; consecuencia de no inventar atribución |
+| 4 | Claude Code no imprime el modelo: 12 sesiones sin `model_reported_raw` | Anomalía declarada en el manifiesto |
+| 5 | Cuatro pilotos sin PCAP | No reproducibles; excluidos y documentados |
+| 6 | ISCXVPN2016 sin descargar | Falta la referencia externa no-agente |
+| 7 | Trabajo de cierre sin commitear | No versionado hasta el commit del usuario |
 
-**Ignorados por Git, por diseño:** `data/raw/`, `data/processed/`, `data/manifests/`, `data/work/`, `models/`, `.venv/`.
+## DECISIONES PENDIENTES
 
-## COMPROBACIONES EJECUTADAS
+1. Re-capturar `N-05` con actividad humana real (y decidir si la actual se re-etiqueta o se mantiene con la limitación declarada).
+2. Ampliar `HUMAN_REFERENCE`, `AUTOMATION_NON_AI`, `CLIENT_RUNTIME_IDLE` y `BACKGROUND_NOISE` hasta ≥3 sesiones independientes.
+3. ISCXVPN2016: solicitar la muestra o cerrar la Entrega 3 sin dataset externo.
+4. `sample_weight ∝ 1/rows_in_session` para la Entrega 5.
+
+## INTERVENCIONES HUMANAS PENDIENTES
+
+## INTERVENCIÓN — N-05 / repetición 1 (actividad humana real)
+
+### Motivo
+
+`HUMAN_REFERENCE` debe contener actividad realizada por una persona. El script no puede generarla y
+la sesión actual se produjo con `curl` y Python accionados por el operador, así que no sirve como
+referencia humana.
+
+### Riesgo
+
+Requiere `sudo` para crear el namespace, capturar con `tcpdump` y aplicar NAT temporal. No toca las
+reglas globales del host más allá de `ip_forward` y la tabla `aigate_lab`, que se restauran al
+terminar.
+
+### Comando exacto
+
+```bash
+cd /home/kali/Development/Firewall/AI-Gate
+source .venv/bin/activate
+
+# 1. Comprobar estado limpio
+ip netns list; sysctl net.ipv4.ip_forward; sudo nft list tables
+
+# 2. Crear el laboratorio
+sudo ./scripts/lab_session.sh up s01 1
+
+# 3. Abrir la captura de control (300 s) — deja esta terminal esperando
+sudo ./scripts/dataset.sh controls N-05
+```
+
+### Qué debe hacer el usuario
+
+En **otra terminal**, trabajar a mano dentro del namespace, escribiendo las órdenes uno mismo:
+
+```bash
+sudo ./scripts/lab_session.sh exec s01 -- bash
+# dentro del namespace, por ejemplo:
+curl -sS http://10.203.1.1:8080/data        # necesita el fixture levantado
+dig api.deepseek.com A
+openssl s_client -connect api.anthropic.com:443 -servername api.anthropic.com -brief </dev/null
+```
+
+Sin scripts, sin `for`, sin ficheros de comandos: el objetivo es tráfico generado por una persona.
+
+### Resultado esperado
+
+- Un directorio nuevo en `data/raw/controls/<timestamp>-N-05-XXXXXX/` con `session.pcap`,
+  `control.tsv` y `tcpdump.log`.
+- `control.tsv` con `label = HUMAN_REFERENCE` y `method = actividad manual del operador dentro del namespace`.
+
+### Cómo verificarlo
+
+```bash
+ls -la data/raw/controls | tail -3
+cat data/raw/controls/*N-05*/control.tsv
+sudo ./scripts/lab_session.sh down s01
+ip netns list; sysctl net.ipv4.ip_forward   # esperado: sin ns, 0
+```
+
+Después, para incorporarla al dataset:
+
+```bash
+.venv/bin/python scripts/sanitize_dataset.py all
+```
+
+### Devuélveme
+
+La salida de `cat` del `control.tsv`, el recuento de paquetes (`tcpdump` lo imprime en `tcpdump.log`)
+y el resultado de `sanitize_dataset.py all`.
+
+---
+
+## SIGUIENTE ENTREGA
+
+**Entrega 4 — Feature engineering.** La infraestructura ya existe y está probada; lo que falta es
+validar el pipeline contra las sesiones reales y cerrar el esquema de datos con el usuario.
+
+## PRIMERA ACCIÓN RECOMENDADA
 
 ```bash
 cd /home/kali/Development/Firewall/AI-Gate
 source .venv/bin/activate
 make check
-git rev-list --left-right --count origin/entrega-3-recogida-de-datos...HEAD
-python3 --version
-zeek --version
-codex --version
-claude --version
-opencode --version
+python scripts/sanitize_dataset.py all
+python -c "import sys; sys.path.insert(0,'src'); \
+from aigate.features.dataset import build_dataset, load_inventory; \
+X, y, groups = build_dataset(load_inventory()); print(X.shape, y.value_counts().to_dict(), groups.nunique())"
 ```
 
-| Comprobación | Resultado |
-|---|---|
-| `make check` | `All checks passed!`, `18 files already formatted`, `25 passed in 0.65s` |
-| Rama frente a `origin` | `0 0`: sincronizada en `a7e4bab` |
-| Python | `3.14.8` (sistema y `.venv`) |
-| Zeek | `9.0.1` |
-| Codex | `codex-cli 0.172.0` |
-| Claude Code | `2.1.333` |
-| OpenCode | `2.1.4` |
-| `data/processed` | 52 directorios, todos con `zeek/conn.log` |
-| `data/manifests` | 44 YAML: 36 válidos, 8 piloto inválidos |
-| Suma `conn` de las 44 sesiones del inventario | `727`, coincide con la Dataset Card |
-
-## BLOQUEOS
-
-| # | Bloqueo | Necesita |
-|---|---|---|
-| B-01 | ISCXVPN2016 exige un formulario con datos personales y no está descargado. | Decisión del usuario: solicitarlo o cerrar la Entrega 3 sin muestra externa. |
-| B-02 | No hay commit de la recogida (11 ficheros); el PR #2 solo llega a `a7e4bab`. | Revisión y commit manual del usuario tras `make check`, y decisión de si amplía el PR #2. |
-| B-03 | Los 8 controles no tienen manifiesto v1. | Decisión: regenerar las capturas o generar manifiestos desde `control.tsv`. |
-| B-04 | `model_reported` y `flow_provenance_counts` vacíos en los 36 positivos. | Decidir si se rellenan al vuelo leyendo `command.stderr` o se declaran limitación. |
-| B-05 | 8 sesiones de control frente a 36 positivas. | Decidir si se amplían los controles antes de la Entrega 5. |
-
-Los bloqueos económicos están resueltos: el usuario confirmó el uso sin límites de los tres clientes.
-
-## DECISIONES ACEPTADAS
-
-| ID | Decisión |
-|---|---|
-| D-013 | Codex CLI, Claude Code y OpenCode/DeepSeek; uso confirmado. |
-| D-014 | Un netns + veth por sesión; captura en el extremo host. |
-| D-015 | DNS público por namespace; IPv6 desactivado dentro del ns. |
-| D-016 | 27 sesiones + 7 controles; etiqueta `CLIENT_RUNTIME_IDLE`. |
-| D-017 | Etiquetado de sesión y flujo; MCP del agente = `AGENT_TOOL_MCP`. |
-| D-018 | Manifiesto YAML v1 validado con JSON Schema y `jsonschema`. |
-| D-019 | ISCXVPN2016 Non-VPN como dataset externo de referencia. |
-| D-020 | PCAP privado; solo agregados y manifiestos saneados. |
-| D-021 | OpenCode Go y API directa de DeepSeek como rutas separadas. |
-
-D-017 no está materializada en los manifiestos (`flow_provenance_counts` vacío): la decisión sigue vigente, su implementación no.
-
-## SIGUIENTE PASO
-
-Tres acciones, en este orden, antes de abrir la Entrega 4:
-
-1. **Commit de la recogida** (B-02).
-2. **Decisión sobre la muestra externa** (B-01): solicitar ISCXVPN2016 Non-VPN o cerrar la Entrega 3 sin dataset externo, dejándolo escrito.
-3. **Decisión sobre metadatos de control y de modelo** (B-03, B-04). Son cambios en el manifiesto v1 o en las capturas, y la Entrega 4 consumirá ese manifiesto; resolverlo después obliga a reprocesar.
-
-Después, la Entrega 4 empieza por el esquema de variables, no por el código: `docs/FEATURES.md` con el nombre, tipo y origen Zeek de cada variable, más la lista de campos excluidos por leakage (IP, puertos, SNI, dominios, `session_id`, timestamps absolutos).
-
----
-
-## Recuperación del entorno
-
-### 1. Repositorio y rama
-
-```bash
-cd /home/kali/Development/Firewall/AI-Gate
-git switch entrega-3-recogida-de-datos
-git status --short --branch
-git log --oneline -3
-```
-
-Base esperada: `a7e4bab` con 11 ficheros sucios hasta que se commiteen.
-
-### 2. Entorno virtual
-
-```bash
-source .venv/bin/activate
-python --version          # 3.14.8
-python -m pip check       # No broken requirements found.
-```
-
-### 3. Calidad
-
-```bash
-make check                # Ruff sobre 18 archivos + formato + 25 tests
-```
-
-### 4. Clientes
-
-```bash
-codex --version           # 0.172.0
-claude --version          # 2.1.333
-opencode --version        # 2.1.4
-```
-
-La versión instalada puede haber avanzado respecto a la registrada en los manifiestos; no se actualiza durante el proyecto sin registrarlo.
-
-### 5. Laboratorio limpio
-
-```bash
-ip netns list
-sysctl net.ipv4.ip_forward
-ip -br link | grep veth || echo "sin veth"
-sudo nft list tables
-pgrep -af 'codex|claude|opencode' || echo "sin clientes en ejecución"
-```
-
-Esperado: sin netns, `0`, sin veth, sin tabla `aigate_lab`, sin procesos.
-
-### 6. Inventario del dataset
-
-```bash
-awk -F'\t' 'NR>1{print $2}' data/processed/dataset_sessions.tsv | sort | uniq -c
-wc -l data/processed/dataset_sessions.tsv   # 45 líneas: 1 cabecera + 44 sesiones
-ls data/manifests | wc -l                   # 44
-ls -d data/processed/*/ | wc -l             # 52 (44 del inventario + 8 pilotos)
-```
-
-Si los números no coinciden, `./scripts/dataset.sh inventory` reconstruye el TSV desde los manifiestos.
-
-### 7. Script de laboratorio
-
-```bash
-./scripts/lab_session.sh --help
-DRY_RUN=1 ./scripts/lab_session.sh up s01 1
-sudo ./scripts/lab_session.sh up s01 1
-sudo ./scripts/lab_session.sh status s01
-sudo ./scripts/lab_session.sh down s01
-```
-
-`down` se niega a borrar un namespace con procesos vivos; usar `--force` solo si se ha comprobado que son los del experimento.
+Debe imprimir `(727, 11) {1: 636, 0: 91} 44`. Si no coincide, el inventario y los manifiestos v2 se
+han desincronizado: vuelve a ejecutar `sanitize_dataset.py all` y revisa `verify`.
 
 ---
 
 ## Reglas para no romper el estado
 
 - No leer ni copiar ficheros de credenciales.
-- No publicar PCAP, logs crudos ni datos personales.
-- No dejar `ip_forward=1` ni la tabla `inet aigate_lab`.
-- No recorrer `data/processed/` con un glob: contiene 8 pilotos no reproducibles. Usar siempre `dataset_sessions.tsv`.
-- No reescribir `data/raw/`: es inmutable; un reprocesado va a `data/interim/` o `data/processed/`.
+- No modificar `data/manifests/*.yaml` (v1), `data/raw/` ni `command.stdout/stderr`: son evidencia.
+- No publicar PCAP ni logs crudos.
+- No descubrir muestras con `glob` sobre `data/processed/`: usar `dataset_sessions.tsv`.
+- No añadir features sin declararlas en `MODEL_FEATURES` y en `docs/FEATURES.md`.
+- No usar IP, puerto, SNI, dominio, `session_id` ni timestamps como predictores.
+- No dividir una sesión entre entrenamiento y test.
+- No arreglar el desbalance duplicando sesiones ni con SMOTE.
 - No registrar en `DECISIONS.md` nada que no esté aprobado.
-- No mezclar `data/external/` con `data/raw/`.
-- No cambiar `labelling_rules_version` sin registrar el motivo: los manifiestos ya escritos quedarían desalineados.
+- No automatizar `HUMAN_REFERENCE`.
+- No dejar `ip_forward=1` ni la tabla `inet aigate_lab` tras una captura.

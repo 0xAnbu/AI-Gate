@@ -147,14 +147,7 @@ capture_lot() (
 fixture_control() {
     local url=http://10.203.1.1:8080/data
     local fixture_python='from urllib.request import urlopen; print(urlopen("http://10.203.1.1:8080/data", timeout=5).read().decode())'
-    if [[ "$1" == N-04 ]]; then
-        sudo ./scripts/lab_session.sh exec s01 -- bash -ec             'curl -fsS --max-time 5 "$1"; python3 -c "$2"' fixture "$url" "$fixture_python"
-    else
-        read -r -p 'Pulsa Intro para ejecutar curl. ' || return
-        sudo ./scripts/lab_session.sh exec s01 -- curl -fsS --max-time 5 "$url" || return
-        read -r -p 'Pulsa Intro para ejecutar Python. ' || return
-        sudo ./scripts/lab_session.sh exec s01 -- python3 -c "$fixture_python"
-    fi
+    sudo ./scripts/lab_session.sh exec s01 -- bash -ec             'curl -fsS --max-time 5 "$1"; python3 -c "$2"' fixture "$url" "$fixture_python"
 }
 
 control() (
@@ -183,13 +176,24 @@ control() (
             ' || status=$?
             method='negociación TLS con openssl; DNS auxiliar'
             ;;
-        N-04|N-05)
-            local label=AUTOMATION_NON_AI
-            [[ "$id" != N-05 ]] || label=HUMAN_REFERENCE
+        N-04)
             start_fixture
-            start_control "$id" "$label" 300
+            start_control "$id" AUTOMATION_NON_AI 300
             fixture_control "$id" || status=$?
             method='curl y Python sobre fixture local'
+            ;;
+        N-05)
+            # HUMAN_REFERENCE no se automatiza: el script solo abre y cierra la
+            # ventana de captura. La actividad la realiza el operador a mano.
+            printf '%s\n' \
+                'N-05 mide actividad HUMANA y no se ejecuta desde este script.' \
+                'La captura ya está abierta. En otra terminal, trabaja manualmente:' \
+                '  sudo ./scripts/lab_session.sh exec s01 -- bash' \
+                'Dentro del namespace, escribe tú mismo las consultas y peticiones' \
+                '(por ejemplo curl al fixture 10.203.1.1:8080, dig, openssl s_client).' \
+                'No lances scripts: el tráfico debe ser tuyo, no automatizado.' >&2
+            start_control "$id" HUMAN_REFERENCE 300
+            method='actividad manual del operador dentro del namespace'
             ;;
         N-06)
             printf 'N-06: %s en reposo. Deja el cliente abierto sin introducir un prompt.\n' "$client"

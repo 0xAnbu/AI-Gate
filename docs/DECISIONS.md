@@ -2,7 +2,7 @@
 
 > Registro de decisiones técnicas y de sus consecuencias. Cada entrada explica el concepto aplicado al proyecto, no teoría genérica.
 >
-> Última actualización: 2026-11-18
+> Última actualización: 2026-12-01
 
 ---
 
@@ -504,15 +504,224 @@ el modelo registrado.
 
 ---
 
+## D-022 — Manifiesto v2: un único contrato para agentes y controles
+
+**Fecha:** 2026-12-01. **Estado:** aceptada.
+
+**Decisión:** congelar `manifest-v1.schema.json` sin modificarlo y crear
+`manifest-v2.schema.json`, que representa sesiones de agente, de control, de piloto y de matriz con
+un solo contrato. El pipeline lee `data/manifests/v2/`.
+
+**Contexto:** el esquema v1 no podía representar un control: `phase` solo admitía
+`design|pilot|main`, `agent_provider` solo los tres proveedores y `scenario_family` solo `F1|F3`.
+Los ocho controles quedaron registrados en un `control.tsv` paralelo, sin validación de esquema.
+
+**Justificación:** dos pipelines conceptualmente distintos obligan a dos rutas de lectura y solo una
+valida. Un contrato único permite `null` donde no hay dato y prohíbe el proveedor ficticio.
+
+**Consecuencias:** los 44 manifiestos v1 se migran con `scripts/sanitize_dataset.py`; la migración es
+determinista, idempotente y no destructiva. Los controles declaran `null` en `model_provider`,
+`model_name`, `agent_client`, `access_path`, `gateway_provider` y `scenario_family`, con anomalías
+explícitas. Añadir un campo obliga a versionar el esquema otra vez.
+
+**Concepto aplicado:** un esquema es un contrato de validez. Si un tipo de registro no cabe, el
+problema no es el registro: es el esquema.
+
+---
+
+## D-023 — Identidad del modelo frente al servicio de red
+
+**Fecha:** 2026-12-01. **Estado:** aceptada.
+
+**Decisión:** tratar `model_provider`, `model_name`, `agent_client`, `access_path`,
+`gateway_provider` y `network_service` como conceptos independientes, definidos en
+`config/routes.yaml`. La red observada nunca sobrescribe el proveedor declarado.
+
+**Contexto:** en la ruta OpenCode Go, desde Kali no se observa ningún destino de DeepSeek; el
+gateway es lo visible. Deducir `model_provider` del SNI produciría `provider = opencode`, que es
+falso: el modelo sigue siendo de DeepSeek.
+
+**Justificación:** la inferencia red→proveedor confunde cuatro variables en una y destruye la
+comparabilidad entre rutas. `assert_route_consistent` falla si alguien la reintroduce.
+
+**Consecuencias:** la ausencia de destinos del proveedor no invalida una sesión; se documenta como
+comportamiento esperado de la ruta. El análisis de tráfico se hace por `access_path`, no por
+proveedor.
+
+**Concepto aplicado:** lo que la red demuestra es a qué servicio se conectó el cliente. Quién
+ejecuta la inferencia aguas arriba no se deduce de un SNI.
+
+---
+
+## D-024 — Ruta dual de DeepSeek
+
+**Fecha:** 2026-12-01. **Estado:** aceptada. Amplía D-021.
+
+**Decisión:** `DeepSeek-V4.1-Flash` se ejecuta por `direct_deepseek_api` y por `opencode_go`; ambos
+son el mismo modelo y proveedor, con rutas distintas. Se registran por separado y se analizan
+separadas.
+
+**Contexto:** la matriz incluye nueve sesiones por ruta. La ruta directa observó `api.deepseek.com`;
+la ruta Go observó el gateway de OpenCode y el cliente informó `step-5`.
+
+**Justificación:** la ruta afecta al tráfico, a la latencia y a lo que el host puede ver, pero no al
+proveedor del modelo. Presentarlas como dos proveedores inflaría artificialmente la diversidad del
+dataset.
+
+**Consecuencias:** `route_id` y `access_path` son obligatorios en las sesiones de agente; el desglose
+por ruta se reporta siempre. Un modelo distinto tras el gateway se documenta según lo que informe el
+cliente, nunca por inferencia de red.
+
+**Concepto aplicado:** la generalización se mide sobre lo que cambia de verdad. Si dos rutas
+comparten modelo, la diferencia observada es de infraestructura de acceso.
+
+---
+
+## D-025 — Frontera de features
+
+**Fecha:** 2026-12-01. **Estado:** aceptada.
+
+**Decisión:** las variables del modelo se seleccionan por allowlist (`MODEL_FEATURES`) en el orden
+declarado. Los identificadores de red y sesión pueden usarse como representación interna transitoria
+(`ts`, `uid`, IPs, puertos) y nunca llegan a `X`.
+
+**Contexto:** `conn.log` y `ssl.log` traen IP, puerto y SNI en la primera fila. Un `drop` deja fuera
+lo que alguien recordó excluir; una allowlist deja fuera todo lo demás.
+
+**Justificación:** el destino identifica al agente. Usarlo como predictor convierte el clasificador en
+una consulta a la tabla de hosts y hunde la evaluación.
+
+**Consecuencias:** `tuple(X.columns) == MODEL_FEATURES` es la aserción central de los tests, junto a
+`set(X.columns).isdisjoint(FORBIDDEN_MODEL_FIELDS)`. Un campo nuevo en un log de Zeek no entra solo.
+`has_dns`, `has_http` y `has_ssl` quedan para QA y EDA.
+
+**Concepto aplicado:** un contrato que prohíbe por lista blanca falla cerrado; uno que prohíbe por
+lista negra falla en cuanto alguien añade una columna.
+
+---
+
+## D-026 — Unidad de aprendizaje: flujo con contexto retrospectivo
+
+**Fecha:** 2026-12-01. **Estado:** aceptada.
+
+**Decisión:** la observación es un flujo de `conn.log` más features de contexto en `[t-60 s, t]`.
+`groups = session_id`.
+
+**Contexto:** reducir todo a una fila por sesión perdería 727 flujos en 44 filas; usar flujos sin
+contexto ignora el comportamiento de ráfaga que distingue automatización de agente.
+
+**Justificación:** el contexto retrospectivo aporta intensidad y diversidad de destinos sin filtrar
+información del futuro.
+
+**Consecuencias:** las ventanas se calculan solo con eventos anteriores; el test añade tráfico futuro
+y comprueba que las features previas no cambian. Los flujos de una misma sesión no son
+independientes, y por eso `session_id` viaja en `groups`.
+
+**Concepto aplicado:** una ventana que mira hacia delante parece inofensiva y arruina la evaluación,
+porque en producción el futuro no existe.
+
+---
+
+## D-027 — Independencia experimental por sesión
+
+**Fecha:** 2026-12-01. **Estado:** aceptada.
+
+**Decisión:** ninguna sesión se divide entre entrenamiento y test. `groups = session_id` y la
+evaluación es agrupada.
+
+**Contexto:** 727 flujos de 44 ejecuciones no son 727 experimentos independientes: los flujos de una
+sesión comparten cliente, modelo, día y tarea.
+
+**Justificación:** dividir por flujos filtra información de la misma ejecución a ambos lados y
+produce métricas que no se sostienen fuera del laboratorio.
+
+**Consecuencias:** el desbalance se mide en sesiones, no en flujos. Con 8 sesiones negativas, el test
+agrupado deja pocas para evaluar: se reporta FPR por condición y se declara la limitación.
+
+**Concepto aplicado:** la unidad de independencia es la unidad de aleatorización del experimento, no
+la fila del fichero.
+
+---
+
+## D-028 — Procedencia de flujo no es predictor
+
+**Fecha:** 2026-12-01. **Estado:** aceptada. Materializa D-017.
+
+**Decisión:** `config/provenance-rules-v1.yaml` y `src/aigate/capture/provenance.py` clasifican cada
+conexión en una de las seis categorías, con cobertura exhaustiva
+(`sum(flow_provenance_counts) == conn_rows`). La procedencia se guarda en el manifiesto y no entra en
+`X`.
+
+**Contexto:** D-017 declaraba reglas que no existían en código: los 44 manifiestos tenían
+`flow_provenance_counts: {}`. Sin identidad de proceso, `AGENT_TOOL_MCP` y `AGENT_RUNTIME` no son
+demostrables.
+
+**Justificación:** materializar las reglas convierte una decisión de papel en un dato auditable, y
+declarar `UNKNOWN_IN_SESSION` cuando no hay evidencia es más útil que inventar una categoría.
+
+**Consecuencias:** 375 de los 727 flujos del inventario quedan como `UNKNOWN_IN_SESSION`, casi todos
+DNS y destinos no documentados. Un host nuevo no se reclasifica retroactivamente: la versión de
+reglas está congelada.
+
+**Concepto aplicado:** la procedencia es una afirmación sobre quién inició un flujo. Si no se puede
+demostrar, se etiqueta como desconocida, no como probable.
+
+---
+
+## D-029 — Inventario como único punto de entrada
+
+**Fecha:** 2026-12-01. **Estado:** aceptada.
+
+**Decisión:** la cadena es `manifiestos validados → reglas de selección → dataset_sessions.tsv →
+pipeline de features`. Prohibido descubrir muestras con `Path("data/processed").glob("*")`.
+
+**Contexto:** `data/processed/` contiene 52 directorios: 36 sesiones de agente, 8 controles y 8
+pilotos, cuatro de ellos sin PCAP. Un glob los mezcla todos.
+
+**Justificación:** un piloto etiquetado como positivo infla la clase mayoritaria y rompe la
+independencia entre repeticiones. `load_inventory()` lee el TSV y un test comprueba que un directorio
+extra se ignora.
+
+**Consecuencias:** el inventario se regenera con `scripts/sanitize_dataset.py inventory`, que es de
+solo lectura sobre los artefactos: no ejecuta Zeek ni modifica logs ni manifiestos.
+
+**Concepto aplicado:** un directorio de salida no es un conjunto de datos. La selección es una
+decisión, y las decisiones se escriben.
+
+---
+
+## D-030 — Controles negativos: más sesiones, no remuestreo
+
+**Fecha:** 2026-12-01. **Estado:** aceptada.
+
+**Decisión:** el desbalance se corrige con sesiones negativas independientes, no con duplicación,
+SMOTE ni oversampling previo al split. Prioridad de ampliación: `HUMAN_REFERENCE`,
+`AUTOMATION_NON_AI`, `CLIENT_RUNTIME_IDLE` y `BACKGROUND_NOISE`.
+
+**Contexto:** el inventario tiene 36 sesiones positivas y 8 negativas; dos condiciones cuentan con una
+sola sesión y dos flujos.
+
+**Justificación:** duplicar filas de una misma sesión crea la ilusión de muestra sin añadir
+información, y el modelo memoriza la sesión duplicada.
+
+**Consecuencias:** mientras la ampliación no se ejecute, las métricas por condición son
+descriptivas, no concluyentes. Las capturas nuevas requieren intervención humana y no se simulan.
+
+**Concepto aplicado:** el tamaño de muestra efectivo es el número de ejecuciones independientes, no
+el número de filas.
+
+---
+
 ## Decisiones pendientes
 
-Estas decisiones **no** se han tomado en esta entrega y requieren revisión o aprobación:
+Estas decisiones **no** se han tomado y requieren revisión o aprobación:
 
-3. **Artefactos:** decidir si se añaden patrones para `*.joblib`, `*.pkl`, `reports/` y `artifacts/` cuando existan esas rutas.
-4. **Lockfile:** valorar hashes de integridad si el proyecto crece; no es necesario para el MVP actual.
-5. **Producto:** implementar captura, features, modelo, políticas y enforcement en las siguientes entregas.
-6. **ISCXVPN2016:** el usuario debe completar el formulario de descarga y confirmar el subconjunto Non-VPN elegido antes de procesarlo.
-7. **Piloto:** ejecutar las tres sesiones de humo y revisar los hosts reales antes de las 24 sesiones restantes.
+1. **Artefactos:** decidir si se añaden patrones para `*.joblib`, `*.pkl`, `reports/` y `artifacts/` cuando existan esas rutas.
+2. **Lockfile:** valorar hashes de integridad si el proyecto crece; no es necesario para el MVP actual.
+3. **ISCXVPN2016:** el usuario debe completar el formulario de descarga y confirmar el subconjunto Non-VPN. No se incorpora hasta que el pipeline de features esté validado con datos propios.
+4. **Ampliación de controles:** ejecutar sesiones nuevas de `HUMAN_REFERENCE`, `AUTOMATION_NON_AI`, `CLIENT_RUNTIME_IDLE` y `BACKGROUND_NOISE` exige intervención humana; está planificada, no ejecutada.
+5. **Peso por sesión:** decidir en la Entrega 5 si se aplica `sample_weight ∝ 1/rows_in_session`, tras medir el dataset final.
+6. **Etiquetas de control sin cliente:** N-01 a N-05 no registraron `agent_client`; si se re-capturan, el manifiesto v2 debería recogerlo de forma estructurada.
 
 ---
 
@@ -541,3 +750,12 @@ Estas decisiones **no** se han tomado en esta entrega y requieren revisión o ap
 | D-019 | ISCXVPN2016 (Non-VPN) como dataset externo de referencia; P-09 rechazada. |
 | D-020 | PCAP privado; publicación limitada a agregados y manifiestos saneados. |
 | D-021 | Conservar OpenCode Go y la API directa de DeepSeek como rutas separadas. |
+| D-022 | Manifiesto v2 como contrato único para agentes, controles y pilotos; v1 congelado. |
+| D-023 | Identidad de modelo y servicio de red son conceptos independientes; la red no reescribe el proveedor. |
+| D-024 | DeepSeek-V4.1-Flash por API directa y por OpenCode Go: mismo modelo, dos rutas de acceso. |
+| D-025 | Frontera de features por allowlist; identificadores raw solo como representación transitoria. |
+| D-026 | Unidad de aprendizaje: flujo de `conn.log` con contexto retrospectivo de 60 s. |
+| D-027 | Independencia experimental por sesión; `groups = session_id`, sin división de sesiones. |
+| D-028 | Procedencia de flujo materializada, exhaustiva y excluida del clasificador. |
+| D-029 | Inventario como único punto de entrada de selección; prohibido globear `data/processed/`. |
+| D-030 | El desbalance se corrige con sesiones independientes, no con duplicación ni remuestreo. |

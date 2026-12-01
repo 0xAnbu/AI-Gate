@@ -1,95 +1,173 @@
 # AIGate Dataset Card
 
-## Cobertura comprobada
+> Estadísticas **regeneradas desde los artefactos** el 2026-12-01 con
+> `python scripts/sanitize_dataset.py all`. Ningún número de este documento se ha editado a mano:
+> procede de los manifiestos v2, del inventario `data/processed/dataset_sessions.tsv` y de los
+> recuentos de filas de los logs Zeek.
 
-La recogida principal del 1 de diciembre de 2026 contiene **36 sesiones
-positivas aceptadas**. Son cuatro rutas, tres escenarios y tres repeticiones
-por combinación. Codex, Claude Code y OpenCode Go aportan las 27 sesiones de
-la matriz base. La API directa de DeepSeek añade nueve comparativas.
+---
 
-| Escenario | Tarea | Sesiones | Conexiones Zeek | DNS | TLS | HTTP |
-|---|---|---:|---:|---:|---:|---:|
-| F1 | Resumir un fichero local | 12 | 205 | 129 | 105 | 0 |
-| F2 | Corregir un módulo y ejecutar sus tests | 12 | 224 | 157 | 115 | 0 |
-| F3 | Consultar un fixture HTTP local y calcular la media | 12 | 207 | 123 | 100 | 14 |
-| **Total** | | **36** | **636** | **409** | **320** | **14** |
+## 1. Cobertura
 
-| Ruta | Sesiones | Conexiones Zeek | DNS | TLS | HTTP |
-|---|---:|---:|---:|---:|---:|
-| Codex | 9 | 312 | 311 | 152 | 4 |
-| Claude Code | 9 | 154 | 53 | 98 | 3 |
-| OpenCode Go | 9 | 80 | 18 | 29 | 3 |
-| OpenCode con API directa de DeepSeek | 9 | 90 | 27 | 41 | 4 |
+| Población | Sesiones | Aceptadas | Excluidas |
+|---|---:|---:|---:|
+| Agente (matriz principal) | 36 | 36 | 0 |
+| Agente (pilotos) | 8 | 0 | 8 |
+| Control negativo | 8 | 8 | 0 |
+| **Total en `data/manifests/v2`** | **52** | **44** | **8** |
 
-Los recuentos se obtuvieron con Zeek 9.0.1 sobre los PCAP de la veth, con
-`-C` por los avisos de checksum observados en el piloto. Una conexión
-puede contribuir a más de un log.
+El inventario que consume el pipeline contiene **44 sesiones**: 36 de agente y 8 de control. Los 8
+pilotos conservan sus artefactos pero quedan fuera de entrenamiento y evaluación.
 
-## Calidad y exclusiones
+### Por etiqueta y por flujo
 
-- Los 36 PCAP coinciden con el SHA-256 de sus manifiestos. Suman 30.990
-  paquetes, con entre 443 y 2.108 por sesión. Las ejecuciones terminaron
-  con código `0`, sin timeout ni anomalías registradas.
-- Dentro de cada familia coinciden los hashes de prompt y fixture. Las
-  12 sesiones F2 pasaron sus cuatro tests. Las 12 sesiones F3 registraron
-  HTTP a `/data` y entregaron la media esperada.
-- Zeek observó el destino TLS esperado en las 36 sesiones. OpenCode informó
-  `step-5` en Go y `deepseek-flash` en la ruta directa. El PCAP de Go observa
-  el gateway. La identidad del proveedor aguas arriba no se deduce del SNI.
-- Los ocho manifiestos del piloto quedan fuera de la matriz principal.
-  Tres corresponden a fallos de DNS y cinco a la validación del pipeline.
-- ISCXVPN2016 Non-VPN sigue pendiente de obtención. Las tablas cubren
-  exclusivamente capturas propias.
+| Etiqueta | Sesiones | Flujos `conn` |
+|---|---:|---:|
+| `AGENT_ASSOCIATED_SESSION` | 36 | 636 |
+| `CLIENT_RUNTIME_IDLE` | 3 | 71 |
+| `NON_AGENT_REFERENCE_SESSION` | 2 | 13 |
+| `BACKGROUND_NOISE` | 1 | 3 |
+| `AUTOMATION_NON_AI` | 1 | 2 |
+| `HUMAN_REFERENCE` | 1 | 2 |
+| **Total** | **44** | **727** |
 
-## Controles negativos
+### Por proveedor, ruta y escenario
 
-Ocho controles completos tienen PCAP con SHA-256 verificado y procedencia
-registrada. `tcpdump` informó cero descartes del kernel en los ocho.
+| Proveedor | Sesiones | | Ruta de acceso | Sesiones | Flujos |
+|---|---:|---|---|---:|---:|
+| `openai` | 9 | | `direct_provider_api` | 18 | 466 |
+| `anthropic` | 9 | | `opencode_go` | 9 | 80 |
+| `deepseek` | 18 | | `direct_deepseek_api` | 9 | 90 |
+| control (sin proveedor) | 8 | | control (sin ruta) | 8 | 91 |
 
-| Control | Procedencia | Paquetes | Conexiones Zeek | DNS | TLS | HTTP |
-|---|---|---:|---:|---:|---:|---:|
-| N-01 | Namespace en reposo | 4 | 3 | 0 | 0 | 0 |
-| N-02 | Consultas DNS con dig | 13 | 5 | 4 | 0 | 0 |
-| N-03 | Handshakes TLS con OpenSSL | 83 | 8 | 4 | 4 | 0 |
-| N-04 | Script convencional con curl y Python | 24 | 2 | 0 | 0 | 2 |
-| N-05 | Operador ejecuta las mismas operaciones | 24 | 2 | 0 | 0 | 2 |
-| N-06 | Codex en reposo | 132 | 9 | 6 | 3 | 0 |
-| N-06 | Claude Code en reposo | 7.284 | 49 | 15 | 21 | 0 |
-| N-06 | OpenCode en reposo | 533 | 13 | 4 | 4 | 0 |
-| **Total** | | **8.097** | **91** | **33** | **32** | **4** |
+| Escenario | Sesiones | | Control | Sesiones |
+|---|---:|---|---|---:|
+| F1 | 12 | | N-01 reposo | 1 |
+| F2 | 12 | | N-02 DNS | 1 |
+| F3 | 12 | | N-03 TLS | 1 |
+| | | | N-04 automatización | 1 |
+| | | | N-05 humano | 1 |
+| | | | N-06 cliente inactivo | 3 |
 
-N-01 registró actividad ICMPv6 en la veth. N-03 estableció TLS con los
-cuatro destinos previstos. N-04 y N-05 produjeron dos peticiones a
-`/data` con código HTTP 200 cada uno. Su procedencia se conoce por el
-procedimiento de generación. Las peticiones observadas son equivalentes
-a ese nivel.
+### Logs disponibles en las 44 sesiones del inventario
 
-Claude Code en reposo abrió conexiones TLS a `api.anthropic.com` y a
-servicios auxiliares. La actividad durante N-06 muestra que el volumen
-o el destino del tráfico por sí solos son insuficientes para identificar
-una tarea de agente. Esta observación procede de una sola sesión por
-cliente en modo reposo.
+| Log | Filas |
+|---|---:|
+| `conn.log` | 727 |
+| `dns.log` | 442 |
+| `ssl.log` | 352 |
+| `http.log` | 18 |
 
-Se excluyó un intento de N-06 con cero paquetes y sin metadatos de cierre.
-N-07 es opcional y no figura en el inventario.
+`http.log` solo existe donde hubo HTTP; un log ausente significa «sin eventos de ese tipo», no
+«procesamiento incompleto». Eso último lo detecta la verificación de integridad.
 
-## Etiquetado y evaluación
+## 2. Contrato experimental aplicado
 
-La unidad independiente es la **sesión**. Los 727 registros de conexiones proceden de 44 ejecuciones. Los positivos
-tienen tres repeticiones por combinación de ruta y escenario. Los controles
-tienen una sesión por condición observada. La procedencia se documenta con las reglas v1 de captura. TLS cifra
-la carga y un gateway compartido puede servir varias funciones.
+Los nombres canónicos viven en `config/routes.yaml` y no se repiten en ningún script.
 
-Para evaluar el modelo, agrupa los flujos por `session_id` y mantén cada
-sesión en una sola partición. Conserva los pilotos fuera de la evaluación
-principal. Excluye de los predictores IP, puertos, SNI, nombres de dominio,
-ID de sesión y timestamps absolutos. La muestra sirve para una prueba de
-concepto. Reporta los falsos positivos por condición y declara la escasez
-de repeticiones en los controles al interpretar los resultados.
+| Proveedor | Modelo | Cliente | Ruta de acceso | Gateway | Servicio observable |
+|---|---|---|---|---|---|
+| `openai` | GPT-5.6 Sol | `codex` | `direct_provider_api` | — | `chatgpt` |
+| `anthropic` | Claude Opus 5.5 | `claude-code` | `direct_provider_api` | — | `anthropic` |
+| `deepseek` | DeepSeek-V4.1-Flash | `opencode` | `direct_deepseek_api` | — | `deepseek_api` |
+| `deepseek` | DeepSeek-V4.1-Flash | `opencode` | `opencode_go` | `opencode` | `opencode_go` |
 
-## Archivos y publicación
+**DeepSeek-V4.1-Flash por API directa y por OpenCode Go es el mismo modelo y el mismo proveedor, con
+dos rutas de acceso.** No son dos proveedores. En la ruta Go la captura observa el gateway de
+OpenCode y puede no ver ningún destino de DeepSeek: eso es esperado y no altera
+`model_provider = deepseek`.
 
-Los PCAP y registros Zeek crudos permanecen privados. Los manifiestos
-locales guardan el hash y la procedencia. El inventario por sesión está en
-`data/processed/dataset_sessions.tsv`. Para publicación se usan tablas
-agregadas y manifiestos saneados.
+### Identidad del modelo
+
+| `model_reported_raw` | Manifiestos |
+|---|---:|
+| `deepseek-flash` | 10 |
+| `step-5` | 10 |
+| `gpt-6.2-sol` | 10 |
+| `null` (no reportado por el cliente) | 14 |
+
+`model_reported_raw` es lo que el cliente imprimió en `command.stderr`; se recuperó mediante
+backfill y así queda registrado en `metadata_sources` (`command_stderr_backfill`). `model_name` es
+el nombre normalizado del contrato. Claude Code no imprime su modelo: esas sesiones conservan
+`null` y la anomalía `model_reported_not_recorded_by_client`.
+
+## 3. Procedencia de flujo
+
+Reglas `labelling_rules_version = 1` en `config/provenance-rules-v1.yaml`, materializadas en
+`src/aigate/capture/provenance.py`. Cobertura exhaustiva: **la suma por sesión es igual a sus filas
+de `conn.log`**.
+
+| Categoría | Flujos (44 sesiones) | Flujos (52 sesiones) |
+|---|---:|---:|
+| `PROVIDER_API` | 290 | 343 |
+| `PROVIDER_AUX` | 44 | 48 |
+| `TOOL_LOCAL` | 18 | 18 |
+| `AGENT_TOOL_MCP` | 0 | 0 |
+| `AGENT_RUNTIME` | 0 | 0 |
+| `UNKNOWN_IN_SESSION` | 375 | 511 |
+| **Total** | **727** | **920** |
+
+**Qué se puede afirmar y qué no.** Sin identidad de proceso demostrable en el PCAP, `AGENT_TOOL_MCP`
+y `AGENT_RUNTIME` no se asignan: un flujo hacia un MCP no probado queda como
+`UNKNOWN_IN_SESSION`. Las consultas DNS por sí solas tampoco bastan, de ahí el volumen de
+`UNKNOWN`.
+
+La procedencia es metadato de análisis y de políticas deterministas. **No es un predictor**: está en
+`FORBIDDEN_MODEL_FIELDS`.
+
+## 4. Integridad
+
+- `pcap_sha256` en los 44 manifiestos aceptados, verificado al aceptar cada sesión.
+- `logs_sha256` en los 52 manifiestos v2: hash del artefacto Zeek aceptado, calculado **después** de
+  que el log exista. `scripts/sanitize_dataset.py verify` recomprueba los 52 y hoy da 0 fallos.
+- **Qué significa el hash:** integridad byte a byte del fichero aceptado. No promete que reprocesar
+  el PCAP produzca el mismo fichero: para eso hacen falta además `pcap_sha256`, la versión de Zeek,
+  sus scripts y la versión del pipeline. El test `test_tampering_is_detected` modifica un byte y la
+  verificación falla.
+
+## 5. Exclusiones y pilotos
+
+- Los 8 pilotos tienen `acceptance.valid = false` y no entran en el inventario.
+- **Cuatro pilotos conservan logs Zeek pero no PCAP**: `20261201T083148Z-openai-codex-f2-r1`,
+  `20261201T084505Z-anthropic-claude-f2-r1`, `20261201T085251Z-deepseek-opencode-f2-r1`,
+  `20261201T092322Z-openai-codex-f2-r1`. Son *historical derived artifact, original PCAP
+  unavailable, excluded from training/evaluation*.
+- Tres manifiestos de piloto no declaraban `plan`, así que su `access_path` es `null` con la anomalía
+  `access_path_not_recorded`. No se dedujo del SNI.
+
+## 6. Etiquetado y evaluación
+
+La unidad independiente es la **sesión**. `groups = session_id`; ninguna sesión puede dividirse entre
+entrenamiento y test.
+
+Los 727 flujos proceden de 44 ejecuciones. Tres repeticiones por combinación de ruta y escenario,
+siete condiciones negativas en ocho sesiones.
+
+**Limitación de desbalance:** 36 sesiones positivas frente a 8 negativas, y
+`AUTOMATION_NON_AI`/`HUMAN_REFERENCE` con una sesión y dos flujos cada una. Un `GroupKFold` deja
+dos o tres sesiones negativas en test. Reporta el **FPR por condición** además del agregado, y
+declara la escasez al interpretar. Prohibido: duplicar sesiones, duplicar flujos, SMOTE u
+oversampling antes del split.
+
+Excluye de los predictores IP, puertos, SNI, dominios, `session_id` y timestamps absolutos: la lista
+efectiva es `FORBIDDEN_MODEL_FIELDS` en `src/aigate/features/schema.py`.
+
+## 7. Método de backfill
+
+Tres campos no existen en el instante de la captura y se rellenaron después:
+
+| Campo | Fuente | Cómo se distingue |
+|---|---|---|
+| `logs_sha256` | Logs Zeek existentes | `metadata_sources: zeek_logs_hashed_after_acceptance` |
+| `flow_provenance_counts` | `conn.log` + `ssl.log` + reglas v1 | `metadata_sources: provenance_rules_v1` |
+| `model_reported_raw` | `command.stderr` original | `metadata_sources: command_stderr_backfill` |
+
+La migración v1 → v2 es determinista, idempotente y no destructiva: los manifiestos v1 siguen
+intactos en `data/manifests/` y el pipeline lee `data/manifests/v2/`. Repetir
+`python scripts/sanitize_dataset.py all` produce el mismo resultado.
+
+## 8. Archivos y publicación
+
+Los PCAP y los logs crudos permanecen privados. Se publican esquema, manifiestos saneados y
+estadísticas agregadas. `data/external/` sigue vacío: **ISCXVPN2016 no se ha incorporado en esta
+fase**; cuando entre, usará este mismo pipeline Zeek/features, no una ruta paralela.
