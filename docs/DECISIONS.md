@@ -482,6 +482,28 @@ Esta separación permite auditar el origen de cada dato y evita que un dataset e
 
 ---
 
+## D-021 — Mantener OpenCode Go y la API directa de DeepSeek
+
+**Fecha:** 2026-12-01.
+
+**Decisión:** conservar ambas rutas en la recogida de datos. OpenCode Go integra
+la matriz base de 27 sesiones y la API directa de DeepSeek añade una comparación
+de hasta nueve sesiones según el presupuesto acordado. Ambas usan OpenCode
+como cliente y se registran por separado con `plan: opencode-go` y
+`plan: deepseek-direct`.
+
+**Evidencia:** en el piloto, Go estableció TLS con `opencode.ai` y OpenCode
+informó `step-5`. La ruta directa usó `deepseek/deepseek-flash` y estableció
+TLS con `api.deepseek.com`. Los PCAP de Go permiten identificar el gateway
+observado. El modelo y el proveedor detrás del gateway se documentan según lo
+que informe el cliente o el servicio.
+
+**Impacto:** esta decisión amplía D-013 para OpenCode. Los resultados se
+desglosan por ruta y se conserva la distinción entre el destino de red y
+el modelo registrado.
+
+---
+
 ## Decisiones pendientes
 
 Estas decisiones **no** se han tomado en esta entrega y requieren revisión o aprobación:
@@ -518,3 +540,4 @@ Estas decisiones **no** se han tomado en esta entrega y requieren revisión o ap
 | D-018 | Manifiesto YAML v1 validado con JSON Schema y `jsonschema`. |
 | D-019 | ISCXVPN2016 (Non-VPN) como dataset externo de referencia; P-09 rechazada. |
 | D-020 | PCAP privado; publicación limitada a agregados y manifiestos saneados. |
+| D-021 | Conservar OpenCode Go y la API directa de DeepSeek como rutas separadas. |

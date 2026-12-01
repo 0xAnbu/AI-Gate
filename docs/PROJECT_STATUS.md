@@ -1,11 +1,13 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio, no el estado deseado.
+> Estado real del repositorio, no el estado deseado. Cada fila se apoya en una comprobación ejecutada sobre el árbol actual.
 >
-> Última actualización: 2026-11-18
-> Rama de trabajo: `entrega-3-recogida-de-datos`
-> Último commit: `3ae9f4f Merge PR: entrega-2-entorno-y-estructura`
-> Commits nuevos: **ninguno** (el commit corresponde al usuario)
+> Última verificación: 2026-12-01T12:19Z
+> Repositorio: `/home/kali/Development/Firewall/AI-Gate`
+> Rama de trabajo: `entrega-3-recogida-de-datos`, en `a7e4bab feat(e3): add config for delivery n3`, sincronizada con `origin` (0 delante, 0 detrás).
+> `main` apunta a `3ae9f4f Merge PR: entrega-2-entorno-y-estructura`.
+> Pull request: **#2 «Entrega 3», abierto**, con CI en verde; solo contiene hasta `a7e4bab`.
+> Árbol: **6 ficheros modificados y 5 nuevos sin commitear** (ver §4, pendiente 13).
 
 ---
 
@@ -15,8 +17,8 @@
 |---|---|---|
 | 1 — Diseño y planificación | Completada | No hay artefactos de planificación en `docs/`; el contexto disponible es `context/MASTER-PROMPT.md`. |
 | 2 — Entorno y estructura | **Completada** | Entorno, dependencias separadas, paquete editable, estructura, Makefile, pre-commit, CI, tests de infraestructura y documentación. Integrada en `3ae9f4f`. |
-| 3 — Dataset y exploración | **En curso** | 3.1 aprobada; 3.2 en curso. Clientes instalados, `lab_session.sh`, `capture_session.sh`, fixtures, esquema de manifiesto y 25 tests. Sin PCAP del dataset ni manifiestos rellenados. ISCXVPN2016 Non-VPN seleccionado, no descargado. |
-| 4 — Feature engineering | Pendiente | No iniciada. |
+| 3 — Dataset y exploración | **3.1 y 3.2 completadas; 3.3 pendiente** | Diseño, laboratorio, recogida y exploración hechos: 36 positivos y 8 controles, 727 flujos Zeek, inventario por sesión y `DATASET_CARD.md`. Falta decidir la muestra externa y cerrar tres huecos de metadatos (§4, pendientes 14–16). |
+| 4 — Feature engineering | Pendiente | No iniciada. `src/aigate/features/` solo contiene `__init__.py`. |
 | 5 — Entrenamiento y evaluación | Pendiente | No iniciada. |
 | 6 — Motor de detección y decisiones | Pendiente | No iniciada. |
 | 7 — Firewall y filtrado | Pendiente | No iniciada. |
@@ -26,56 +28,65 @@
 
 ## 2. Estado por componente
 
+### 2.1. Entorno y herramientas
+
 | Componente | Estado | Evidencia / límite |
 |---|---|---|
-| Kali Linux Rolling | Comprobado | 2026.3, kernel 7.1.5+kali-amd64. |
-| Python del sistema | Comprobado | 3.14.8. |
-| Entorno virtual `.venv` | Completado | `.venv/pyvenv.cfg`: Python 3.14.8, `include-system-site-packages = false`. |
-| Dependencias de ejecución | Completado | `requirements.txt` contiene solo runtime y transitivas; `pip check` sin conflictos. |
+| Kali Linux Rolling | Comprobado | Kernel `7.1.5+kali-amd64`. |
+| Python | Comprobado | `3.14.8` en el sistema y en `.venv`. |
+| Entorno virtual `.venv` | Completado | `.venv/pyvenv.cfg`: `include-system-site-packages = false`. |
+| Dependencias de ejecución | Completado | `requirements.txt` solo runtime y transitivas. |
 | Dependencias de desarrollo | Completado | `requirements-dev.txt` incluye `-r requirements.txt` y pytest, Ruff, pre-commit, setuptools. |
-| `pyproject.toml` | Completado | Dependencias estáticas, `[project.optional-dependencies].dev`, `packages.find`, pytest y Ruff. |
-| Paquete `aigate` | Completado | Instalado en modo editable: versión 0.1.0, origen `src/aigate`. |
-| `setuptools` | Completado | 84.2.1 en `.venv`; satisface `setuptools>=75`. |
-| Estructura de directorios | Completado | Incluye `data/interim` y `data/manifests`. |
-| `config/` | Pendiente | Directorio vacío; no hay `gateway.yaml` ni `policies.yaml`. |
-| `data/raw/` | Preparado, sin datos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `data/processed/` | Preparado, sin datos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `data/external/` | Preparado, sin datos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `data/interim/` | Preparado, sin datos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `data/manifests/` | Preparado, sin datos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `data/work/` | Preparado, sin datos | Copia por sesión del workspace; ignorado por Git salvo el marcador. |
-| `models/` (raíz) | Preparado, sin artefactos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `scripts/` | En curso | `lab_session.sh` y `capture_session.sh` implementados y validados en seco; captura real pendiente. |
-| `fixtures/` | Implementado | Prompts F1–F3, workspace inicial y `fixture_server.py`; 3 tests del servidor. |
-| `src/aigate/__init__.py` | Completado | Define `__version__ = "0.1.0"`. |
-| `src/aigate/capture/` | Parcial | `manifest.py` y `manifest-v1.schema.json`; captura y Zeek pendientes. |
-| `src/aigate/features/` | Paquete importable, sin implementación | `__init__.py` con docstring; no hay lógica. |
-| `src/aigate/models/` | Paquete importable, sin implementación | `__init__.py` con docstring; no hay lógica. |
-| `src/aigate/policy/` | Paquete importable, sin implementación | `__init__.py` con docstring; no hay lógica. |
-| `src/aigate/enforcement/` | Paquete importable, sin implementación | `__init__.py` con docstring; no hay lógica. |
+| Paquete `aigate` | Completado | Instalado en modo editable desde `src/aigate`, versión `0.1.0`. |
+| Zeek | Operativo | `zeek version 9.0.1`. |
+| tcpdump | Operativo | `4.99.6`, libpcap `1.11.0`. |
+| nftables | Operativo | `v1.1.7`. |
+| iproute2 | Operativo | `iproute2-7.2.0`. |
+| Git | Operativo | `2.53.0`. |
+| Codex CLI | Instalado | `codex-cli 0.172.0` (el manifiesto registra `0.172.0`). |
+| Claude Code | Instalado | `2.1.333` (el manifiesto registra `2.1.333`). |
+| OpenCode | Instalado | `2.1.4`. |
+| GitHub Actions | Configurada y en verde | `tests` en el push de `a7e4bab` (`44299388247`, 40 s) y en el PR #2 (`44299432012`, 46 s), ambos `success`. |
+
+### 2.2. Código y automatización
+
+| Componente | Estado | Evidencia / límite |
+|---|---|---|
+| `src/aigate/__init__.py` | Completado | `__version__ = "0.1.0"`. |
+| `src/aigate/capture/manifest.py` | Implementado | Carga y valida manifiestos contra el esquema; 12 tests en `tests/unit/test_manifest.py`. |
+| `src/aigate/capture/manifest-v1.schema.json` | Implementado | Draft 2020-12, `additionalProperties: false`; se empaqueta como `package-data`. |
+| `src/aigate/features/` | Paquete importable, sin implementación | Solo `__init__.py` con docstring. **Bloquea la Entrega 4.** |
+| `src/aigate/models/`, `policy/`, `enforcement/` | Paquete importable, sin implementación | Solo docstrings; entregas 5–8. |
+| `config/` | Vacío | Sin `gateway.yaml` ni `policies.yaml`; Entrega 6. |
+| `scripts/lab_session.sh` | Implementado y usado | `up`, `down`, `status`, `exec`, `DRY_RUN`, rollback con `trap`. |
+| `scripts/capture_session.sh` | Implementado y usado | tcpdump, límites de duración/inactividad/tamaño, hashes, `capture.meta.json` y manifiesto. |
+| `scripts/_write_capture_manifest.py` | Implementado | Escribe el manifiesto v1 desde la sesión capturada. |
+| `scripts/dataset.sh` | Implementado | Orquesta `capture`, `review`, `inventory`, `control` y `matrix`. |
+| `scripts/_dataset_review.py` | Implementado | Revisión, aceptación de manifiestos e inventario `data/processed/dataset_sessions.tsv`. |
+| `scripts/_isolate_capture_data.sh`, `scripts/_session_user.sh` | Implementado | Aislamiento de datos de captura y ejecución del cliente como usuario de sesión. |
+| `fixtures/` | Implementado | Prompts F1–F3, workspace inicial, `fixture_server.py`; 3 tests. |
 | `tests/` | 25 tests | 10 de infraestructura + 12 de manifiesto + 3 del fixture. |
-| Ruff | Operativo | `ruff check` y `ruff format --check` pasan sobre 17 archivos (`src`, `tests`, `scripts`, `fixtures`). |
-| pytest | Operativo | `25 passed`, exit code 0. |
-| pre-commit | Configurado y funcionando | `.pre-commit-config.yaml`; hook instalado en `.git/hooks/pre-commit`; ejecución manual correcta. |
-| Makefile | Operativo | Objetivos `install`, `install-dev`, `lint`, `format`, `format-check`, `test`, `check`, `pre-commit-install`, `pre-commit`, `clean`. |
-| GitHub Actions | Configurada | `.github/workflows/tests.yml`; no ejecutada en GitHub porque no hay push. |
-| Zeek | Operativo | `zeek version 9.0.1`; paquete `zeek 9.0.1-0` desde el repositorio oficial. |
-| tcpdump | Operativo | 4.99.6. |
-| tshark/Wireshark | Operativo | 4.6.6. |
-| nftables | Operativo | 1.1.7. |
-| iproute2 | Operativo | 7.2.0. |
-| Git | Operativo | 2.53.0; rama de entrega creada; sin commits nuevos. |
-| Documentación persistente | Completado | `PROJECT_CONTEXT.md`, `PROJECT_STATUS.md`, `DECISIONS.md`, `HANDOFF.md`, `DATA_CAPTURE.md` y `README.md`. |
-| Diseño del dataset | Completado y aprobado | `docs/DATA_CAPTURE.md`: 27 sesiones positivas, 7 controles, etiqueta `CLIENT_RUNTIME_IDLE`. |
-| Decisiones D-013…D-020 | Registradas | Clientes, aislamiento, DNS/IPv6, etiquetado, manifiesto, dataset externo y privacidad. |
-| Clientes de agentes | Instalados | Codex `0.170.0`, Claude Code `2.1.327`, OpenCode `2.1.4`; modelos reportados registrados. |
-| Laboratorio netns/veth | Implementado y probado | `scripts/lab_session.sh`; piloto con 32 paquetes y limpieza verificada. |
-| Manifiesto de sesión | Implementado | `manifest.py`, `manifest-v1.schema.json` y 12 tests; sin manifiestos reales. |
-| Pipeline de captura | Implementado, sin datos | `scripts/capture_session.sh` + `_write_capture_manifest.py`; validado en seco, captura real pendiente. |
-| Fixtures de tarea | Implementados | Prompts F1–F3, workspace inicial y servidor local; 3 tests del servidor. |
-| Dataset | No iniciado | Sin capturas propias ni manifiestos rellenados. |
-| Dataset externo | Seleccionado, no descargado | ISCXVPN2016 Non-VPN; descarga mediante formulario que completa el usuario. |
-| Controles negativos | Diseñados | 7 controles definidos; ninguno ejecutado. |
+| Ruff | Operativo | `ruff check` y `ruff format --check` sobre `src`, `tests`, `scripts`, `fixtures`: 18 archivos. |
+| pre-commit | Configurado y funcionando | Hook instalado; hooks de Ruff, formato, YAML/TOML/JSON, secretos, tamaño y pytest. |
+| Makefile | Operativo | `install`, `install-dev`, `lint`, `format`, `format-check`, `test`, `check`, `pre-commit-install`, `pre-commit`, `clean`. |
+
+### 2.3. Datos
+
+| Componente | Estado | Evidencia / límite |
+|---|---|---|
+| `data/raw/` | 40 capturas propias + `controls/` | 36 positivos y 4 pilotos con `session.pcap`, `command.stdout`, `command.stderr`, `tcpdump.log`, `capture.meta.json`; `data/raw/controls/` reúne las 8 capturas de control. Directorios propiedad de `root`. |
+| `data/processed/` | 52 sesiones con Zeek | 36 positivos + 8 pilotos + 8 controles; `conn.log` en las 52 e `http.log` en 14. Generado por Zeek 9.0.1 con `-C`. |
+| `data/manifests/` | 44 manifiestos v1 | 36 válidos de la matriz principal y 8 de piloto con `valid: false`. **Los 8 controles no tienen manifiesto v1**, solo `control.tsv`. |
+| `data/processed/dataset_sessions.tsv` | Inventario por sesión | 44 filas: 36 positivos y 8 controles; 727 flujos `conn` (636 positivos + 91 controles). |
+| `data/external/` | Vacío | Solo `.gitkeep`; ISCXVPN2016 Non-VPN no descargado. |
+| `data/interim/`, `data/work/`, `models/` | Sin artefactos de producto | `.gitkeep` y workdirs de sesión; ignorados por Git. |
+| Dataset propio | 36 positivos aceptados | 4 rutas × 3 escenarios × 3 repeticiones; SHA-256 del PCAP verificado en los 36. |
+| Controles negativos | 8 sesiones ejecutadas | Seis condiciones: N-01…N-06, con N-06 repetido por cliente. N-07 opcional no ejecutado. |
+| Etiquetado | Nivel de sesión | 6 etiquetas en uso; mapeo a la taxonomía del prompt maestro documentado en la Dataset Card. |
+| Procedencia por flujo | **Incompleta** | `flow_provenance_counts: {}` en los 44 manifiestos: las reglas de D-017 no se materializaron en la captura. |
+| Integridad de logs | **Parcial** | `pcap_sha256` presente en los 44; `logs_sha256: null` en los 44. |
+| `model_version` | **No registrado** | `model_reported: null` en los 36 positivos. La identidad del modelo solo aparece en `command.stderr` (`deepseek-flash`, `step-5`, `gpt-6.2-sol`). |
+| `docs/DATASET_CARD.md` | Creada | Cobertura, calidad, exclusiones, controles, etiquetado y reglas de publicación. |
 | Modelo ML | No iniciado | No hay entrenamiento ni artefacto. |
 | Motor de políticas | No iniciado | No hay configuración ni código. |
 | Enforcement nftables | No iniciado | No hay código ni laboratorio. |
@@ -83,124 +94,131 @@
 
 ## 3. Validaciones ejecutadas
 
-Las comprobaciones de la Entrega 2 se ejecutaron el 2026-11-15 en `/home/kali/Opencode/repos/aigate`, con `.venv` activado. Las de la fase de diseño de la Entrega 3 se ejecutaron el 2026-11-18 sin privilegios y sin modificar el sistema.
+### 3.1. Entrega 2 (2026-11-15)
+
+Ejecutadas en una copia del repositorio en `/home/kali/Opencode/repos/aigate`; el repositorio actual está en `/home/kali/Development/Firewall/AI-Gate`.
 
 | Comando | Resultado real | Código |
 |---|---|---|
 | `python --version` | `Python 3.14.8` | 0 |
 | `python -m pip check` | `No broken requirements found.` | 0 |
 | `python -m pip show aigate` | `aigate 0.1.0`, editable en `src/aigate` | 0 |
-| `python -c "import setuptools"` | `84.2.1` | 0 |
-| `python -c "import aigate, aigate.capture, ..."` | Importación correcta de los cinco subpaquetes | 0 |
-| `make check` | Ruff correcto, 9 archivos formateados, `10 passed` | 0 |
+| `make check` | Ruff correcto, `10 passed` | 0 |
 | Instalación limpia en `/tmp` + `pip check` + pytest + Ruff | Reproducible: `No broken requirements found`, `10 passed`, `All checks passed!` | 0 |
-| `ruff check src tests` | `All checks passed!` | 0 |
-| `ruff format --check src tests` | `9 files already formatted` | 0 |
-| `python -m pytest` | `10 passed` | 0 |
-| `pre-commit run --files ...` | Todos los hooks pasan (ruff, ruff-format, YAML/TOML, secretos, tamaño, pytest) | 0 |
-| `pre-commit install` | Hook instalado en `.git/hooks/pre-commit` | 0 |
 | `zeek --version` | `zeek version 9.0.1` | 0 |
 | `tcpdump --version` | `tcpdump version 4.99.6`, libpcap 1.11.0 | 0 |
-| `tshark --version` | `TShark (Wireshark) 4.6.6` | 0 |
 | `nft --version` | `nftables v1.1.7` | 0 |
 | `ip -V` | `iproute2-7.2.0` | 0 |
-| `git --version` | `git version 2.53.0` | 0 |
-| `uname -r` | `7.1.5+kali-amd64` | 0 |
 | `dpkg-query -W zeek` | `zeek 9.0.1-0 install ok installed` | 0 |
-| `apt-cache policy zeek` | Instalado/candidato `9.0.1-0` desde `security:/zeek/Debian_Testing`; Kali ofrece `5.1.1-0kali3` | 0 |
 
-Comprobaciones de Git (2026-11-18):
-
-- `git branch --show-current` → `entrega-3-recogida-de-datos`.
-- `git status --short --branch` → rama correcta, base `3ae9f4f`, cambios de 3.1/3.2 sin commit.
-- `git log --oneline -3` → `3ae9f4f`, `d9e2270`, `05f4975`.
-- `main` apunta al mismo commit `3ae9f4f`.
-
-### 3.1. Comprobaciones de la fase de diseño y preparación (2026-11-18)
+### 3.2. Fase de diseño y laboratorio (2026-11-18)
 
 | Comprobación | Resultado real |
 |---|---|
 | `make check` | Ruff correcto, `25 passed`, exit 0 |
+| `codex --version` | `0.170.0` (versión de esa fecha) |
+| `claude --version` | `2.1.327` (versión de esa fecha) |
 | `opencode --version` | `2.1.4` |
-| `codex --version` | `0.170.0`, modelo `gpt-6.2-sol` |
-| `claude --version` | `2.1.327`, modelo `Claude Opus 5.5` |
-| `command -v node`, `npm` | No encontrados |
-| `command -v bwrap socat jq unshare nsenter` | Presentes |
+| `command -v bwrap socat jq unshare nsenter` | Presentes; Node.js y npm ausentes |
 | `python -m pip show jsonschema` | `4.26.0`, ya fijado en `requirements.txt` |
-| `net.ipv4.ip_forward` | `0` (restaurado tras el piloto) |
-| `net.ipv6.conf.all.forwarding` | `0` |
-| `ip netns list` | Vacío tras la limpieza |
-| `bash -n scripts/lab_session.sh` | Sintaxis correcta |
-| `bash -n scripts/capture_session.sh` | Sintaxis correcta |
-| `DRY_RUN=1 scripts/lab_session.sh up s01 1` | Previsualización sin crear estado |
-| `DRY_RUN=1 scripts/capture_session.sh ... -- echo hello` | Plan impreso sin crear ficheros |
-| `_write_capture_manifest.py` con entorno simulado | Manifiesto y `capture.meta.json` válidos para el esquema |
-| `tests/unit/test_fixture_server.py` | 3 tests del servidor local pasan |
+| Piloto de conectividad | `aigate-s01`, 32 paquetes en `veth-h-s01`, `401` de `api.deepseek.com` |
+| Limpieza del piloto | `ip_forward=0`, sin tabla nftables, sin namespace ni veth |
 
-Piloto de conectividad ejecutado por el usuario (contexto en `context/Entrega-3-contexto-temporal.txt`):
+### 3.3. Verificación del estado actual (2026-12-01)
 
 | Comprobación | Resultado real |
 |---|---|
-| Interfaz WAN | `eth0` |
-| Namespace / veth | `aigate-s01` / `veth-h-s01` / `veth-n-s01` |
-| DNS del ns | `nameserver 1.1.1.1` |
-| IPv6 dentro del ns | `1` (desactivado) |
-| `curl https://api.deepseek.com/` desde el ns | `401` |
-| Captura en `veth-h-s01` | 32 paquetes, 0 descartados |
-| Limpieza | `ip_forward=0`, sin tabla nftables, sin namespace |
+| `make check` | `All checks passed!`, `18 files already formatted`, `25 passed in 0.65s`, exit 0 |
+| `python3 --version` / `.venv/bin/python --version` | `3.14.8` en ambos |
+| `zeek --version` | `zeek version 9.0.1` |
+| `codex --version` | `codex-cli 0.172.0` |
+| `claude --version` | `2.1.333 (Claude Code)` |
+| `opencode --version` | `opencode v2.1.4` |
+| `uname -r` | `7.1.5+kali-amd64` |
+| `git rev-list --left-right --count origin/entrega-3-recogida-de-datos...HEAD` | `0 0` (rama sincronizada en `a7e4bab`) |
+| Recuento de `data/raw` | 40 directorios propios + `controls/` |
+| Recuento de `data/processed` | 52 directorios, todos con `zeek/conn.log`; `http.log` en 14 |
+| Recuento de `data/manifests` | 44 YAML: 36 con `valid: true`, 8 con `valid: false` |
+| `dataset_sessions.tsv` | 44 filas; 36 `AGENT_ASSOCIATED_SESSION` y 8 de control |
+| Suma de `conn` de las 44 sesiones del inventario | **727**, idéntico a la Dataset Card |
+| Suma de `conn` de las 52 sesiones procesadas | 920 (incluye los 8 pilotos, que no están en el inventario) |
+| Manifiestos con `flow_provenance_counts` no vacío | 0 de 44 |
+| Manifiestos con `logs_sha256` no nulo | 0 de 44 |
+| Manifiestos con `model_reported` | `null` en los 36 positivos |
+| Manifiestos sin PCAP en `data/raw` | 4 pilotos: `083148Z`, `084505Z`, `085251Z`, `092322Z` (conservan logs Zeek) |
 
 ## 4. Pendientes y problemas conocidos
 
 | # | Pendiente | Impacto | Propuesta |
 |---|---|---|---|
-| 7 | Ejecutar el piloto real de 3 sesiones (una por agente, F2). | Sin él no se conocen los hosts reales ni la duración. | `scripts/lab_session.sh` + `scripts/capture_session.sh`; después congelar `labelling_rules_version = 1`. |
-| 8 | Revisar las banderas de red de cada cliente en el piloto. | El sandbox del cliente puede bloquear el proveedor y dejar la sesión sin tráfico útil. | Medir en el piloto; registrar en `anomalies` y ajustar la configuración documentada. |
-| 9 | Solicitar ISCXVPN2016 Non-VPN. | El dataset externo no está disponible. | El usuario completa el formulario oficial; después, muestra estratificada acotada. |
+| 9 | Decidir ISCXVPN2016 Non-VPN: solicitar la muestra o cerrar la Entrega 3 sin dataset externo. | D-019 queda sin materializar y la comparación con tráfico no-AGENTE se limita a los 8 controles propios. | Decisión explícita del usuario; el formulario de descarga lo completa él. |
 | 10 | `config/` sigue vacío. | No hay configuración del gateway. | Entrega 6. |
 | 11 | `features/`, `models/`, `policy/` y `enforcement/` sin implementación. | Solo son paquetes importables. | Entregas 4–8. |
-| 12 | No hay capturas propias ni manifiestos rellenados. | El dataset positivo no ha comenzado. | Sub-entrega 3.3. |
-| 13 | Cambios de 3.1/3.2 sin commit. | El trabajo no está versionado. | Commit manual del usuario tras `make check`. |
+| 13 | 11 ficheros sin commitear: `docs/DATA_CAPTURE.md`, `docs/DECISIONS.md`, `docs/HANDOFF.md`, `docs/PROJECT_STATUS.md`, `scripts/capture_session.sh`, `scripts/lab_session.sh` modificados; `docs/DATASET_CARD.md`, `scripts/_dataset_review.py`, `scripts/_isolate_capture_data.sh`, `scripts/_session_user.sh`, `scripts/dataset.sh` nuevos. | El trabajo de la recogida no está versionado y el PR #2 no lo contiene. | Commit manual del usuario tras `make check`; decidir si entra en el PR #2 o en uno nuevo. |
+| 14 | Los 8 controles no tienen manifiesto v1 ni `capture.meta.json`: solo `control.tsv` con `control_id`, `label`, timestamps, hash del PCAP y método. | El criterio «manifiestos completos» del prompt maestro se cumple para 36 de 44 sesiones; el pipeline de la Entrega 4 no puede leer metadatos homogéneos. | Decidir entre regenerar los controles con `capture_session.sh` o generar manifiestos v1 desde `control.tsv`; ambas cambian el esquema o el dato, así que requieren aprobación. |
+| 15 | `flow_provenance_counts` vacío en los 44 manifiestos. | D-017 existe en el papel: no hay recuentos por flujo ni distinción `AGENT_TOOL_MCP` materializada, así que la Entrega 4 no puede usar procedencia de flujo como variable. | Documentar como limitación y construir las features solo con Zeek, o definir las reglas de destino y recalcular desde los PCAP. |
+| 16 | `logs_sha256: null` en los 44 manifiestos. | Los logs Zeek no están atados criptográficamente a la captura; un reprocesado no es detectable. | Rellenar el campo al regenerar logs; `manifest.py` ya admite el campo. |
+| 17 | `model_reported: null` en los 36 positivos. | `model_version` —campo exigido por la distinción metodológica— no es consultable sin leer `command.stderr`. | Extraer la versión reportada al escribir el manifiesto; es un cambio de `_write_capture_manifest.py`. |
+| 18 | 4 pilotos conservan logs Zeek sin PCAP en `data/raw`. | Un pipeline que recorra `data/processed/` a ciegas incluiría sesiones no reproducibles. | Filtrar siempre por `dataset_sessions.tsv`, nunca por glob de directorios. |
+| 19 | Desbalance de clases: 36 sesiones positivas frente a 8 de control; `AUTOMATION_NON_AI` y `HUMAN_REFERENCE` tienen 1 sesión y 2 flujos cada una. | La Entrega 5 no puede sostener un test agrupado por sesión con negativos suficientes. | Ampliar controles (repeticiones de N-02…N-06) antes de entrenar, o declarar la limitación y evaluar con `leave-one-session-out`. |
 
 No quedan problemas de configuración de la Entrega 2: Makefile, pre-commit, CI, tests, empaquetado y separación de dependencias están resueltos y validados.
 
-## 5. Criterios DONE de la Entrega 2
+## 5. Criterios DONE
+
+### 5.1. Entrega 2
 
 | Criterio | Estado |
 |---|---|
 | Entorno instalado | Cumplido |
 | Repositorio organizado | Cumplido |
-| Dependencias funcionales | Cumplido (`pip check`) |
+| Dependencias funcionales | Cumplido |
 | Zeek operativo | Cumplido |
 | Makefile operativo | Cumplido |
 | Ruff operativo | Cumplido |
-| Pytest operativo | Cumplido (10 tests, exit 0) |
+| Pytest operativo | Cumplido (25 tests hoy) |
 | Pre-commit funcionando | Cumplido |
-| CI configurada | Cumplido |
+| CI configurada | Cumplido, en verde en el push de `a7e4bab` y en el PR #2 |
 | Documentación inicial creada | Cumplido |
 | Primeros tests de infraestructura | Cumplido |
-| Commit de la entrega | Cumplido, reservado al usuario |
+| Commit de la entrega | Cumplido en `3ae9f4f` |
 
-### 5.1. Criterios de la sub-entrega 3.1
+### 5.2. Entrega 3 — criterios del prompt maestro
 
 | Criterio | Estado |
 |---|---|
-| Comparativa de clientes con fuentes oficiales | Cumplido; versiones y modelos verificados |
-| Análisis de autenticación, credenciales y fugas | Cumplido (12 puntos de fuga) |
-| Arquitectura de aislamiento | Cumplido y validado con piloto |
-| Diseño de captura y Zeek | Cumplido; captura de humo de 32 paquetes |
-| Escenarios positivos | 3 familias × 3 agentes × 3 repeticiones = 27 |
-| Controles negativos | 7, con etiqueta `CLIENT_RUNTIME_IDLE` para N-06 |
-| Etiquetado sin atribución por paquete | Cumplido; `AGENT_TOOL_MCP` añadido |
-| Esquema de manifiesto | Cumplido e implementado con JSON Schema |
-| Dataset externo | ISCXVPN2016 Non-VPN seleccionado (D-019) |
-| Viabilidad temporal y plan de repliegue | Cumplido |
-| Decisiones aprobadas y registradas | D-013…D-020 |
-| Sin `DATASET_CARD.md` sin datos reales | Cumplido |
+| Capturas reproducibles | **Cumplido**: `lab_session.sh` + `capture_session.sh` + `dataset.sh` generaron 36 positivos y 8 controles. |
+| Manifiestos completos | **Parcial**: 36 válidos; 8 controles sin manifiesto; `model_reported` y `flow_provenance_counts` vacíos; `logs_sha256` nulo. |
+| Etiquetas justificadas | **Cumplido**: etiqueta de sesión con seis valores en uso y mapeo a la taxonomía del prompt maestro. |
+| Controles negativos | **Cumplido con reservas**: 6 condiciones y 8 sesiones; N-07 opcional no ejecutado; 91 flujos frente a 636 positivos. |
+| Dataset organizado | **Cumplido**: `raw`, `processed`, `manifests`, `controls` e inventario por sesión. |
+| Exploración documentada | **Cumplido**: DNS, TLS, HTTP y recuentos por ruta y escenario en la Dataset Card. |
+| Limitaciones identificadas | **Cumplido**: atribución por sesión, TLS cifrado, gateway compartido y escasez de controles. |
+| Dataset Card creada | **Cumplido**: `docs/DATASET_CARD.md`. |
+| Muestra externa | **Pendiente**: ISCXVPN2016 Non-VPN no obtenido (pendiente 9). |
 
-## 6. Conclusión de estado
+## 6. Preparación de la Entrega 4 (feature engineering)
 
-La Entrega 2 está **completada e integrada** en `3ae9f4f`.
+Lo que ya existe y sirve de entrada:
 
-La Entrega 3 tiene la **sub-entrega 3.1 aprobada** y la **3.2 en curso**. Están instalados los tres clientes, implementados el esquema de manifiesto, el script de laboratorio, el script de captura y los fixtures de tarea, y validada la topología con un piloto de conectividad. **No existe todavía ningún dato del dataset**: no hay capturas propias, ni manifiestos rellenados, ni logs Zeek de sesiones reales, ni Dataset Card.
+- 52 sesiones con logs Zeek 9.0.1 en `data/processed/<session_id>/zeek/`; `conn.log` en todas.
+- Inventario por sesión en `data/processed/dataset_sessions.tsv` con `session_id`, `label`, `provider`, `scenario`, `route` y recuentos por log.
+- Manifiestos v1 válidos para las 36 sesiones positivas, con hash de PCAP, fixture, prompt y versión de cliente.
+- Etiquetas de sesión ya asignadas; el grupo natural de partición es `session_id`.
 
-El siguiente paso es el piloto real de tres sesiones con `capture_session.sh`. Ya no hay bloqueos económicos: el usuario confirmó el uso de los tres clientes. Queda la solicitud manual de ISCXVPN2016 y la ejecución de las capturas.
+Lo que falta para empezar:
+
+1. **Módulo de parsing**: `src/aigate/features/` solo tiene `__init__.py`. Falta leer `conn.log`, `dns.log`, `ssl.log` y `http.log` y agregarlos por sesión.
+2. **Esquema de datos**: no hay documento de variables ni tipos; el criterio DONE pide «esquema de datos definido».
+3. **Tratamiento de logs ausentes**: `http.log` existe en 14 de 52 sesiones; `dns.log` no aparece en sesiones sin consultas. El pipeline debe tratar la ausencia como cero explícito, no como error.
+4. **Exclusión de leakage**: la Dataset Card prohíbe IP, puertos, SNI, dominios, `session_id` y timestamps absolutos como predictores. Hay que codificar esa lista en el código, no solo en la documentación.
+5. **Tests del pipeline**: no existe ninguno de `features/`; los 25 actuales cubren infraestructura, manifiestos y el fixture local.
+6. **Filtro de inventario**: leer siempre `dataset_sessions.tsv`; `data/processed/` contiene 8 pilotos no reproducibles (pendiente 18).
+
+Orden propuesto, sin ejecutarlo todavía:
+
+1. Commit del trabajo pendiente (pendiente 13) y decisión sobre la muestra externa (pendiente 9).
+2. Resolver pendientes 14 y 17 con una decisión registrada, porque cambian el manifiesto que consumirá la Entrega 4.
+3. Crear `docs/FEATURES.md` con el esquema de variables y la lista de exclusiones.
+4. Implementar `features/` con tests sobre sesiones reales del inventario.
+5. Generar el dataset procesado y verificar que se reconstruye desde `raw/` sin leer los pilotos.

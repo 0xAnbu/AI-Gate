@@ -29,6 +29,8 @@ readonly LAB_PREFIX="10.203"
 log() { printf '[lab] %s\n' "$*" >&2; }
 die() { printf '[lab] ERROR: %s\n' "$*" >&2; exit 1; }
 
+source "$(dirname "${BASH_SOURCE[0]}")/_session_user.sh"
+
 usage() {
     cat >&2 <<EOF
 Usage:
@@ -96,12 +98,44 @@ table_exists() {
     nft list table inet "$NFT_TABLE" >/dev/null 2>&1
 }
 
-declare -i CREATED_NS=0 CREATED_VETH=0 CREATED_TABLE=0 FORWARD_SET=0
+# Docker's FORWARD base chain can drop traffic accepted by our nftables chain.
+docker_rule() {
+    local action="$1" direction="$2" vh="$3" wan="$4" ns_ip="$5"
+    local -a match
+    if [[ "$direction" == out ]]; then
+        match=(-i "$vh" -o "$wan" -s "$ns_ip/32"
+            -m conntrack --ctstate NEW,ESTABLISHED,RELATED)
+    else
+        match=(-i "$wan" -o "$vh" -d "$ns_ip/32"
+            -m conntrack --ctstate ESTABLISHED,RELATED)
+    fi
+    match+=(-m comment --comment "aigate:$vh:$direction" -j ACCEPT)
+
+    if [[ "$action" == add ]]; then
+        run iptables -w -I DOCKER-USER 1 "${match[@]}"
+    else
+        local check=0
+        iptables -w -C DOCKER-USER "${match[@]}" >/dev/null 2>&1 || check=$?
+        case "$check" in
+            0) run iptables -w -D DOCKER-USER "${match[@]}" ;;
+            1) return 0 ;; # The rule or chain has already been removed.
+            *) return "$check" ;;
+        esac
+    fi
+}
+
+declare -i CREATED_NS=0 CREATED_VETH=0 CREATED_TABLE=0 FORWARD_SET=0 DOCKER_OUT_ADDED=0 DOCKER_IN_ADDED=0
 
 rollback_partial() {
-    local ns="$1" vh="$2"
+    local ns="$1" vh="$2" wan="$3" ns_ip="$4"
     set +e
     log "rolling back partial creation"
+    if (( DOCKER_IN_ADDED )); then
+        docker_rule delete in "$vh" "$wan" "$ns_ip" || log "warning: could not remove inbound Docker rule"
+    fi
+    if (( DOCKER_OUT_ADDED )); then
+        docker_rule delete out "$vh" "$wan" "$ns_ip" || log "warning: could not remove outbound Docker rule"
+    fi
     if (( CREATED_TABLE )); then
         nft delete table inet "$NFT_TABLE" 2>/dev/null
     fi
@@ -148,7 +182,7 @@ cmd_up() {
         chmod 0700 "$STATE_DIR"
     fi
 
-    trap 'rollback_partial "$ns" "$vh"' ERR
+    trap 'rollback_partial "$ns" "$vh" "$wan" "$ns_ip"' ERR
 
     log "creating namespace $ns ($prefix, WAN $wan)"
     run ip netns add "$ns"; CREATED_NS=1
@@ -181,10 +215,16 @@ cmd_up() {
     run nft add rule inet "$NFT_TABLE" forward ip saddr "$prefix" accept
     run nft add rule inet "$NFT_TABLE" forward ip daddr "$prefix" ct state established,related accept
 
+    if command -v iptables >/dev/null 2>&1 && iptables -w -S DOCKER-USER >/dev/null 2>&1; then
+        log "allowing lab forwarding through DOCKER-USER"
+        docker_rule add out "$vh" "$wan" "$ns_ip"; DOCKER_OUT_ADDED=1
+        docker_rule add in "$vh" "$wan" "$ns_ip"; DOCKER_IN_ADDED=1
+    fi
+
     if [[ ${DRY_RUN:-0} != 1 ]]; then
         if ! verify_up "$ns" "$vn" "$host_ip" "$ns_ip"; then
             log "verification failed; rolling back"
-            rollback_partial "$ns" "$vh"
+            rollback_partial "$ns" "$vh" "$wan" "$ns_ip"
             exit 1
         fi
         write_state "$lab_id" "$ns" "$vh" "$vn" "$index" "$prefix" \
@@ -212,6 +252,7 @@ write_state() {
         printf 'WAN=%q\n' "$wan"
         printf 'PREV_FORWARD=%q\n' "$prev"
         printf 'CREATED_TABLE=1\n'
+        printf 'DOCKER_RULES_ADDED=%s\n' "$DOCKER_OUT_ADDED"
         printf 'CREATED_AT=%q\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     } >"$file"
     chmod 0600 "$file"
@@ -281,13 +322,15 @@ cmd_exec() {
     [[ "${1:-}" == "--" ]] && shift
     (($# > 0)) || die "missing command after --"
     valid_lab_id "$lab_id" || die "invalid lab_id"
+    prepare_session_user
     load_state "$lab_id"
+    if [[ ${DRY_RUN:-0} == 1 ]]; then
+        run ip netns exec "$NS" "${SESSION_COMMAND[@]}" "$@"
+        return
+    fi
     ip netns list | awk '{print $1}' | grep -qx "$NS" || die "namespace '$NS' is not up"
 
-    # Clear proxy variables so inherited host configuration cannot redirect traffic.
-    exec ip netns exec "$NS" env \
-        -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY \
-        "$@"
+    exec ip netns exec "$NS" "${SESSION_COMMAND[@]}" "$@"
 }
 
 cmd_down() {
@@ -304,6 +347,9 @@ cmd_down() {
         ns="$NS" vh="$VH" vn="$VN"
         prev_forward="$PREV_FORWARD"
         created_table="$CREATED_TABLE"
+        if [[ ${DOCKER_RULES_ADDED:-0} == 1 ]]; then
+            local docker_wan="$WAN" docker_ip="$NS_IP"
+        fi
     else
         log "no state file for '$lab_id'"
         if (( ! force )); then
@@ -327,6 +373,14 @@ cmd_down() {
         fi
     fi
 
+    if [[ -n ${docker_wan:-} ]]; then
+        log "removing lab rules from DOCKER-USER"
+        docker_rule delete in "$vh" "$docker_wan" "$docker_ip" \
+            || die "could not remove inbound Docker rule for '$lab_id'"
+        docker_rule delete out "$vh" "$docker_wan" "$docker_ip" \
+            || die "could not remove outbound Docker rule for '$lab_id'"
+    fi
+
     if (( created_table )) || table_exists; then
         log "deleting nft table inet $NFT_TABLE"
         run nft delete table inet "$NFT_TABLE" || log "warning: could not delete nft table"
@@ -348,7 +402,7 @@ cmd_down() {
     fi
     run rm -rf "/etc/netns/$ns"
     if [[ -f "$(state_file "$lab_id")" ]]; then
-        rm -f "$(state_file "$lab_id")"
+        run rm -f "$(state_file "$lab_id")"
     fi
 
     if [[ ${DRY_RUN:-0} == 1 ]]; then

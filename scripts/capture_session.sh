@@ -48,6 +48,8 @@ readonly PYTHON_BIN="${AIGATE_PYTHON:-$REPO_ROOT/.venv/bin/python}"
 log() { printf '[capture] %s\n' "$*" >&2; }
 die() { printf '[capture] ERROR: %s\n' "$*" >&2; exit 1; }
 
+source "$REPO_ROOT/scripts/_session_user.sh"
+
 usage() {
     cat >&2 <<EOF
 Usage:
@@ -99,7 +101,7 @@ require_root() {
 
 require_tools() {
     local tool
-    for tool in ip tcpdump sha256sum timeout; do
+    for tool in ip tcpdump sha256sum timeout setfacl unshare mount; do
         command -v "$tool" >/dev/null 2>&1 || die "missing tool: $tool"
     done
     [[ -x "$PYTHON_BIN" ]] || die "python not found at $PYTHON_BIN"
@@ -136,9 +138,17 @@ sha256_tree() {
     )
 }
 
+isolated_command() {
+    local ns="$1" work_dir="$2"
+    shift 2
+    exec ip netns exec "$ns" unshare --mount --propagation private -- \
+        bash "$REPO_ROOT/scripts/_isolate_capture_data.sh" "$REPO_ROOT/data" "$work_dir" \
+        "${SESSION_COMMAND[@]}" "$@"
+}
+
 detect_client_version() {
-    local agent="$1" bin="$2" raw=""
-    raw="$("$bin" --version 2>/dev/null || true)"
+    local agent="$1" bin="$2" ns="$3" work_dir="$4" raw=""
+    raw="$(isolated_command "$ns" "$work_dir" timeout 10 "$bin" --version 2>/dev/null || true)"
     case "$agent" in
         openai) awk '{print $2; exit}' <<<"$raw" ;;
         anthropic) awk '{print $1; exit}' <<<"$raw" ;;
@@ -171,6 +181,13 @@ cleanup() {
     if [[ -n ${TCPDUMP_PID:-} ]] && kill -0 "$TCPDUMP_PID" 2>/dev/null; then
         kill -INT "$TCPDUMP_PID" 2>/dev/null || true
         wait "$TCPDUMP_PID" 2>/dev/null || true
+    fi
+    if ! find "$RAW_ROOT" -mindepth 1 -maxdepth 1 -type d \
+        -exec setfacl -R -P -m u:kali:rX -- {} +; then
+        log "ERROR: could not grant kali read access to captures under $RAW_ROOT"
+        if (( code == 0 )); then
+            code=1
+        fi
     fi
     exit "$code"
 }
@@ -221,6 +238,7 @@ main() {
 
     require_root
     require_tools
+    prepare_session_user
 
     [[ -n "$lab_id" ]] || die "--lab-id is required"
     valid_lab_id "$lab_id" || die "lab_id must match ^[a-z0-9]{1,8}$"
@@ -258,10 +276,6 @@ main() {
             ;;
     esac
 
-    if [[ -z "$client_version" ]]; then
-        client_version="$(detect_client_version "$agent" "$bin")"
-    fi
-    [[ -n "$client_version" ]] || die "cannot detect $bin version; use --client-version"
     [[ -n "$standalone" ]] || {
         if [[ "$agent" == deepseek ]]; then standalone="true"; else standalone="not_applicable"; fi
     }
@@ -346,7 +360,7 @@ main() {
         printf '  pcap           : %s\n' "$pcap" >&2
         printf '  workdir        : %s\n' "$work_dir" >&2
         printf '  manifest       : %s\n' "$manifest_path" >&2
-        printf '  agent/client   : %s / %s %s\n' "$agent" "$client" "$client_version" >&2
+        printf '  agent/client   : %s / %s %s\n' "$agent" "$client" "${client_version:-auto}" >&2
         printf '  family/repetition: %s / %s\n' "$family" "$repetition" >&2
         printf '  prompt sha256  : %s\n' "${prompt_sha:-none}" >&2
         printf '  fixture        : %s (%s)\n' "$fixture_abs" "$fixture_sha" >&2
@@ -355,20 +369,26 @@ main() {
         printf '\n' >&2
         printf '[dry-run] tcpdump -i %q -n -s 0 --time-stamp-precision=nano -w %q\n' \
             "$vh" "$pcap" >&2
-        printf '[dry-run] (cd %q && ip netns exec %q timeout %s ...)\n' \
-            "$work_dir" "$ns" "$max_duration" >&2
+        printf '[dry-run] ip netns exec %q unshare --mount --propagation private -- ...\n' "$ns" >&2
+        printf '[dry-run] hide data/ except %q; run timeout %s as UID %s GID %s\n' \
+            "$work_dir" "$max_duration" "$SESSION_UID" "$SESSION_GID" >&2
+        printf '[dry-run] grant kali read access to capture directories under %q\n' "$RAW_ROOT" >&2
         return 0
     fi
 
     mkdir -p "$RAW_ROOT" "$MANIFEST_DIR" "$WORK_ROOT"
     mkdir -p "$raw_dir"
     chmod 0700 "$raw_dir"
-    mkdir -p "$work_dir"
+    trap cleanup EXIT INT TERM
+    install -d -m 0700 -o "$SESSION_UID" -g "$SESSION_GID" "$work_dir"
     if (( copy_workspace )); then
-        cp -a "$REPO_ROOT/fixtures/workspace/." "$work_dir/"
+        "${SESSION_COMMAND[@]}" cp -a "$REPO_ROOT/fixtures/workspace/." "$work_dir/"
     fi
 
-    trap cleanup EXIT INT TERM
+    if [[ -z "$client_version" ]]; then
+        client_version="$(detect_client_version "$agent" "$bin" "$ns" "$work_dir")"
+    fi
+    [[ -n "$client_version" ]] || die "cannot detect $bin version in isolated workspace; check isolation or use --client-version"
 
     started_epoch="$(date +%s.%N)"
     started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -384,11 +404,7 @@ main() {
 
     log "running command inside $ns (timeout ${max_duration}s, idle ${idle_timeout}s)"
     (
-        cd "$work_dir"
-        exec ip netns exec "$ns" env \
-            -u http_proxy -u https_proxy -u all_proxy \
-            -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY \
-            timeout --signal=TERM --kill-after=30 "$max_duration" "$@"
+        isolated_command "$ns" "$work_dir" timeout --signal=TERM --kill-after=30 "$max_duration" "$@"
     ) >"$raw_dir/command.stdout" 2>"$raw_dir/command.stderr" &
     CLIENT_PID=$!
 

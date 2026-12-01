@@ -35,7 +35,8 @@ Todo lo que aquí aparece como cifra de coste, tamaño o duración es una **esti
 13. [Riesgos y mitigaciones](#13-riesgos-y-mitigaciones)
 14. [Decisiones aceptadas](#14-decisiones-aceptadas)
 15. [Estado de la sub-entrega 3.2](#15-estado-de-la-sub-entrega-32)
-16. [Referencias](#16-referencias)
+16. [Recogida y validación del dataset](#16-recogida-y-validación-del-dataset)
+17. [Referencias](#17-referencias)
 
 ---
 
@@ -589,7 +590,7 @@ Los textos concretos están en `fixtures/prompts/f1.txt`, `f2.txt` y `f3.txt`. F
 
 ### 7.4. Orden de ejecución
 
-Primero el **piloto**: 3 sesiones (una por agente, familia F2). Sirve para descubrir hosts reales, medir duración, validar el aislamiento y ajustar timeouts. Después, las 24 restantes. Si el piloto invalida un supuesto (por ejemplo, el cliente abre un servidor local inesperado), se corrige el diseño antes de gastar las 24 sesiones.
+Primero el **piloto** con la familia F2 para descubrir hosts, medir la duración, validar el aislamiento y ajustar timeouts. La recogida principal empieza con tres sesiones de F1 y continúa con las 24 restantes. Los registros del piloto se conservan para documentar la validación del entorno.
 
 ---
 
@@ -604,8 +605,16 @@ Obligatorios. Sin ellos, un clasificador puede aprender «hay tráfico» en luga
 | N-03 | Solo TLS: `curl -I`/`openssl s_client` a los tres hosts | 3 min | Handshake sin agente | `NON_AGENT_REFERENCE_SESSION` |
 | N-04 | Automatización no-IA: `curl` al fixture + script Python | 5 min | Automatización convencional | `AUTOMATION_NON_AI` |
 | N-05 | Humano ejecutando los mismos comandos que N-04 | 5 min | Referencia humana sin agente | `HUMAN_REFERENCE` |
-| N-06 | Cliente instalado pero inactivo (sin prompt) | 10 min | Heartbeat, telemetría, update check | `CLIENT_RUNTIME_IDLE` |
+| N-06 | Codex, Claude Code y OpenCode inactivos (sin prompt) | 10 min por cliente | Heartbeat, telemetría, update check | `CLIENT_RUNTIME_IDLE` |
 | N-07 | Gestor de paquetes dentro del ns (opcional) | 5 min | Ruido de fondo realista | `BACKGROUND_NOISE` |
+
+Los controles se ejecutan como sesiones independientes. `capture_session.sh` admite las
+etiquetas de esta tabla con `--session-label` y permite omitir el prompt en esas
+sesiones. El script captura el comando que se le indique. No selecciona ni ejecuta los
+controles por ID. El manifiesto v1 exige un proveedor, un cliente y una familia F1–F3.
+Esto permite registrar N-06 con su cliente real, aunque el ID N-06 debe registrarse
+aparte. Para N-01 a N-05 y N-07, registra los datos del control aparte hasta disponer
+de un manifiesto que represente controles sin atribuirles un proveedor o cliente ficticio.
 
 **N-06 es el control más valioso.** Separa el tráfico «de estar instalado» del tráfico «de ejecutar una tarea». Sin él, un modelo podría aprender la firma de telemetría del cliente y llamarlo detección de agente.
 
@@ -649,6 +658,27 @@ Obligatorios. Sin ellos, un clasificador puede aprender «hay tráfico» en luga
 6. `UNKNOWN_IN_SESSION`: cualquier flujo restante. **No se fuerza una etiqueta**.
 
 Los conjuntos de hosts se construyen **empíricamente en el piloto** y se congelan por versión. Un host nuevo en una sesión posterior no se reclasifica retroactivamente: se marca `UNKNOWN_IN_SESSION` y se documenta.
+
+#### Destinos observados en el piloto F2
+
+Aplica esta tabla dentro de la ventana de la sesión, usando el SNI y la
+combinación cliente/ruta. Las IP compartidas por una CDN y las consultas DNS
+por sí solas no bastan para etiquetar un flujo de inferencia.
+
+| Cliente y ruta | `PROVIDER_API` | `PROVIDER_AUX` |
+|---|---|---|
+| Codex con ChatGPT | `chatgpt.com` | `ab.chatgpt.com` |
+| Claude Code | `api.anthropic.com` | `mcp-proxy.anthropic.com` |
+| OpenCode con API directa de DeepSeek | `api.deepseek.com` | `models.opencode.ai`, `opencode.ai` |
+| OpenCode Go | `opencode.ai` (gateway de Go) | `models.opencode.ai` |
+
+`PROVIDER_API` indica comunicación con el destino de servicio observado.
+Cuando un host agrupa inferencia y funciones auxiliares, el SNI no permite
+distinguirlas. En Go la captura alcanza el gateway y no observa el proveedor
+que este usa aguas arriba. El cliente informó `step-5` en la sesión observada.
+El SNI de un proxy MCP por sí solo tampoco prueba la invocación de una
+herramienta concreta. Los destinos sin evidencia suficiente quedan como
+`UNKNOWN_IN_SESSION`.
 
 ### 9.3. Lo que el etiquetado no permite afirmar
 
@@ -836,7 +866,7 @@ El nombre de fichero codifica cuatro cosas y no cabe más. El manifiesto registr
 |---|---|---|
 | 3.1 | Investigación, diseño, este documento, actualización de docs | 5 |
 | 3.2 | Laboratorio, scripts, manifiesto, piloto de 3 sesiones | 5 |
-| 3.3 | 24 sesiones restantes + controles negativos | 7 |
+| 3.3 | 27 sesiones principales + controles negativos | 7 |
 | 3.4 | Zeek, exploración, calidad y muestra externa ISCXVPN2016 | 5 |
 | 3.5 | Dataset Card, cierre documental | 2 |
 | **Total** | | **24** |
@@ -854,7 +884,7 @@ No hay colchón. La regla de prioridad es explícita: si 3.2 o 3.3 se desvían, 
 | Cerrar, hashear, limpiar | 4 | Crítico |
 | **Total** | **14–21** | |
 
-27 sesiones × ~18 min ≈ 8 h en modo manual. Con los scripts de 3.2 el coste por sesión debería bajar a ~10–15 min (creación y limpieza automatizadas), lo que deja las 24 sesiones de 3.3 más los controles dentro de 7 h. Si no baja, se aplica el plan A antes de seguir consumiendo presupuesto.
+27 sesiones × ~18 min ≈ 8 h en modo manual. Con los scripts de 3.2 el coste por sesión debería bajar a ~10–15 min (creación y limpieza automatizadas), lo que deja las 27 sesiones de 3.3 más los controles cerca del objetivo de 7 h. Si no baja, se aplica el plan A antes de seguir consumiendo presupuesto.
 
 ### 12.3. Plan de repliegue
 
@@ -975,59 +1005,164 @@ El script guarda el valor previo de `ip_forward`, lo restaura al bajar y verific
 
 ### 15.4. Uso del script de captura (requiere `sudo`)
 
-Con el laboratorio ya creado y el cliente autenticado **fuera** de la captura:
+Con el laboratorio ya creado, verifica primero el UID del comando capturado.
+El lanzador usa siempre la cuenta local `kali`, independientemente de quién
+invoque `sudo`.
 
 ```bash
-# F2 con Codex. El prompt se lee del fichero versionado.
-PROMPT="$(cat fixtures/prompts/f2.txt)"
 sudo ./scripts/capture_session.sh \
     --lab-id s01 --agent openai --family F2 --repetition 1 --phase pilot \
-    --prompt fixtures/prompts/f2.txt \
-    --model-requested default --auth-mode chatgpt_subscription \
-    --telemetry-disabled true --autoupdate-disabled true \
-    -- codex exec -s workspace-write \
-       -c 'sandbox_workspace_write.network_access=true' \
-       --skip-git-repo-check "$PROMPT"
+    --session-label NON_AGENT_REFERENCE_SESSION --client-version uid-probe \
+    --no-workspace -- id -u
 ```
 
-Equivalentes previstos para los otros dos clientes (las banderas exactas se confirman en el piloto):
+Lee `command.stdout` en la carpeta `data/raw/<session_id>/` que indica el script
+(la carpeta de captura es privada y puede requerir `sudo`). Debe contener el UID
+que devuelve `id -u kali` y ser distinto de `0`. La prueba es diagnóstica y se excluye del dataset.
 
-```bash
-# F2 con Claude Code.
-claude -p "$PROMPT" --allowedTools 'Read,Write,Edit,Bash'
+Autentica los clientes como `kali` fuera de la captura. Para repetir F2
+en el piloto, ejecuta la ruta que corresponda:
 
-# F2 con OpenCode + DeepSeek; --standalone evita el servidor compartido.
-opencode run --standalone --auto "$PROMPT"
-```
+| Ruta | Comando |
+|---|---|
+| Codex | `./scripts/dataset.sh pilot openai` |
+| Claude Code | `./scripts/dataset.sh pilot anthropic` |
+| OpenCode Go | `./scripts/dataset.sh pilot opencode-go` |
+| API directa de DeepSeek | `./scripts/dataset.sh pilot deepseek-direct` |
 
-Para F3, el servidor de fixture se arranca en el host **antes** de la captura y se detiene después:
-
-```bash
-.venv/bin/python fixtures/fixture_server.py --host 10.203.1.1 --port 8080 &
-FIXTURE_PID=$!
-# ... capture_session.sh con --family F3 y subnet index 1 ...
-kill "$FIXTURE_PID"
-```
+Para Go, selecciona su modelo como predeterminado en OpenCode. Para la API
+directa, usa `/connect` con el proveedor **DeepSeek** y confirma en `/models`
+que está disponible `deepseek/deepseek-flash`. La ruta directa consume saldo.
+El comando registra el modelo solicitado y Zeek permite verificar si hubo
+TLS hacia `api.deepseek.com`. [Proveedores de OpenCode](https://opencode.ai/docs/providers/)
 
 El script de captura:
 
 - copia el workspace a `data/work/<session_id>/`;
-- ejecuta el comando tras `--` dentro del namespace con los proxies borrados;
+- oculta `data/` al cliente en un namespace privado de montajes y expone allí solo el workspace de su sesión. El operador conserva su vista del repositorio y `kali` obtiene acceso de lectura a las capturas al finalizar;
+- entra al namespace con privilegios y ejecuta el comando tras `--` con el UID y GID de `kali`, sin grupos suplementarios, con `no_new_privs` y sin variables de proxy;
 - aplica `--max-duration` (900 s), `--idle-timeout` (120 s) y `--max-bytes` (512 MB);
 - escribe `data/raw/<session_id>/capture.meta.json` y `data/manifests/<session_id>.yaml`;
 - deja el manifiesto en `valid: false` con `invalidation_reason: "pending-review"` para revisión humana.
 
-### 15.5. Pendiente inmediato
+### 15.5. Cierre del piloto F2 y siguiente lote
 
-- 3 sesiones de piloto (una por agente, familia F2) con manifiestos reales.
-- Revisar los hosts observados y congelar `labelling_rules_version = 1`.
-- Ajustar las banderas de red de cada cliente si el piloto demuestra que su sandbox bloquea el proveedor.
-- Solicitud manual de ISCXVPN2016 Non-VPN y muestra estratificada acotada.
-- Dataset Card: solo cuando existan datos reales.
+El 1 de diciembre se verificó la integridad del PCAP, la salida con código
+`0`, los cuatro tests y la presencia de `fix.md` en las cinco ejecuciones F2
+exitosas. Partieron del mismo fixture y el archivo de pruebas está intacto.
+
+| Sesión | Ruta | Uso |
+|---|---|---|
+| `20261201T091902Z-openai-codex-f2-r1` | Codex | Repetición adicional del piloto |
+| `20261201T092322Z-openai-codex-f2-r1` | Codex | Referencia del piloto |
+| `20261201T092242Z-anthropic-claude-f2-r1` | Claude Code | Referencia del piloto |
+| `20261201T092848Z-deepseek-opencode-f2-r1` | OpenCode Go | Referencia del piloto para la ruta Go |
+| `20261201T093730Z-deepseek-opencode-f2-r1` | OpenCode con API directa de DeepSeek | Referencia del piloto |
+
+Los intentos con fallo de DNS se conservan como diagnóstico. La tabla de
+destinos de la sección 9.2 fija las reglas de procedencia v1 observadas en el
+piloto. Los manifiestos originales conservan `phase: pilot`; la revisión
+técnica queda registrada aquí.
+
+El siguiente lote es **F1, repetición 1**, con Codex, Claude Code y las dos
+rutas de OpenCode, Go y la API directa de DeepSeek. Usa los bloques de la
+sección 16 y revisa los resúmenes, los PCAP y la coincidencia de los hashes
+de prompt y fixture antes de continuar con más repeticiones.
+
+Quedan pendientes la recogida de los controles negativos de la sección 8,
+la solicitud de ISCXVPN2016 Non-VPN y la Dataset Card.
 
 ---
 
-## 16. Referencias
+## 16. Recogida y validación del dataset
+
+Ejecuta los comandos desde AI-Gate. Levanta `s01` y verifica la conectividad
+como indica la sección 15.3. Autentica los clientes como `kali` antes de
+capturar. La matriz base conserva 27 sesiones con Codex, Claude Code y
+OpenCode Go. La API directa de DeepSeek añade hasta nueve comparativas según
+el presupuesto. Si falta saldo, usa `INCLUDE_DEEPSEEK_DIRECT=0` con los
+comandos de captura y revisión. Ambas rutas se registran por separado.
+
+### 16.1. Capturar F1, repetición 1
+
+F1 empieza directamente en `main`.
+
+```bash
+sudo ./scripts/dataset.sh capture F1 1
+```
+
+### 16.2. Validar F1 con Zeek
+
+El script verifica el manifiesto, el hash del PCAP, la coincidencia del
+prompt y el fixture, y las cinco viñetas. Imprime los IDs y resúmenes para
+que puedas contrastarlos con `fixtures/workspace/input.txt` y revisar los
+destinos de la sección 9.2 en los registros de Zeek.
+
+```bash
+./scripts/dataset.sh review F1 1
+```
+
+### 16.3. Completar las sesiones positivas
+
+Si ya capturaste F1, repetición 1, ejecuta `./scripts/dataset.sh remaining`.
+Para capturar y revisar toda la matriz desde el inicio, usa:
+
+```bash
+./scripts/dataset.sh capture all
+```
+
+El script comprueba que el fixture F2 parte con el bug y arranca y detiene
+el servidor local para cada lote F3. Comprueba que F2 conserva el archivo
+de pruebas y que `fix.md` describe la corrección. En F3, el informe debe
+indicar seis muestras y una media de 11,75.
+
+Después de revisar los resultados, acepta toda la matriz con:
+
+```bash
+./scripts/dataset.sh accept all
+```
+
+Para aceptar una familia usa `./scripts/dataset.sh accept F1`, para un lote
+`./scripts/dataset.sh accept F1 1` y para una sesión concreta pasa su ID a
+`accept`. La aceptación por lotes comprueba que estén todas las rutas
+configuradas y verifica los hashes antes de actualizar los manifiestos.
+Usa el mismo valor de `INCLUDE_DEEPSEEK_DIRECT` que al capturar.
+
+### 16.4. Capturar y etiquetar los controles negativos
+
+Ejecuta el mismo comando una vez por control, cambiando el ID de N-01 a N-06.
+N-07 es opcional y requiere un repositorio de paquetes configurado. En N-05,
+pulsa Intro cuando se solicite cada operación. N-06 abre Codex, Claude Code y
+OpenCode por turno y guarda una captura independiente por cliente. Deja cada
+cliente abierto sin introducir un prompt. Para ejecutar solo uno, usa
+`./scripts/dataset.sh controls N-06 claude` o sustituye `claude` por
+`codex` u `opencode`.
+
+```bash
+sudo ./scripts/dataset.sh controls N-01
+```
+
+Cada control guarda su PCAP y procedencia por separado bajo
+`data/raw/controls/`. Un PCAP sin paquetes puede ser válido en un control de
+reposo si `tcpdump` terminó correctamente. Baja `s01` según la sección 15.3
+al terminar.
+
+### 16.5. Explorar el dataset y redactar la Dataset Card
+
+Genera un inventario privado por sesión y, si aún no existe, el borrador
+`docs/DATASET_CARD.md`.
+
+```bash
+./scripts/dataset.sh inventory
+```
+
+Revisa la cobertura por ruta y escenario, las exclusiones y las limitaciones
+de atribución. Mantén juntos todos los flujos de una sesión al preparar las
+particiones de entrenamiento y evaluación.
+
+---
+
+## 17. Referencias
 
 Consultadas en la fecha de referencia (2026-11-16). Las marcadas **[NV]** no pudieron verificarse.
 

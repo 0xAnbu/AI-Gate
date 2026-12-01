@@ -4,9 +4,9 @@
 
 > Documento persistente de contexto. Debe permitir retomar el proyecto sin depender del historial de conversaciones.
 >
-> Última actualización: 2026-11-18
+> Última actualización: 2026-12-01
 > Entrega en curso: 3 — Dataset y exploración de datos.
-> Estado: 3.1 aprobada; 3.2 (laboratorio y piloto) en curso. Clientes instalados, esquema de manifiesto y script de laboratorio implementados; captura del dataset **no iniciada**.
+> Estado: 3.1 aprobada y 3.2 completada. Existen 36 positivos aceptados, 8 controles, 44 manifiestos v1 e inventario por sesión, con exploración Zeek en `DATASET_CARD.md`. La muestra externa (3.3) sigue pendiente de decisión y la Entrega 4 **no está iniciada**.
 
 ---
 
@@ -80,15 +80,15 @@ AGENTE / HUMANO / AUTOMATIZACIÓN
 
 | Componente | Responsabilidad | Estado actual |
 |---|---|---|
-| `capture/` | Captura PCAP/PCAPNG, simulación desde PCAP y orquestación de Zeek. | `manifest.py` y `manifest-v1.schema.json` implementados y testeados; captura pendiente. |
-| `features/` | Parseo de registros Zeek, agregación temporal y cálculo de variables. | Paquete importable con `__init__.py`; sin implementación. |
+| `capture/` | Captura PCAP/PCAPNG, simulación desde PCAP y orquestación de Zeek. | `manifest.py` y `manifest-v1.schema.json` implementados con 12 tests; la captura real se hizo con `capture_session.sh` y Zeek 9.0.1 sobre 52 sesiones. |
+| `features/` | Parseo de registros Zeek, agregación temporal y cálculo de variables. | Paquete importable con `__init__.py`; sin implementación. **Bloquea la Entrega 4.** |
 | `models/` | Entrenamiento, evaluación, carga y serialización de modelos. | Paquete importable con `__init__.py`; sin implementación. |
 | `policy/` | Whitelist, blacklist, reglas deterministas, umbrales y decisiones explicables. | Paquete importable con `__init__.py`; sin implementación. |
 | `enforcement/` | Traducción de decisiones a nftables y gestión de namespaces. | Paquete importable con `__init__.py`; sin implementación. |
 | `config/` | Configuración YAML del gateway y de las políticas. | Directorio vacío. |
-| `data/` | Capturas originales, datos derivados, datasets externos, datos intermedios, manifiestos y workspaces de sesión. | Directorios y `.gitkeep`; sin datos. Esquema de manifiesto v1 implementado en `capture/`. |
+| `data/` | Capturas originales, datos derivados, datasets externos, datos intermedios, manifiestos y workspaces de sesión. | 40 capturas propias y 8 de control en `raw/`, 52 sesiones con logs Zeek en `processed/`, 44 manifiestos v1 en `manifests/`; `external/` e `interim/` vacíos. |
 | `models/` (raíz) | Artefactos serializados. | Solo `.gitkeep`. |
-| `scripts/` | Automatización de laboratorio y escenarios. | `lab_session.sh` y `capture_session.sh` operativos en modo seco; captura real pendiente. |
+| `scripts/` | Automatización de laboratorio y escenarios. | `lab_session.sh`, `capture_session.sh`, `_write_capture_manifest.py` y `dataset.sh` usados para generar las 44 sesiones del inventario. |
 | `fixtures/` | Prompts, workspace inicial y servidor local de F3. | Implementado y con 3 tests del servidor. |
 | `tests/` | Tests unitarios, de integración, de pipeline, de políticas y de firewall. | 25 tests: 10 de infraestructura, 12 del manifiesto y 3 del fixture local. |
 | Dashboard Streamlit | Monitorización de resultados. | No iniciado. |
@@ -234,13 +234,24 @@ Comprobado el 2026-11-18 (Entrega 3, diseño y preparación del laboratorio):
 - `fixtures/prompts/{f1,f2,f3}.txt`, `fixtures/workspace/` y `fixtures/fixture_server.py` están implementados; el servidor tiene 3 tests en `tests/unit/test_fixture_server.py`.
 - El diseño completo, las decisiones D-013…D-020 y el estado de 3.2 están en `docs/DATA_CAPTURE.md` y `docs/DECISIONS.md`.
 
+Comprobado el 2026-12-01 (recogida principal y verificación de estado):
+
+- `make check` → Ruff sobre 18 archivos, formato correcto y `25 passed` en 0.65 s.
+- Versiones reales: Python `3.14.8`, Zeek `9.0.1`, tcpdump `4.99.6`, nftables `v1.1.7`, iproute2 `7.2.0`, Codex `0.172.0`, Claude Code `2.1.333`, OpenCode `2.1.4`.
+- Rama `entrega-3-recogida-de-datos` en `a7e4bab`, sincronizada con `origin`; `main` en `3ae9f4f`.
+- `data/raw/` contiene 40 capturas propias y 8 en `data/raw/controls/`; `data/processed/` contiene 52 sesiones con logs Zeek (`conn.log` en todas, `http.log` en 14); `data/manifests/` contiene 44 manifiestos v1 (36 válidos y 8 de piloto con `valid: false`).
+- `data/processed/dataset_sessions.tsv` reúne 44 sesiones y 727 flujos `conn`, cifra idéntica a la de `DATASET_CARD.md`.
+- Los 8 controles no tienen manifiesto v1, `logs_sha256` es nulo en los 44 manifiestos y `flow_provenance_counts` está vacío en los 44; la identidad del modelo solo consta en `command.stderr`.
+
 ## 8. Estado documental
 
 La Entrega 1 se completó según el prompt maestro, pero sus artefactos no están presentes en `docs/`; el contexto disponible es `context/MASTER-PROMPT.md`. No se deben inventar documentos de planificación que no existan.
 
 La Entrega 2 deja creados `PROJECT_CONTEXT.md`, `PROJECT_STATUS.md`, `DECISIONS.md` y `HANDOFF.md`, y actualiza `README.md`. También incorpora `Makefile`, `.pre-commit-config.yaml`, `.github/workflows/tests.yml`, `requirements-dev.txt` y los tests de infraestructura. Los documentos de entregas posteriores (`PROJECT_SPEC.md`, `ARCHITECTURE.md`, `DATASET_CARD.md`, `MODEL_CARD.md`, `TEST_PLAN.md`, `DEMO_RUNBOOK.md`) se crearán cuando exista contenido real que documentar.
 
-La sub-entrega 3.1 añade `DATA_CAPTURE.md`, que contiene el diseño experimental completo y **no** datos. El 2026-11-18 el usuario aprobó las propuestas P-01…P-08 y P-10, rechazó P-09 y seleccionó ISCXVPN2016 Non-VPN; esas decisiones están registradas como D-013…D-020 en `DECISIONS.md`. `DATASET_CARD.md` no se crea hasta que existan capturas reales.
+La sub-entrega 3.1 añade `DATA_CAPTURE.md`, que contiene el diseño experimental completo y **no** datos. El 2026-11-18 el usuario aprobó las propuestas P-01…P-08 y P-10, rechazó P-09 y seleccionó ISCXVPN2016 Non-VPN; esas decisiones están registradas como D-013…D-020 en `DECISIONS.md`.
+
+La recogida del 2026-12-01 añade `DATASET_CARD.md` con datos reales y D-021. La muestra externa ISCXVPN2016 Non-VPN sigue sin obtenerse, por lo que la sub-entrega 3.3 permanece abierta. `MODEL_CARD.md`, `TEST_PLAN.md` y `DEMO_RUNBOOK.md` siguen sin contenido que documentar hasta las entregas 5, 9 y 10.
 
 ## 9. Documentos relacionados
 

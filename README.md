@@ -8,7 +8,7 @@ No es un detector universal de tráfico generado por IA. Es un gateway experimen
 
 - **Entrega 1 — Diseño y planificación:** completada.
 - **Entrega 2 — Entorno y estructura:** **completada.** Entorno Python, dependencias separadas, paquete instalado en modo editable, estructura de directorios, `Makefile`, pre-commit, CI, tests de infraestructura y documentación de cierre preparados.
-- **Entrega 3 — Dataset y exploración:** **en curso.** Diseño aprobado (D-013…D-020), clientes instalados, laboratorio aislado, script de captura, fixtures y esquema de manifiesto implementados. El dataset positivo aún no se ha capturado; el dataset externo seleccionado es ISCXVPN2016 Non-VPN. Documentado en  [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md)
+- **Entrega 3 — Dataset y exploración:** **3.1 y 3.2 completadas; 3.3 pendiente.** Diseño aprobado (D-013…D-021), laboratorio aislado, scripts de captura, fixtures y manifiesto v1. Recogida principal: 36 sesiones positivas y 8 controles, 727 flujos Zeek e inventario por sesión, explorados en [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md). El dataset externo ISCXVPN2016 Non-VPN no está descargado y la Entrega 4 no ha empezado. Diseño en [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md)
 
 La documentación detallada del estado está en [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) y [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
@@ -125,6 +125,10 @@ aigate/
 ├── scripts/
 │   ├── lab_session.sh      # Laboratorio aislado: up/down/status/exec
 │   ├── capture_session.sh  # tcpdump, límites, hashes y manifiesto
+│   ├── dataset.sh          # Orquesta captura, revisión, inventario y controles
+│   ├── _dataset_review.py  # Revisión de lotes e inventario por sesión
+│   ├── _isolate_capture_data.sh
+│   ├── _session_user.sh
 │   └── _write_capture_manifest.py
 ├── src/aigate/
 │   ├── __init__.py
@@ -233,6 +237,7 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) — estado real por componente, validaciones y pendientes.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — decisiones técnicas y explicación aplicada de los conceptos.
 - [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md) — diseño experimental del dataset: clientes, costes, aislamiento, captura, escenarios, controles, etiquetado y manifiestos.
+- [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md) — dataset propio: cobertura, calidad, exclusiones, controles negativos, etiquetado y reglas de publicación.
 - [`docs/HANDOFF.md`](docs/HANDOFF.md) — punto de reanudación y recuperación del entorno.
 
 ## Limitaciones conocidas
@@ -241,7 +246,7 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - HTTPS oculta la mayor parte de la información de aplicación. Solo se usarán metadatos visibles (DNS, SNI, TLS, tamaños, tiempos).
 - Un PCAP analizado offline no permite bloquear retroactivamente una conexión ya terminada. La demostración de bloqueo requiere repetir una conexión equivalente en el laboratorio.
 - El modo `APPLY` solo debe operar en un namespace de laboratorio autorizado, nunca sobre las reglas globales del host.
-- El laboratorio aislado y el esquema de manifiesto están implementados, pero el dataset positivo no se ha capturado todavía. El diseño y los límites están en `docs/DATA_CAPTURE.md`.
+- El laboratorio aislado, el manifiesto v1 y la recogida del dataset están implementados: 36 sesiones positivas y 8 controles con logs Zeek. Los metadatos quedan incompletos en tres puntos (`model_reported`, `flow_provenance_counts` y `logs_sha256`) y la muestra externa no está descargada. El diseño y los límites están en `docs/DATA_CAPTURE.md`; el estado real, en `docs/PROJECT_STATUS.md`.
 
 ## Licencia
 
