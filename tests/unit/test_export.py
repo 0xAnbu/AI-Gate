@@ -28,12 +28,13 @@ def pcap_digest(name: str) -> str:
     return hashlib.sha256(name.encode()).hexdigest()
 
 
-def make_lab(root):
+def make_lab(root, extra_agent_rows=()):
     processed, manifests = root / "processed", root / "manifests"
     agent_rows = [
         conn_row("170.0", "C170", "192.0.2.3", "8443", src="10.203.1.2", duration="7.0"),
         conn_row("100.0", "C100", "192.0.2.1", "443", src="10.203.1.2", duration="1.0"),
         conn_row("130.0", "C130", "10.203.1.1", "8080", src="10.203.1.2", duration="-"),
+        *extra_agent_rows,
     ]
     make_session(processed, "agent-1", agent_rows)
     make_session(
@@ -211,3 +212,51 @@ def test_failure_during_swap_restores_the_previous_artifact(tmp_path, monkeypatc
 
     assert (output / "features.tsv").read_bytes() == before
     assert not list(output.parent.glob(".features.*"))
+
+
+def test_reloaded_x_is_bit_exact_including_non_terminating_ratios(tmp_path) -> None:
+    # 1/6, 2/7 y 7/0.3 no tienen representación decimal corta: el lector debe
+    # recuperar exactamente el mismo float64, no uno a un ULP de distancia.
+    awkward = [
+        conn_row(
+            "140.0",
+            "R1",
+            "192.0.2.4",
+            orig_bytes="1",
+            resp_bytes="5",
+            duration="0.3",
+            orig_pkts="2",
+            resp_pkts="5",
+        ),
+        conn_row(
+            "141.0",
+            "R2",
+            "192.0.2.5",
+            orig_bytes="2",
+            resp_bytes="5",
+            duration="0.000007",
+            orig_pkts="1",
+            resp_pkts="2",
+        ),
+        conn_row(
+            "142.0",
+            "R3",
+            "192.0.2.6",
+            orig_bytes="1",
+            resp_bytes="2",
+            duration="123.456789",
+            orig_pkts="3",
+            resp_pkts="7",
+        ),
+    ]
+    processed, _, inventory = make_lab(tmp_path, awkward)
+    output = tmp_path / "out"
+
+    assert run(tmp_path, output) == 0
+    X, y, groups, _, _ = load_artifact(output)
+    X_mem, y_mem, groups_mem = build_dataset(load_inventory(inventory), processed)
+
+    assert 1 / 6 in set(X["bytes_ratio"])
+    pd.testing.assert_frame_equal(X, X_mem, check_exact=True)
+    pd.testing.assert_series_equal(y, y_mem, check_exact=True, check_names=False)
+    pd.testing.assert_series_equal(groups, groups_mem, check_exact=True, check_names=False)

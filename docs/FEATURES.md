@@ -207,10 +207,10 @@ los flujos al fixture `10.203.1.1` pasan a `internal`. Cambiarlo:
 `make features FEATURES_ARGS="--monitored-network 10.203.1.0/30"`. El artefacto rechaza un `ns_ip` de
 manifiesto fuera del perímetro.
 
-Corpus actual (perímetro por defecto): 1 320 `outbound`, 7 `inbound` (ICMP tipo 3 del host al
+Perímetro aprobado en D-034. Corpus actual (perímetro por defecto): 1 320 `outbound`, 7 `inbound` (ICMP tipo 3 del host al
 namespace, en `HUMAN_REFERENCE`), 14 `external` (anuncios de router ICMPv6 tipo 134 de link-local a
 multicast, en 2 sesiones de agente y 12 de control), 0 `internal`, 0 `unknown`. Esos 21 flujos de
-enlace **siguen en `X`**: filtrarlos es una decisión pendiente (§10).
+enlace **siguen en `X`** (D-036); E5 hará un análisis de sensibilidad separado para cada grupo.
 
 ### 8.3. Duplicados: cuatro tipos distintos
 
@@ -254,8 +254,18 @@ python -m aigate.features.export --help
   `target = TARGET_BY_LABEL[label]`. Cualquier alteración lanza `DatasetError`.
 - **Reproducible.** `content_fingerprint` cubre todo menos `run`. Dos ejecuciones sobre las mismas
   entradas dan ficheros TSV idénticos byte a byte y la misma huella.
+- **Relectura exacta.** `X`, `y` y `groups` releídos son idénticos bit a bit a los construidos en
+  memoria (`assert_frame_equal(..., check_exact=True)`, incluido `1/6`), con pandas 3.1.1 y su lector
+  por defecto.
 - **Atómico.** Se escribe en un directorio temporal hermano, se relee, y solo entonces sustituye al
   anterior por renombrado. Si algo falla, el artefacto anterior queda intacto.
+- **Destinos protegidos (D-035).** Antes de mover o borrar nada se valida el destino sobre rutas
+  resueltas. Se admite un destino nuevo, un directorio vacío o un artefacto propio reconocido
+  (exactamente los tres ficheros y `content_fingerprint` coherente). Se rechazan los directorios de
+  entrada (manifiestos, sesiones), el inventario, `data/processed` y cualquier ancestro, el interior
+  de una entrada, un destino que sea enlace simbólico y un directorio con contenido ajeno. El
+  anterior se aparta a un respaldo nuevo propio (`.features.previous-*`); un respaldo preexistente
+  nunca se borra ni se reutiliza.
 - **No se lee a sí mismo.** La selección sale del inventario, no de listar `data/processed/`.
 
 ## 10. Limitaciones visibles (no corregidas en E4)
@@ -264,7 +274,7 @@ python -m aigate.features.export --help
 - **Tamaño de sesión**: de 2 a 49 flujos (mediana 10,5). Sin ponderar, una sesión grande pesa más.
 - **Condiciones con menos de 5 sesiones**: `AUTOMATION_NON_AI` (4), `BACKGROUND_NOISE` (4), N-01 (1),
   N-02 (3), N-03 (3), N-04 (4), N-07 (3). Las métricas por condición tendrán varianza alta.
-- **Flujos de enlace** (ICMPv6 RA, ICMP inalcanzable) dentro de `X` (§8.2).
+- **Flujos de enlace** (ICMPv6 RA, ICMP inalcanzable) dentro de `X` (§8.2, D-036).
 - **Procedencia**: 677 de 1 341 flujos son `UNKNOWN_IN_SESSION` (dato de manifiestos, no de `X`).
 - `duration`/bytes a 0 por unset en 55 flujos: no se distinguen de un 0 real dentro de `X`.
 

@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
@@ -181,16 +182,112 @@ def collect(
     return frame, summary
 
 
+class UnsafeOutputError(DatasetError):
+    """Destino de salida que no se puede escribir sin riesgo para datos ajenos."""
+
+
+ARTIFACT_FILES: Final = frozenset({FEATURES_FILE, CONTEXT_FILE, SUMMARY_FILE})
+
+
+def is_own_artifact(path: Path) -> bool:
+    """Return True only for a real directory that this module demonstrably wrote.
+
+    Exige exactamente los tres ficheros, regulares y sin enlaces, y un
+    ``summary.json`` cuya ``content_fingerprint`` cuadre: la prueba de
+    propiedad. Cualquier otra cosa se considera ajena.
+    """
+    if path.is_symlink() or not path.is_dir():
+        return False
+    entries = list(path.iterdir())
+    if {entry.name for entry in entries} != ARTIFACT_FILES:
+        return False
+    if any(entry.is_symlink() or not entry.is_file() for entry in entries):
+        return False
+    try:
+        summary = json.loads((path / SUMMARY_FILE).read_text(encoding="utf-8"))
+    except OSError, UnicodeDecodeError, ValueError:
+        return False
+    return (
+        isinstance(summary, dict)
+        and isinstance(summary.get("artifact_version"), int)
+        and summary.get("content_fingerprint") == content_fingerprint(summary)
+    )
+
+
+def _within(path: Path, root: Path) -> bool:
+    return path == root or root in path.parents
+
+
+def check_output_path(
+    output_dir: str | Path,
+    input_dirs: Iterable[str | Path],
+    input_files: Iterable[str | Path] = (),
+    containers: Iterable[str | Path] = (),
+) -> Path:
+    """Validate the destination on resolved paths before anything is moved or deleted.
+
+    Se admite: un destino inexistente, un directorio vacío o un artefacto propio
+    (:func:`is_own_artifact`). Se rechaza: un enlace simbólico como destino; un
+    destino que sea una entrada o la contenga (ancestro); un destino dentro de
+    ``input_dirs`` (no dentro de ``containers``, como ``data/processed``, donde
+    vive la salida normal); y cualquier contenido ajeno. Se comparan rutas ya
+    resueltas, así que un enlace en un ancestro no sirve para colarse.
+
+    Raises:
+        UnsafeOutputError: con el motivo.
+    """
+    destination = Path(output_dir)
+    if destination.is_symlink():
+        raise UnsafeOutputError(f"{destination}: el destino es un enlace simbólico")
+    resolved = destination.parent.resolve() / destination.name
+    for item in input_dirs:
+        root = Path(item).resolve()
+        if _within(root, resolved):
+            raise UnsafeOutputError(f"{destination}: es o contiene la entrada {root}")
+        if _within(resolved, root):
+            raise UnsafeOutputError(f"{destination}: está dentro de la entrada {root}")
+    for item in (*input_files, *containers):
+        source = Path(item).resolve()
+        if _within(source, resolved):
+            raise UnsafeOutputError(f"{destination}: es o contiene la entrada {source}")
+    if destination.exists():
+        if not destination.is_dir():
+            raise UnsafeOutputError(f"{destination}: existe y no es un directorio")
+        if any(destination.iterdir()) and not is_own_artifact(destination):
+            raise UnsafeOutputError(
+                f"{destination}: contiene ficheros que no son un artefacto propio reconocido"
+            )
+    return resolved
+
+
 def write_artifact(
-    frame: pd.DataFrame, summary: dict[str, Any], output_dir: str | Path = OUTPUT_DIR
+    frame: pd.DataFrame,
+    summary: dict[str, Any],
+    output_dir: str | Path = OUTPUT_DIR,
+    *,
+    manifest_dir: str | Path = MANIFEST_DIR,
+    processed_root: str | Path = PROCESSED_ROOT,
+    inventory_path: str | Path = INVENTORY_PATH,
 ) -> dict[str, Any]:
     """Write the artefact atomically and return the final summary.
 
-    Se escribe en un directorio temporal hermano, se relee con
-    :func:`load_artifact` y solo entonces sustituye al anterior.
+    Antes de crear nada valida el destino con :func:`check_output_path` frente a
+    las entradas reales (manifiestos, ``processed_root``, sesiones e
+    inventario). Escribe en un directorio temporal hermano, lo relee con
+    :func:`load_artifact` y solo entonces sustituye al anterior. El anterior se
+    aparta a un directorio de respaldo **nuevo y propio**; nunca se reutiliza ni
+    se borra un respaldo preexistente, cuya propiedad no se puede verificar.
     """
+    processed = Path(processed_root)
+    sessions = [processed / session_id for session_id in dict.fromkeys(frame["session_id"])]
     destination = Path(output_dir)
-    destination.parent.mkdir(parents=True, exist_ok=True)
+    guards = {
+        "input_dirs": (Path(manifest_dir), *sessions),
+        "input_files": (Path(inventory_path),),
+        "containers": (processed,),
+    }
+    check_output_path(destination, **guards)
+
     features = frame.loc[:, list(feature_schema.MODEL_FEATURES) + ["target", "session_id"]]
     features = features.rename(columns={"session_id": "group"})
     features.insert(0, "row_id", np.arange(len(frame), dtype="int64"))
@@ -211,9 +308,10 @@ def write_artifact(
         "numpy": np.__version__,
     }
 
+    destination.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}.tmp-", dir=destination.parent))
-    backup = destination.with_name(f".{destination.name}.previous")
-    moved_aside = False
+    holder: Path | None = None
+    aside: Path | None = None
     try:
         for name, blob in blobs.items():
             (staging / name).write_bytes(blob)
@@ -222,19 +320,25 @@ def write_artifact(
             encoding="utf-8",
         )
         load_artifact(staging)
-        if backup.exists():
-            shutil.rmtree(backup)
+        # Segunda comprobación justo antes de mover: el destino pudo cambiar.
+        check_output_path(destination, **guards)
         if destination.exists():
-            os.rename(destination, backup)
-            moved_aside = True
+            holder = Path(
+                tempfile.mkdtemp(prefix=f".{destination.name}.previous-", dir=destination.parent)
+            )
+            aside = holder / "artifact"
+            os.rename(destination, aside)
         os.rename(staging, destination)
     except BaseException:
         # El artefacto anterior vuelve a su sitio si llegó a apartarse.
-        if moved_aside and not destination.exists():
-            os.rename(backup, destination)
+        if aside is not None and aside.exists() and not destination.exists():
+            os.rename(aside, destination)
+        if holder is not None and not (aside is not None and aside.exists()):
+            holder.rmdir()
         shutil.rmtree(staging, ignore_errors=True)
         raise
-    shutil.rmtree(backup, ignore_errors=True)
+    if holder is not None:
+        shutil.rmtree(holder)
     return final
 
 
@@ -319,7 +423,14 @@ def main(argv: list[str] | None = None) -> int:
     perimeter = Perimeter.parse(args.networks or DEFAULT_MONITORED_NETWORKS)
     try:
         frame, summary = collect(args.manifests, args.processed, args.inventory, perimeter)
-        final = write_artifact(frame, summary, args.output)
+        final = write_artifact(
+            frame,
+            summary,
+            args.output,
+            manifest_dir=args.manifests,
+            processed_root=args.processed,
+            inventory_path=args.inventory,
+        )
     except DatasetError as error:
         print(
             f"ERROR: {error}\nNo se ha publicado nada; el artefacto anterior sigue intacto.",

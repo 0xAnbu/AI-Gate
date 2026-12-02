@@ -771,6 +771,88 @@ que no es la condición medida contamina más que documentarla.
 
 ---
 
+## D-033 — Ventana cerrada con empates simétricos y salida alineada
+
+**Fecha:** 2026-12-02. **Estado:** aceptada por el usuario.
+
+**Decisión:** las tres features de ventana cuentan los flujos de la misma sesión con `ts` en el
+intervalo cerrado `[t-60 s, t]`, comparado en microsegundos enteros. Los flujos con el mismo `ts` se
+cuentan mutuamente. La salida `i` corresponde a la fila `i` de la entrada (orden físico de
+`conn.log`).
+
+**Contexto:** Zeek escribe `conn.log` al cerrar cada flujo. Las ventanas se calculaban en orden de
+`ts` y se emparejaban con el orden físico, así que 1.193 de 1.341 filas llevaban las ventanas de otro
+flujo (83 de 88 sesiones desordenadas, 7 con empates).
+
+**Justificación:** con empates asimétricos el resultado dependería del orden de escritura de Zeek,
+que no es una propiedad del tráfico. El intervalo cerrado mantiene la garantía de no-futuro: un flujo
+estrictamente posterior nunca cambia una fila anterior.
+
+**Consecuencias:** `X` cambia en 1.193 filas respecto a E3; forma, `y` y `groups` no cambian. La fila
+sigue existiendo solo al cerrar el flujo: el modelo clasifica flujos terminados, no decide en el primer
+paquete (`docs/FEATURES.md` §3.2).
+
+---
+
+## D-034 — Dirección con perímetro `/32` configurable, desde la perspectiva del agente
+
+**Fecha:** 2026-12-02. **Estado:** aceptada por el usuario.
+
+**Decisión:** la dirección de un flujo (`outbound`, `inbound`, `internal`, `external`, `unknown`) se
+calcula respecto a un perímetro explícito, por defecto `10.203.1.2/32`, el `ns_ip` del agente. Se
+cambia con `--monitored-network` (repetible, IPv4/IPv6). Es metadato de QA y nunca entra en `X`.
+
+**Contexto:** la captura se hace en `veth-h-s01`; el host y el fixture usan `10.203.1.1`. Con
+`10.203.1.0/30` el tráfico al fixture sería `internal`.
+
+**Justificación:** la pregunta del proyecto es qué hace el agente. `/32` describe el tráfico desde su
+punto de vista y no oculta el fixture como tráfico interno.
+
+**Consecuencias:** el artefacto registra el perímetro y rechaza un `ns_ip` de manifiesto fuera de él.
+Corpus: 1.320 `outbound`, 7 `inbound`, 14 `external`.
+
+---
+
+## D-035 — Artefacto de features privado de tres ficheros
+
+**Fecha:** 2026-12-02. **Estado:** aceptada por el usuario.
+
+**Decisión:** `make features` publica `data/processed/features/` con `features.tsv` (`row_id`, once
+features, `target`, `group`), `context.tsv` (QA y trazabilidad, nunca predictores) y `summary.json`
+(contrato, parámetros, huellas, QA). El artefacto es privado, se publica de forma atómica y se relee
+con `load_artifact()`, que verifica huellas, columnas, dtypes y `row_id`.
+
+**Justificación:** separar lo que entra al modelo de lo que solo sirve para auditar evita que un
+identificador llegue a `X` por comodidad. Las huellas hacen comprobable que E5 entrena sobre lo
+validado.
+
+**Consecuencias:** `write_artifact()` solo escribe en un destino nuevo, un directorio vacío o un
+artefacto propio reconocido (tres ficheros regulares y `content_fingerprint` coherente). Rechaza las
+entradas, sus ancestros, su interior, los enlaces y los directorios con contenido ajeno, comparando
+rutas resueltas. Aparta el artefacto anterior a un respaldo nuevo y propio, y nunca borra un respaldo
+preexistente.
+
+---
+
+## D-036 — Los 21 flujos de enlace se conservan en E4
+
+**Fecha:** 2026-12-02. **Estado:** aceptada por el usuario.
+
+**Decisión:** los 14 anuncios de router ICMPv6 (tipo 134, link-local → multicast, `external`) y los 7
+ICMP «destino inalcanzable» (tipo 3, host → namespace, `inbound`, en `HUMAN_REFERENCE`) se quedan en
+`X`. E4 no los filtra.
+
+**Contexto:** son tráfico real del enlace del laboratorio y aparecen en ambas clases (RA: 2 sesiones de
+agente y 12 de control). Matiza D-032: aunque el namespace tenga IPv6 desactivado, el lado del host
+del enlace sí emite RA.
+
+**Justificación:** filtrarlos sería una regla de selección nueva decidida sin medir su efecto.
+
+**Consecuencias:** la Entrega 5 hace un análisis de sensibilidad **separado** para los 14 RA y los 7
+ICMP inalcanzables (métricas con y sin cada grupo) antes de decidir una regla.
+
+---
+
 ## Decisiones pendientes
 
 Estas decisiones **no** se han tomado y requieren revisión o aprobación:
@@ -780,19 +862,6 @@ Estas decisiones **no** se han tomado y requieren revisión o aprobación:
 3. **ISCXVPN2016:** el dataset ya está en manos del usuario y no se versiona. No entra en la Entrega 3; cuando entre, usará exactamente el mismo pipeline Zeek/features y se guardará en `data/external/` (ignorado por Git).
 4. **Peso por sesión:** decidir en la Entrega 5 si se aplica `sample_weight ∝ 1/rows_in_session`, tras medir el dataset final.
 5. **Controles sin cliente:** `N-01` a `N-05` y `N-07` no declaran `agent_client` (25 manifiestos con `agent_client_not_recorded_structured`); solo `N-06` lo recoge ahora.
-
-Propuestas de la Entrega 4, **implementadas pero pendientes de aprobación** (no tienen número D
-hasta que se aprueben; detalle en `docs/FEATURES.md` §3.2, §8 y §9):
-
-6. **Semántica de ventana:** intervalo cerrado `[t-60 s, t]` en microsegundos, empates de `ts` contados
-   mutuamente y salida alineada con el orden de entrada (orden físico de `conn.log`). Corrige la
-   desalineación previa, que afectaba a 1.193 de 1.341 filas.
-7. **Perímetro de dirección por defecto `10.203.1.2/32`** (el `ns_ip` del agente). Dirección solo como
-   metadato de QA. Alternativa: `10.203.1.0/30`, que vuelve `internal` el tráfico al fixture.
-8. **Artefacto de features v1** en `data/processed/features/` (`features.tsv`, `context.tsv`,
-   `summary.json`), con publicación atómica, huella de contenido y relectura verificada.
-9. **Flujos de enlace en `X`:** 14 anuncios de router ICMPv6 y 7 ICMP «inalcanzable» siguen dentro de
-   `X`. Decidir en E5 si se filtran (y con qué regla declarada) o se conservan como ruido real.
 
 ---
 
@@ -832,3 +901,7 @@ hasta que se aprueben; detalle en `docs/FEATURES.md` §3.2, §8 y §9):
 | D-030 | El desbalance se corrige con sesiones independientes, no con duplicación ni remuestreo. |
 | D-031 | `HUMAN_REFERENCE` admite automatización decidida por el operador, con la limitación declarada. |
 | D-032 | `BACKGROUND_NOISE` se queda con una sola sesión válida y la escasez se declara; no se fabrica ruido. |
+| D-033 | Ventana cerrada `[t-60 s, t]` con empates simétricos y salida alineada con el orden de `conn.log`. |
+| D-034 | Dirección como QA respecto a un perímetro configurable; por defecto `10.203.1.2/32` (perspectiva del agente). |
+| D-035 | Artefacto privado de tres ficheros, atómico, con huellas y destinos de salida validados. |
+| D-036 | Los 21 flujos de enlace se conservan en E4; sensibilidad separada en E5. |
