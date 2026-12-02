@@ -1,12 +1,11 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio tras incorporar la ampliación de la Entrega 3.
+> Estado real del repositorio tras ejecutar la Entrega 4.
 >
-> Verificación: 2026-12-01
+> Verificación: 2026-12-02
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
-> Rama `entrega-3-recogida-de-datos`, HEAD `4a7ab4a data handling`, PR **#2 «Entrega 3»** abierto.
-> Sin commitear: `docs/DATASET_CARD.md`, `docs/DECISIONS.md`, `scripts/dataset.sh`,
-> `scripts/sanitize_dataset.py`, `src/aigate/capture/backfill.py`.
+> Rama `entrega-4-ingeniria-de-caracteristicas`, HEAD `eabed09 entrega 4` (publicado en `origin`).
+> Endurecimiento previo al merge **sin commitear** (lista en `docs/HANDOFF.md`).
 
 ---
 
@@ -32,7 +31,7 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 2 — Entorno y estructura | **Completada**, integrada en `3ae9f4f` |
 | 3 — Dataset y exploración | **Cerrada** salvo la muestra externa: 88 sesiones, manifiesto v2, procedencia exhaustiva, integridad verificada y cinco repeticiones por combinación |
 | 3.3 — ISCXVPN2016 | **Pendiente de decisión**; no entra hasta validar el pipeline con datos propios |
-| 4 — Feature engineering | **Infraestructura lista y probada**, sin entrenamiento |
+| 4 — Feature engineering | **Ejecutada y aprobada** (D-033…D-036), pendiente de merge: ventanas corregidas, entradas validadas, QA y artefacto reproducible con destinos protegidos. Sin escalado, splits ni modelos |
 | 5–10 | Pendientes |
 
 ## 3. Estado por componente
@@ -62,8 +61,10 @@ anomalía correspondiente, y queda fuera del inventario sin borrar el PCAP.
 
 ### 3.2. Features
 
-`docs/FEATURES.md`, `features/schema.py`, `features/zeek.py`, `features/windows.py`,
-`features/dataset.py`. Once variables, allowlist, ventanas retrospectivas de 60 s y `groups = session_id`.
+`docs/FEATURES.md`, `features/{schema,zeek,windows,direction,dataset,quality,export}.py`. Once
+variables, allowlist, ventanas cerradas de 60 s alineadas con su flujo, `groups = session_id`,
+dirección como QA, reconciliación con E3 e integridad, y artefacto `data/processed/features/`
+(`make features`), privado, atómico y releíble con `load_artifact()`.
 
 ### 3.3. Datos
 
@@ -87,6 +88,20 @@ anomalía correspondiente, y queda fuera del inventario sin borrar el PCAP.
 | Procedencia | 486 `PROVIDER_API`, 72 `PROVIDER_AUX`, 106 `TOOL_LOCAL`, 677 `UNKNOWN_IN_SESSION` = 1.341 |
 | Cuarentenas | 2 `N-01` con `no_traffic_captured`, estables entre pasadas |
 
+**Entrega 4 (2026-12-02):**
+
+| Comprobación | Resultado real |
+|---|---|
+| `make check` | Ruff y formato correctos, **169 passed** |
+| `make features` ×2 | 98 manifiestos, 88 sesiones (60/28), `X` (1341, 11), `y` 1014/327, 88 grupos; TSV idénticos byte a byte, misma `content_fingerprint` |
+| `load_artifact()` | Relectura tipada con huellas verificadas: `X`, `y`, `groups` **exactamente** iguales (`check_exact=True`), en sintético con 1/6 y en el corpus real |
+| Destinos de salida | 17 tests con testigos: entradas, ancestros, interior, enlaces, contenido ajeno y respaldos preexistentes intactos |
+| Alineación | 83/88 sesiones con `conn.log` no ordenado, 7 con empates; cambian las ventanas de 1.193/1.341 filas, ninguna feature directa |
+| Parser | 887/887 logs Zeek reales aceptados por el parser endurecido |
+| Duplicados | 0 sesiones, 0 `uid`, 0 capturas compartidas; 3 vectores `X` repetidos (17 filas), 0 entre clases |
+| Privacidad | `git check-ignore` confirma `data/processed/features/*` ignorado |
+| `sanitize_dataset.py verify` | 98 verificados, 0 fallos; con 0 manifiestos ahora falla (exit 1) |
+
 ## 5. Problemas conocidos
 
 | # | Problema | Impacto | Estado |
@@ -98,7 +113,9 @@ anomalía correspondiente, y queda fuera del inventario sin borrar el PCAP.
 | 5 | Claude Code no imprime el modelo: 20 manifiestos con `model_reported_raw: null` | Sin `model_version` para esas sesiones | Anomalía declarada |
 | 6 | 4 pilotos sin PCAP y 3 sin `plan` | No reproducibles / ruta desconocida | Marcados y excluidos |
 | 7 | ISCXVPN2016 sin descargar | Falta la referencia externa no-agente | Decisión del usuario |
-| 8 | 5 ficheros sin commitear | El trabajo no está versionado ni en el PR #2 | Commit del usuario |
+| 8 | Endurecimiento previo al merge sin commitear sobre `eabed09` | No está en la rama remota | Commit del usuario antes del merge |
+| 10 | 21 flujos de enlace (ICMPv6 RA, ICMP inalcanzable) dentro de `X` | Ruido del enlace del laboratorio en ambas clases | Conservados (D-036); sensibilidad separada en E5 |
+| 11 | Desequilibrio 3,1× en filas y sesiones de 2 a 49 flujos | Sin ponderar, sesgo hacia sesiones grandes | Decisión de E5 (peso por sesión) |
 | 9 | `net.ipv4.ip_forward = 1` en el host | Estado del laboratorio sin restaurar | Requiere `sudo` del usuario |
 
 ## 6. Decisiones
@@ -125,4 +142,5 @@ Pendientes: ISCXVPN2016, peso por sesión en la Entrega 5, actividad que genera 
 | Controles suficientes o limitación explícita | **Cumplido**: 28 sesiones negativas, cinco por condición relevante salvo `N-01` y `AUTOMATION_NON_AI`, declaradas |
 | Quality: Ruff, formato, pytest, `make check` | **Cumplido** (107 tests) |
 | Documentation consistente con Git | **Cumplido** tras esta actualización |
+| E4: ventanas alineadas, parser endurecido, reconciliación, integridad, duplicados, QA, artefacto reproducible | **Cumplido y aprobado** (D-033…D-036); pendiente de merge |
 | Entrenamiento | **No ejecutado, por diseño** |

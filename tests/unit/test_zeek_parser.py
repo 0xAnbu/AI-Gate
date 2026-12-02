@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from aigate.features.zeek import kind, parse_log, read_log_or_empty
+from aigate.features.zeek import ZeekLogError, kind, parse_log, read_log_or_empty, require_fields
 from tests.unit.synthetic import CONN_FIELDS, CONN_TYPES, conn_row, write_log
 
 
@@ -107,3 +107,63 @@ def test_row_with_wrong_column_count_raises(tmp_path) -> None:
 def test_kind_strips_set_types() -> None:
     assert kind("set[string]") == "set"
     assert kind("interval") == "interval"
+
+
+def test_repeated_field_names_are_rejected(tmp_path) -> None:
+    log = write_log(tmp_path / "conn.log", ("ts", "ts"), ("time", "time"), [("1.0", "2.0")])
+
+    with pytest.raises(ZeekLogError, match="repetidos"):
+        parse_log(log)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("ts", "nan"), ("duration", "inf"), ("orig_pkts", "-3"), ("resp_bytes", "abc")],
+)
+def test_impossible_values_fail_with_file_line_and_field(tmp_path, field, value) -> None:
+    row = dict(zip(CONN_FIELDS, conn_row("1700000000.0", "C1", "192.0.2.1"), strict=True))
+    row[field] = value
+    log = write_log(tmp_path / "conn.log", CONN_FIELDS, CONN_TYPES, [tuple(row.values())])
+
+    with pytest.raises(ZeekLogError, match=rf"conn.log:\d+: campo '{field}'"):
+        parse_log(log)
+
+
+def test_missing_header_field_differs_from_unset_value(tmp_path) -> None:
+    fields = tuple(name for name in CONN_FIELDS if name != "orig_bytes")
+    types = tuple(
+        t for name, t in zip(CONN_FIELDS, CONN_TYPES, strict=True) if name != "orig_bytes"
+    )
+    row = tuple(
+        v
+        for name, v in zip(CONN_FIELDS, conn_row("1.0", "C1", "192.0.2.1"), strict=True)
+        if name != "orig_bytes"
+    )
+    absent = parse_log(write_log(tmp_path / "a" / "conn.log", fields, types, [row]))
+    unset = parse_log(
+        write_log(
+            tmp_path / "b" / "conn.log",
+            CONN_FIELDS,
+            CONN_TYPES,
+            [conn_row("1.0", "C1", "192.0.2.1", orig_bytes="-")],
+        )
+    )
+    required = {"orig_bytes": ("count",)}
+
+    with pytest.raises(ZeekLogError, match="faltan campos imprescindibles"):
+        require_fields(absent, required)
+    require_fields(unset, required)
+    assert unset.rows[0]["orig_bytes"] is None
+
+
+def test_incompatible_declared_type_is_rejected(tmp_path) -> None:
+    types = tuple(
+        "string" if name == "duration" else t
+        for name, t in zip(CONN_FIELDS, CONN_TYPES, strict=True)
+    )
+    log = parse_log(
+        write_log(tmp_path / "conn.log", CONN_FIELDS, types, [conn_row("1.0", "C", "192.0.2.1")])
+    )
+
+    with pytest.raises(ZeekLogError, match="tipos incompatibles"):
+        require_fields(log, {"duration": ("interval",)})

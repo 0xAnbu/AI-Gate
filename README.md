@@ -200,6 +200,7 @@ make check                          # lint + format check + tests
 make lint                           # ruff check src tests
 make format                         # ruff format src tests
 make test                           # pytest
+make features                       # dataset de features privado en data/processed/features/ (requiere datos del laboratorio)
 pre-commit run --all-files          # hooks configurados; revisa archivos trackeados
 zeek --version                      # zeek version 9.0.1
 ```

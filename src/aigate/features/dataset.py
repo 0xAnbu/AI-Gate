@@ -18,8 +18,9 @@ from typing import Any, Final
 import pandas as pd
 
 from aigate.features import schema as feature_schema
+from aigate.features.direction import UNKNOWN, Perimeter, classify_direction
 from aigate.features.windows import WINDOW_SECONDS, retrospective_counts
-from aigate.features.zeek import read_log_or_empty
+from aigate.features.zeek import ZeekLog, ZeekLogError, parse_log, require_fields
 
 INVENTORY_COLUMNS = (
     "session_id",
@@ -35,6 +36,45 @@ INVENTORY_COLUMNS = (
 INVENTORY_PATH = Path("data/processed/dataset_sessions.tsv")
 PROCESSED_ROOT = Path("data/processed")
 AGENT_LABEL = "AGENT_ASSOCIATED_SESSION"
+
+
+#: Campos de ``conn.log`` sin los que no hay observación, con sus tipos Zeek.
+CONN_REQUIRED_FIELDS: Final[dict[str, tuple[str, ...]]] = {
+    "ts": ("time",),
+    "uid": ("string",),
+    "id.orig_h": ("addr",),
+    "id.resp_h": ("addr",),
+    "id.orig_p": ("port",),
+    "id.resp_p": ("port",),
+    "duration": ("interval",),
+    "orig_bytes": ("count",),
+    "resp_bytes": ("count",),
+    "orig_pkts": ("count",),
+    "resp_pkts": ("count",),
+}
+
+#: Medidas directas cuyo ``unset`` se convierte en cero por contrato.
+UNSET_AS_ZERO_FIELDS: Final[tuple[str, ...]] = (
+    "duration",
+    "orig_bytes",
+    "resp_bytes",
+    "orig_pkts",
+    "resp_pkts",
+)
+
+#: Columnas de contexto que acompañan a cada fila y nunca entran en ``X``.
+CONTEXT_COLUMNS: Final[tuple[str, ...]] = (
+    "session_id",
+    "flow_index",
+    "uid",
+    "label",
+    "target",
+    "provider",
+    "scenario",
+    "route",
+    "direction",
+    "unset_raw",
+)
 
 
 class DatasetError(ValueError):
@@ -96,7 +136,7 @@ def _safe_ratio(numerator: float, denominator: float) -> float:
     return numerator / denominator if denominator > 0 else 0.0
 
 
-def _flow_features(row: dict[str, Any], window: dict[str, int | float]) -> dict[str, float]:
+def _flow_features(row: dict[str, Any], window: dict[str, int]) -> dict[str, Any]:
     duration = float(row.get("duration") or 0.0)
     orig_pkts = int(row.get("orig_pkts") or 0)
     resp_pkts = int(row.get("resp_pkts") or 0)
@@ -117,26 +157,96 @@ def _flow_features(row: dict[str, Any], window: dict[str, int | float]) -> dict[
     }
 
 
+def read_conn(session_id: str, processed_root: str | Path = PROCESSED_ROOT) -> ZeekLog:
+    """Read and validate the mandatory ``conn.log`` of a session.
+
+    Raises:
+        DatasetError: fichero ausente, sin filas, cabecera sin un campo
+            imprescindible, valor mal formado, ``ts`` unset o duración negativa.
+    """
+    path = Path(processed_root) / session_id / "zeek" / "conn.log"
+    if not path.is_file():
+        raise DatasetError(f"{session_id}: falta conn.log obligatorio ({path})")
+    try:
+        conn = parse_log(path)
+        require_fields(conn, CONN_REQUIRED_FIELDS)
+    except ZeekLogError as error:
+        raise DatasetError(f"{session_id}: {error}") from error
+    if not conn.rows:
+        raise DatasetError(f"{session_id}: conn.log sin filas ({path})")
+    for index, row in enumerate(conn.rows):
+        if row["ts"] is None:
+            raise DatasetError(f"{session_id}: flujo {index} sin ts")
+        if row["duration"] is not None and row["duration"] < 0:
+            raise DatasetError(f"{session_id}: flujo {index} con duración negativa")
+    return conn
+
+
 def session_observations(
     session: dict[str, str],
     processed_root: str | Path = PROCESSED_ROOT,
     window_seconds: int = WINDOW_SECONDS,
+    perimeter: Perimeter | None = None,
 ) -> list[dict[str, Any]]:
-    """Return one observation per ``conn.log`` flow of a session."""
-    session_id = session["session_id"]
-    logdir = Path(processed_root) / session_id / "zeek"
-    conn = read_log_or_empty(logdir, "conn.log")
-    if not conn.rows:
-        raise DatasetError(f"{session_id}: sin filas en conn.log ({logdir})")
+    """Return one observation per ``conn.log`` flow of a session.
 
+    Orden de salida: el físico de ``conn.log`` (``flow_index`` = posición de la
+    fila de datos, desde 0). Cada observación lleva las ventanas de su propio
+    flujo; ``uid`` y ``flow_index`` permiten comprobarlo.
+    """
+    session_id = session["session_id"]
+    conn = read_conn(session_id, processed_root)
     windows = retrospective_counts(conn.rows, window_seconds)
     observations = []
-    for row, window in zip(conn.rows, windows, strict=True):
+    for index, (row, window) in enumerate(zip(conn.rows, windows, strict=True)):
         observation = _flow_features(row, window)
         observation["session_id"] = session_id
+        observation["flow_index"] = index
+        observation["uid"] = row["uid"] or ""
         observation["label"] = session["label"]
+        observation["provider"] = session.get("provider") or ""
+        observation["scenario"] = session.get("scenario") or ""
+        observation["route"] = session.get("route") or ""
+        observation["direction"] = (
+            classify_direction(row["id.orig_h"], row["id.resp_h"], perimeter)
+            if perimeter is not None
+            else UNKNOWN
+        )
+        observation["unset_raw"] = ";".join(
+            name for name in UNSET_AS_ZERO_FIELDS if row[name] is None
+        )
         observations.append(observation)
     return observations
+
+
+def build_frame(
+    inventory: list[dict[str, str]] | None = None,
+    processed_root: str | Path = PROCESSED_ROOT,
+    window_seconds: int = WINDOW_SECONDS,
+    perimeter: Perimeter | None = None,
+) -> pd.DataFrame:
+    """Return one row per flow: ``MODEL_FEATURES`` followed by ``CONTEXT_COLUMNS``.
+
+    Es la tabla de la que salen ``X``, ``y``, ``groups`` y el contexto de QA:
+    al venir de la misma fila no pueden desalinearse.
+    """
+    sessions = inventory if inventory is not None else load_inventory()
+    observations: list[dict[str, Any]] = []
+    for session in sessions:
+        observations.extend(
+            session_observations(session, processed_root, window_seconds, perimeter)
+        )
+    if not observations:
+        raise DatasetError("El inventario no produjo ninguna observación")
+
+    frame = pd.DataFrame.from_records(observations)
+    frame["target"] = frame["label"].map(to_target).astype("int64")
+    features = frame.loc[:, list(feature_schema.MODEL_FEATURES)].astype(feature_schema.DTYPES)
+    context = frame.loc[:, list(CONTEXT_COLUMNS)].astype(
+        {column: "string" for column in CONTEXT_COLUMNS if column not in ("flow_index", "target")}
+        | {"flow_index": "int64", "target": "int64"}
+    )
+    return pd.concat([features, context], axis=1)
 
 
 def log_indicators(session_id: str, processed_root: str | Path = PROCESSED_ROOT) -> dict[str, int]:
@@ -162,6 +272,17 @@ def assert_feature_contract(columns: Iterable[str]) -> None:
         raise DatasetError(f"Columnas prohibidas en X: {sorted(forbidden)}")
 
 
+def split_frame(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
+    """Split a :func:`build_frame` table into ``X``, ``y`` and ``groups``."""
+    X = frame.loc[:, list(feature_schema.MODEL_FEATURES)].astype(feature_schema.DTYPES)
+    assert_feature_contract(X.columns)
+    y = frame["target"].astype("int64").rename(None)
+    groups = frame["session_id"].astype("string").rename(None)
+    if len(X) != len(y) or len(X) != len(groups):
+        raise DatasetError("X, y y groups tienen longitudes distintas")
+    return X, y, groups
+
+
 def build_dataset(
     inventory: list[dict[str, str]] | None = None,
     processed_root: str | Path = PROCESSED_ROOT,
@@ -170,19 +291,7 @@ def build_dataset(
     """Build ``X``, ``y`` and ``groups`` from the inventory.
 
     ``groups`` contiene ``session_id`` y es lo único que viaja fuera de ``X``.
+    Las filas siguen el orden del inventario y, dentro de cada sesión, el orden
+    físico de ``conn.log``.
     """
-    sessions = inventory if inventory is not None else load_inventory()
-    observations: list[dict[str, Any]] = []
-    for session in sessions:
-        observations.extend(session_observations(session, processed_root, window_seconds))
-    if not observations:
-        raise DatasetError("El inventario no produjo ninguna observación")
-
-    frame = pd.DataFrame.from_records(observations)
-    X = frame.loc[:, list(feature_schema.MODEL_FEATURES)].astype(feature_schema.DTYPES)
-    assert_feature_contract(X.columns)
-    y = frame["label"].map(to_target).astype("int64")
-    groups = frame["session_id"].astype("string")
-    if len(X) != len(y) or len(X) != len(groups):
-        raise DatasetError("X, y y groups tienen longitudes distintas")
-    return X, y, groups
+    return split_frame(build_frame(inventory, processed_root, window_seconds))
