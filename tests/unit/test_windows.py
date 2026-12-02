@@ -68,12 +68,70 @@ def test_no_future_leakage_when_rows_are_appended() -> None:
     assert after[:2] == before
 
 
-def test_unsorted_input_is_ordered_by_time() -> None:
+def test_output_follows_input_order_not_time_order() -> None:
+    # Contrato E4: el elemento i corresponde a la fila i de entrada.
     counts = retrospective_counts(
         rows((130.0, "192.0.2.1", 443), (100.0, "192.0.2.1", 443), (170.0, "192.0.2.2", 443))
     )
 
-    assert [item["flows_per_60s"] for item in counts] == [1, 2, 2]
+    assert [item["flows_per_60s"] for item in counts] == [2, 1, 2]
+
+
+def test_result_does_not_depend_on_input_permutation() -> None:
+    entries = [
+        (100.0, "192.0.2.1", 443),
+        (130.0, "192.0.2.2", 80),
+        (130.0, "192.0.2.3", 53),
+        (170.0, "192.0.2.4", 443),
+        (300.0, "192.0.2.1", 443),
+    ]
+    reference = dict(zip(entries, retrospective_counts(rows(*entries)), strict=True))
+    shuffled = [entries[i] for i in (4, 2, 0, 3, 1)]
+
+    got = dict(zip(shuffled, retrospective_counts(rows(*shuffled)), strict=True))
+
+    assert got == reference
+
+
+def test_exact_lower_bound_is_inside_and_one_microsecond_before_is_out() -> None:
+    counts = retrospective_counts(
+        rows(
+            (1764583200.000000, "192.0.2.1", 443),
+            (1764583200.000001, "192.0.2.2", 80),
+            (1764583260.000001, "192.0.2.3", 53),
+        )
+    )
+
+    # t = ...260.000001 → límite ...200.000001: entra el segundo, no el primero.
+    assert counts[2] == {"flows_per_60s": 2, "unique_destinations_60s": 2, "unique_ports_60s": 2}
+
+
+def test_exact_sixty_seconds_is_inside_the_window() -> None:
+    counts = retrospective_counts(rows((100.0, "192.0.2.1", 443), (160.0, "192.0.2.2", 80)))
+
+    assert counts[1]["flows_per_60s"] == 2
+
+
+def test_simultaneous_flows_count_each_other() -> None:
+    counts = retrospective_counts(
+        rows((100.0, "192.0.2.1", 443), (100.0, "192.0.2.2", 80), (100.0, "192.0.2.2", 80))
+    )
+
+    assert counts == [{"flows_per_60s": 3, "unique_destinations_60s": 2, "unique_ports_60s": 2}] * 3
+
+
+def test_strictly_later_traffic_never_changes_earlier_rows() -> None:
+    past = rows((130.0, "192.0.2.1", 443), (100.0, "192.0.2.2", 80))
+    future = rows((130.000001, "192.0.2.3", 8443), (160.0, "192.0.2.4", 53))
+
+    assert retrospective_counts(past + future)[:2] == retrospective_counts(past)
+
+
+def test_non_finite_timestamp_is_rejected() -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        retrospective_counts(rows((float("nan"), "192.0.2.1", 443)))
 
 
 def test_missing_timestamp_is_rejected() -> None:

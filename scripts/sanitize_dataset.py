@@ -143,6 +143,10 @@ def inventory() -> int:
 def verify() -> int:
     failures = 0
     manifests = sorted(V2_DIR.glob("*.yaml"))
+    if not manifests:
+        # Recorrer cero manifiestos no verifica nada: es un fallo, no un éxito.
+        print(f"FALLO: sin manifiestos v2 en {V2_DIR}; nada verificado")
+        return 1
     for path in manifests:
         record = load_manifest_v2(path)
         expected = record.get("logs_sha256")

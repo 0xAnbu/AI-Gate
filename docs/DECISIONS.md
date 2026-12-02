@@ -781,6 +781,19 @@ Estas decisiones **no** se han tomado y requieren revisión o aprobación:
 4. **Peso por sesión:** decidir en la Entrega 5 si se aplica `sample_weight ∝ 1/rows_in_session`, tras medir el dataset final.
 5. **Controles sin cliente:** `N-01` a `N-05` y `N-07` no declaran `agent_client` (25 manifiestos con `agent_client_not_recorded_structured`); solo `N-06` lo recoge ahora.
 
+Propuestas de la Entrega 4, **implementadas pero pendientes de aprobación** (no tienen número D
+hasta que se aprueben; detalle en `docs/FEATURES.md` §3.2, §8 y §9):
+
+6. **Semántica de ventana:** intervalo cerrado `[t-60 s, t]` en microsegundos, empates de `ts` contados
+   mutuamente y salida alineada con el orden de entrada (orden físico de `conn.log`). Corrige la
+   desalineación previa, que afectaba a 1.193 de 1.341 filas.
+7. **Perímetro de dirección por defecto `10.203.1.2/32`** (el `ns_ip` del agente). Dirección solo como
+   metadato de QA. Alternativa: `10.203.1.0/30`, que vuelve `internal` el tráfico al fixture.
+8. **Artefacto de features v1** en `data/processed/features/` (`features.tsv`, `context.tsv`,
+   `summary.json`), con publicación atómica, huella de contenido y relectura verificada.
+9. **Flujos de enlace en `X`:** 14 anuncios de router ICMPv6 y 7 ICMP «inalcanzable» siguen dentro de
+   `X`. Decidir en E5 si se filtran (y con qué regla declarada) o se conservan como ruido real.
+
 ---
 
 ## Resumen de decisiones aceptadas

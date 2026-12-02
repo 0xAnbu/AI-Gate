@@ -238,3 +238,94 @@ class PathRoots:
         from pathlib import Path
 
         return Path(tempfile.mkdtemp(prefix="aigate-features-"))
+
+
+def test_unchanged_x_when_only_identifiers_and_auxiliary_labels_change(tmp_path) -> None:
+    flows = [
+        ("170.0", "C1", "192.0.2.3", "8443", "7.0"),
+        ("100.0", "C2", "192.0.2.1", "443", "1.0"),
+        ("130.0", "C3", "192.0.2.1", "80", "-"),
+    ]
+    make_session(
+        tmp_path / "a", "s-a", [conn_row(t, u, h, p, duration=d) for t, u, h, p, d in flows]
+    )
+    # Mismo tiempo relativo y mismas equivalencias de destino/puerto; todo lo demás cambia.
+    hosts = {"192.0.2.3": "198.51.100.7", "192.0.2.1": "198.51.100.8"}
+    ports = {"8443": "9000", "443": "8443", "80": "53"}
+    renamed = [
+        conn_row(
+            str(float(t) + 5000.0),
+            "X" + u,
+            hosts[h],
+            ports[p],
+            src="10.9.9.9",
+            src_port="4",
+            duration=d,
+        )
+        for t, u, h, p, d in flows
+    ]
+    make_session(tmp_path / "b", "otra", renamed)
+
+    X_a, y_a, _ = build_dataset(
+        [{"session_id": "s-a", "label": "AGENT_ASSOCIATED_SESSION", "route": "opencode_go"}],
+        tmp_path / "a",
+    )
+    X_b, y_b, _ = build_dataset(
+        [{"session_id": "otra", "label": "AGENT_ASSOCIATED_SESSION", "provider": "x"}],
+        tmp_path / "b",
+    )
+
+    pd.testing.assert_frame_equal(X_a, X_b)
+    assert list(y_a) == list(y_b)
+
+
+def test_sessions_with_overlapping_times_do_not_share_windows(tmp_path) -> None:
+    make_session(
+        tmp_path, "s1", [conn_row("100.0", "A", "192.0.2.1"), conn_row("110.0", "B", "192.0.2.2")]
+    )
+    make_session(tmp_path, "s2", [conn_row("105.0", "C", "192.0.2.3", "80")])
+    inventory = [
+        {"session_id": "s1", "label": "AGENT_ASSOCIATED_SESSION"},
+        {"session_id": "s2", "label": "HUMAN_REFERENCE"},
+    ]
+
+    X, y, groups = build_dataset(inventory, tmp_path)
+
+    assert list(X["flows_per_60s"]) == [1, 2, 1]
+    assert list(X["unique_destinations_60s"]) == [1, 2, 1]
+    assert list(y) == [1, 1, 0]
+    assert list(groups) == ["s1", "s1", "s2"]
+
+
+def test_missing_or_empty_conn_log_invalidates_the_session(tmp_path) -> None:
+    session = {"session_id": "gone", "label": "AGENT_ASSOCIATED_SESSION"}
+    with pytest.raises(DatasetError, match="falta conn.log"):
+        session_observations(session, tmp_path)
+
+    make_session(tmp_path, "gone", [])
+    with pytest.raises(DatasetError, match="sin filas"):
+        session_observations(session, tmp_path)
+
+
+def test_conn_log_without_a_required_field_is_rejected(tmp_path) -> None:
+    from tests.unit.synthetic import CONN_FIELDS, CONN_TYPES, write_log
+
+    keep = [i for i, name in enumerate(CONN_FIELDS) if name != "resp_pkts"]
+    write_log(
+        tmp_path / "s" / "zeek" / "conn.log",
+        [CONN_FIELDS[i] for i in keep],
+        [CONN_TYPES[i] for i in keep],
+        [[conn_row("1.0", "C", "192.0.2.1")[i] for i in keep]],
+    )
+
+    with pytest.raises(DatasetError, match="resp_pkts"):
+        session_observations({"session_id": "s", "label": "AGENT_ASSOCIATED_SESSION"}, tmp_path)
+
+
+def test_unset_is_recorded_before_becoming_zero(tmp_path) -> None:
+    make_session(tmp_path, "s", [conn_row("1.0", "C", "192.0.2.1", duration="-", resp_bytes="-")])
+
+    (observation,) = session_observations({"session_id": "s", "label": "HUMAN_REFERENCE"}, tmp_path)
+
+    assert observation["duration"] == 0.0 and observation["resp_bytes"] == 0
+    assert observation["unset_raw"] == "duration;resp_bytes"

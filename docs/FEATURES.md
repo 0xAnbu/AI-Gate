@@ -26,7 +26,12 @@ Un flujo de `conn.log` más sus agregados retrospectivos. `session_id` **no** en
 
 ```python
 X, y, groups = build_dataset(load_inventory("data/processed/dataset_sessions.tsv"))
+# o, desde el artefacto materializado y verificado (§9):
+X, y, groups, context, summary = load_artifact("data/processed/features")
 ```
+
+Orden de filas: inventario (`session_id` ascendente) y, dentro de cada sesión, **orden físico de
+`conn.log`**. Ese orden no es cronológico (§3.2), pero cada fila lleva sus propias ventanas.
 
 ---
 
@@ -48,16 +53,24 @@ X, y, groups = build_dataset(load_inventory("data/processed/dataset_sessions.tsv
 
 ### 3.1. Definiciones, fórmulas y límites
 
+**Roles.** «orig» es el **originador** de Zeek (quien inició la conexión) y «resp» el
+**respondedor**. No son «subida» y «bajada» universales: en un flujo `inbound` el originador está
+fuera del perímetro. La orientación respecto al perímetro es un metadato aparte (§8.2).
+
 **1. `duration`** — duración del flujo en segundos según Zeek. Fórmula: `conn.duration`. Un flujo
-sin cierre tiene duración nula y se trata como `0.0`, lo que subestima su intensidad.
+sin cierre tiene `duration` unset y se trata como `0.0`, lo que subestima su intensidad. El unset
+queda registrado en `context.tsv` (`unset_raw`) y contado en `summary.json`.
 
-**2. `orig_pkts`** — paquetes enviados por el origen. No distingue retransmisiones.
+**2. `orig_pkts`** — paquetes IP enviados por el originador. No distingue retransmisiones.
 
-**3. `resp_pkts`** — paquetes enviados por el destino. Un flujo sin respuesta queda a cero.
+**3. `resp_pkts`** — paquetes IP enviados por el respondedor. Un flujo sin respuesta queda a cero.
 
-**4. `orig_bytes`** — bytes de subida. TLS cifra la carga: mide volumen, no contenido.
+**4. `orig_bytes`** — bytes de **carga útil** enviados por el originador según Zeek: en TCP se
+derivan de los números de secuencia, en UDP es la carga del datagrama. **No** son bytes IP (esos
+son `orig_ip_bytes`, fuera del contrato) y no incluyen cabeceras. Con pérdida de captura en TCP
+pueden sobreestimarse (`missed_bytes`). TLS cifra la carga: mide volumen, no contenido.
 
-**5. `resp_bytes`** — bytes de bajada, con la misma limitación.
+**5. `resp_bytes`** — lo mismo para el respondedor.
 
 **6. `bytes_ratio`** — `orig_bytes / (orig_bytes + resp_bytes)` si el total es mayor que cero; si no,
 `0.0`. Rango `[0, 1]`. Sesga hacia 0 cuando Zeek no cuenta bytes.
@@ -66,7 +79,9 @@ sin cierre tiene duración nula y se trata como `0.0`, lo que subestima su inten
 unidireccionales se saturan en `1.0`.
 
 **8. `packets_per_second`** — `(orig_pkts + resp_pkts) / duration` si `duration > 0`; si no, `0.0`.
-Los flujos muy cortos producen valores extremos.
+Los flujos muy cortos producen valores extremos. **No se recortan**: E4 los audita
+(`summary.json` → `packets_per_second_audit`) y deja el tratamiento (escala, log, robustez) a E5.
+Corpus actual: p50 ≈ 114, p99 ≈ 18 918, máx ≈ 90 909; 73 flujos duran menos de 1 ms.
 
 **9. `flows_per_60s`** — número de flujos de la sesión con `ts` en `[t-60 s, t]`, incluido el actual.
 Solo ve una sesión: no mide concurrencia entre sesiones.
@@ -77,11 +92,47 @@ pero **la IP no entra en `X`**: lo que entra es el recuento agregado.
 **11. `unique_ports_60s`** — cardinalidad de `id.resp_p` en la ventana. La mayoría del tráfico usa
 443, así que la señal se satura con facilidad.
 
-### 3.2. Garantía de no-futuro
+### 3.2. Ventanas: semántica exacta y alineación
 
-Las tres ventanas miran solo `[t-60 s, t]`. El test
-`test_no_future_leakage_when_rows_are_appended` calcula las features de los flujos de una sesión,
-añade tráfico posterior y comprueba que las features anteriores son idénticas.
+- **Intervalo cerrado `[t-60 s, t]`** sobre `ts` (inicio del flujo) de la **misma sesión**,
+  comparado en microsegundos enteros. Un flujo con `ts = t-60 s` exacto entra; uno 1 µs antes, no.
+- **Empates.** Los flujos con el mismo `ts` se cuentan mutuamente: todos están en `t`. Así el
+  resultado no depende del orden de entrada.
+- **Alineación.** La salida `i` de `retrospective_counts` corresponde a la fila `i` de la entrada.
+  Zeek escribe `conn.log` al **cerrar** cada flujo, así que el orden físico no es el de `ts`.
+  Hasta E4 las ventanas se calculaban ordenadas por `ts` y se emparejaban con el orden físico:
+  cada fila recibía las ventanas de otro flujo.
+- **Garantía de no-futuro.** Un flujo con `ts` estrictamente posterior nunca cambia las ventanas
+  de uno anterior. Lo comprueban `test_no_future_leakage_when_rows_are_appended` y
+  `test_strictly_later_traffic_never_changes_earlier_rows`.
+- `WINDOW_SECONDS = 60` y el artefacto registra `window_seconds`: `load_artifact` rechaza un
+  artefacto con otra ventana.
+
+**Esto no permite decidir en el primer paquete.** La fila de un flujo usa su `duration`, sus bytes
+y sus paquetes, que solo se conocen cuando el flujo **termina** (o cuando Zeek lo da por expirado).
+Las ventanas no ven el futuro respecto a `ts`, pero la fila completa existe solo al cierre del flujo.
+El modelo de E5 clasifica flujos terminados, no conexiones en curso. Un modo en línea necesitaría
+features parciales distintas, y eso queda fuera de este contrato.
+
+**Ejemplo de tres flujos (la corrección en miniatura).** Una sesión cuyo `conn.log` contiene, en
+orden físico de cierre:
+
+| orden físico | `uid` | `ts` | `duration` |
+|---:|---|---:|---:|
+| 0 | C170 | 170 | 7.0 |
+| 1 | C100 | 100 | 1.0 |
+| 2 | C130 | 130 | 3.0 |
+
+Correcto: C100 → `flows_per_60s = 1` (solo él); C130 → 2 (100 y 130); C170 → 2 (130 y 170; el de
+100 queda a 70 s). Antes de E4 las ventanas en orden de `ts` (`[1, 2, 2]`) se pegaban al orden
+físico: C170 recibía 1 y C100 recibía 2, combinando la `duration` de un flujo con la ventana de
+otro. Lo fija `tests/unit/test_alignment.py`.
+
+**Impacto medido en el corpus real:** 83 de 88 sesiones tienen `conn.log` no ordenado por `ts`, 7
+tienen empates de `ts`. Cambian las ventanas de **1 193 de 1 341 filas** (1 190 en
+`flows_per_60s`, 560 en `unique_destinations_60s`, 389 en `unique_ports_60s`): 1 193 por la
+desalineación, y 7 de ellas además por la semántica de empates. Las ocho features directas no
+cambian. `X` sigue siendo `(1341, 11)` e `y`, `groups` idénticos.
 
 ---
 
@@ -132,12 +183,102 @@ TARGET_BY_LABEL = {
 La etiqueta original se conserva intacta para el análisis por condición. Una etiqueta desconocida
 lanza `DatasetError`: no se convierte en negativa por descuido.
 
-## 8. Estado actual del pipeline
+## 8. Validación de entradas (E4)
+
+### 8.1. Parser de Zeek
+
+- Cabecera obligatoria: `#separator`, `#fields` y `#types` coherentes; nombres de campo únicos y
+  no vacíos. Las columnas **extra** se aceptan y se ignoran (la allowlist decide).
+- **Campo ausente ≠ valor unset.** Si falta en `#fields` un campo imprescindible de `conn.log`
+  (`ts`, `uid`, `id.*`, `duration`, bytes, paquetes) o su tipo no es el esperado, el log se
+  rechaza. Un valor `-` (unset) en un campo presente se convierte en `None` y, para
+  `duration`/bytes/paquetes, en `0` con registro en `unset_raw`.
+- Valores imposibles rechazados con fichero, línea y campo: `time`/`interval` no finitos, `count`
+  negativo o no entero, `bool` distinto de `T`/`F`, `duration` negativa, `ts` unset.
+- Corpus actual: 887/887 logs parsean; unset → 0 en 55 `duration`, 55 `orig_bytes`, 55
+  `resp_bytes`, 0 paquetes.
+
+### 8.2. Dirección (metadato de QA, nunca en `X`)
+
+`classify_direction(orig_h, resp_h, perimeter)` → `outbound`, `inbound`, `internal`, `external` o
+`unknown` respecto a un **perímetro explícito** (CIDR IPv4 y/o IPv6). Por defecto `10.203.1.2/32`,
+el `ns_ip` del namespace del agente, capturado en `veth-h-s01`. Con `10.203.1.0/30` (todo el enlace)
+los flujos al fixture `10.203.1.1` pasan a `internal`. Cambiarlo:
+`make features FEATURES_ARGS="--monitored-network 10.203.1.0/30"`. El artefacto rechaza un `ns_ip` de
+manifiesto fuera del perímetro.
+
+Corpus actual (perímetro por defecto): 1 320 `outbound`, 7 `inbound` (ICMP tipo 3 del host al
+namespace, en `HUMAN_REFERENCE`), 14 `external` (anuncios de router ICMPv6 tipo 134 de link-local a
+multicast, en 2 sesiones de agente y 12 de control), 0 `internal`, 0 `unknown`. Esos 21 flujos de
+enlace **siguen en `X`**: filtrarlos es una decisión pendiente (§10).
+
+### 8.3. Duplicados: cuatro tipos distintos
+
+| Tipo | Detección | Tratamiento | Corpus |
+|---|---|---|---|
+| Sesión repetida | `session_id` repetido en inventario o manifiestos | bloquea | 0 |
+| Flujo de entrada duplicado | `uid` repetido dentro de una sesión | bloquea | 0 |
+| Misma captura con otro ID | `pcap_sha256` o hash de `conn.log` compartido entre sesiones | bloquea | 0 |
+| Filas `X` idénticas | mismo vector de 11 features | **solo se cuenta**: es legítimo | 3 vectores, 17 filas, 0 entre clases |
+
+### 8.4. Reconciliación e integridad
+
+Antes de construir `X`, `aigate.features.export` comprueba:
+
+1. que el snapshot `dataset_sessions.tsv` coincide con la selección derivada de nuevo desde los
+   manifiestos v2 (`build_inventory`), en sesiones, etiqueta y recuentos;
+2. que cada sesión tiene un manifiesto aceptado con la misma etiqueta y una ruta coherente;
+3. que los logs coinciden con `logs_sha256` (`verify_logs`);
+4. que el número de filas de `conn.log` coincide con el inventario.
+
+Cualquier discrepancia aborta sin publicar. Además, `sanitize_dataset.py verify` ahora falla si no
+encuentra ningún manifiesto, en vez de dar por buena una verificación vacía.
+
+## 9. Artefacto materializado
+
+```bash
+make features                                     # → data/processed/features/
+python -m aigate.features.export --help
+```
+
+| Fichero | Contenido |
+|---|---|
+| `features.tsv` | `row_id`, las 11 `MODEL_FEATURES`, `target`, `group` (= `session_id`) |
+| `context.tsv` | `row_id`, `session_id`, `flow_index`, `uid`, `label`, `target`, `provider`, `scenario`, `route`, `direction`, `unset_raw`. Solo QA, nunca predictores |
+| `summary.json` | versión de artefacto, esquema, parámetros (ventana, perímetro, orden, política unset), huellas de entradas (inventario y `logs_sha256` seleccionados) y salidas, QA descriptiva, duplicados, avisos y limitaciones; `run` con fecha y versión de código |
+
+- **Privado.** Vive bajo `data/processed/`, ignorado por Git (`git check-ignore` lo confirma). La
+  consola solo muestra agregados.
+- **Lectura tipada.** `load_artifact()` verifica versión, `MODEL_FEATURES`, ventana, huellas
+  sha256, columnas y orden, dtypes de `DTYPES`, `row_id` contiguo y común, `group = session_id` y
+  `target = TARGET_BY_LABEL[label]`. Cualquier alteración lanza `DatasetError`.
+- **Reproducible.** `content_fingerprint` cubre todo menos `run`. Dos ejecuciones sobre las mismas
+  entradas dan ficheros TSV idénticos byte a byte y la misma huella.
+- **Atómico.** Se escribe en un directorio temporal hermano, se relee, y solo entonces sustituye al
+  anterior por renombrado. Si algo falla, el artefacto anterior queda intacto.
+- **No se lee a sí mismo.** La selección sale del inventario, no de listar `data/processed/`.
+
+## 10. Limitaciones visibles (no corregidas en E4)
+
+- **Desequilibrio**: 1 014 filas positivas frente a 327 negativas (3,1×); 60 sesiones frente a 28.
+- **Tamaño de sesión**: de 2 a 49 flujos (mediana 10,5). Sin ponderar, una sesión grande pesa más.
+- **Condiciones con menos de 5 sesiones**: `AUTOMATION_NON_AI` (4), `BACKGROUND_NOISE` (4), N-01 (1),
+  N-02 (3), N-03 (3), N-04 (4), N-07 (3). Las métricas por condición tendrán varianza alta.
+- **Flujos de enlace** (ICMPv6 RA, ICMP inalcanzable) dentro de `X` (§8.2).
+- **Procedencia**: 677 de 1 341 flujos son `UNKNOWN_IN_SESSION` (dato de manifiestos, no de `X`).
+- `duration`/bytes a 0 por unset en 55 flujos: no se distinguen de un 0 real dentro de `X`.
+
+Todo esto se repite en `summary.json` y se decide en E5 (pesos, agregación, métricas por condición).
+
+## 11. Estado actual del pipeline
 
 | Elemento | Estado |
 |---|---|
 | `features/schema.py` | `MODEL_FEATURES`, `FORBIDDEN_MODEL_FIELDS`, `DTYPES`, definiciones |
-| `features/zeek.py` | Lector de `conn.log`, `dns.log`, `ssl.log`, `http.log` con `#fields`/`#types` |
-| `features/windows.py` | Ventanas retrospectivas de 60 s |
-| `features/dataset.py` | `load_inventory()` y `build_dataset()` → `X`, `y`, `groups` |
-| Entrenamiento | **No iniciado**: pertenece a la Entrega 5 |
+| `features/zeek.py` | Lector endurecido con `#fields`/`#types`, `require_fields`, `ZeekLogError` |
+| `features/windows.py` | Ventanas cerradas de 60 s alineadas con el orden de entrada |
+| `features/direction.py` | `Perimeter` y `classify_direction` (QA) |
+| `features/dataset.py` | `load_inventory()`, `build_frame()`, `build_dataset()` → `X`, `y`, `groups` |
+| `features/quality.py` | Reconciliación, integridad, duplicados, rangos y QA descriptiva |
+| `features/export.py` | `make features`, artefacto atómico y `load_artifact()` |
+| Escalado, splits, modelos | **No iniciados**: pertenecen a la Entrega 5 |

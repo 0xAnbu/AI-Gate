@@ -4,9 +4,9 @@
 
 > Documento persistente de contexto. Debe permitir retomar el proyecto sin depender del historial de conversaciones.
 >
-> Última actualización: 2026-12-01
-> Entrega en curso: 3 — Dataset y exploración de datos.
-> Estado: 3.1 aprobada y 3.2 completada. Existen 36 positivos aceptados, 8 controles, 44 manifiestos v1 e inventario por sesión, con exploración Zeek en `DATASET_CARD.md`. La muestra externa (3.3) sigue pendiente de decisión y la Entrega 4 **no está iniciada**.
+> Última actualización: 2026-12-02
+> Entrega en curso: 4 — Feature engineering y preprocesado (pendiente de aprobación).
+> Estado: Entrega 3 integrada (PR #2). E4 ejecutada sobre 98 manifiestos v2, 88 sesiones (60/28) y 1.341 flujos: ventanas corregidas y alineadas, parser endurecido, reconciliación e integridad, QA y artefacto privado `data/processed/features/` reproducible (`make features`). Sin escalado, splits ni modelos: pertenecen a la Entrega 5. ISCXVPN2016 (3.3) sigue pendiente de decisión.
 
 ---
 
@@ -81,7 +81,7 @@ AGENTE / HUMANO / AUTOMATIZACIÓN
 | Componente | Responsabilidad | Estado actual |
 |---|---|---|
 | `capture/` | Captura PCAP/PCAPNG, simulación desde PCAP y orquestación de Zeek. | `manifest.py` y `manifest-v1.schema.json` implementados con 12 tests; la captura real se hizo con `capture_session.sh` y Zeek 9.0.1 sobre 52 sesiones. |
-| `features/` | Parseo de registros Zeek, agregación temporal y cálculo de variables. | Paquete importable con `__init__.py`; sin implementación. **Bloquea la Entrega 4.** |
+| `features/` | Parseo de registros Zeek, agregación temporal y cálculo de variables. | Implementado: contrato de 11 features (`schema.py`), parser endurecido (`zeek.py`), ventanas cerradas de 60 s alineadas (`windows.py`), dirección como QA (`direction.py`), `X`/`y`/`groups` (`dataset.py`), QA (`quality.py`) y artefacto atómico releíble (`export.py`, `make features`). Ver `docs/FEATURES.md`. |
 | `models/` | Entrenamiento, evaluación, carga y serialización de modelos. | Paquete importable con `__init__.py`; sin implementación. |
 | `policy/` | Whitelist, blacklist, reglas deterministas, umbrales y decisiones explicables. | Paquete importable con `__init__.py`; sin implementación. |
 | `enforcement/` | Traducción de decisiones a nftables y gestión de namespaces. | Paquete importable con `__init__.py`; sin implementación. |

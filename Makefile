@@ -2,7 +2,7 @@ PYTHON ?= .venv/bin/python
 RUFF ?= .venv/bin/ruff
 PRE_COMMIT ?= .venv/bin/pre-commit
 
-.PHONY: install install-dev lint format format-check test check pre-commit-install pre-commit clean
+.PHONY: install install-dev lint format format-check test check features pre-commit-install pre-commit clean
 
 install:
 	$(PYTHON) -m pip install -e .
@@ -24,6 +24,10 @@ test:
 	$(PYTHON) -m pytest
 
 check: lint format-check test
+
+# Dataset de features privado (E4). Requiere los datos del laboratorio en data/.
+features:
+	$(PYTHON) -m aigate.features.export $(FEATURES_ARGS)
 
 pre-commit-install:
 	$(PRE_COMMIT) install
