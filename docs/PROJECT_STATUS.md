@@ -1,140 +1,128 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio, no el estado deseado.
+> Estado real del repositorio tras incorporar la ampliación de la Entrega 3.
 >
-> Última actualización: 2026-11-15
-> Rama de trabajo: `entrega-2-entorno-y-estructura`
-> Último commit: `6da72e5 Initial commit`
-> Commits nuevos: **ninguno** (el commit corresponde al usuario)
+> Verificación: 2026-12-01
+> Repositorio: `/home/kali/Development/Firewall/AI-Gate`
+> Rama `entrega-3-recogida-de-datos`, HEAD `4a7ab4a data handling`, PR **#2 «Entrega 3»** abierto.
+> Sin commitear: `docs/DATASET_CARD.md`, `docs/DECISIONS.md`, `scripts/dataset.sh`,
+> `scripts/sanitize_dataset.py`, `src/aigate/capture/backfill.py`.
 
 ---
 
-## 1. Estado de las entregas
+## 1. Auditoría
 
-| Entrega | Estado | Observaciones |
-|---|---|---|
-| 1 — Diseño y planificación | Completada | No hay artefactos de planificación en `docs/`; el contexto disponible es `context/MASTER-PROMPT.md`. |
-| 2 — Entorno y estructura | **Completada técnicamente** | Entorno, dependencias separadas, paquete editable, estructura, Makefile, pre-commit, CI, tests de infraestructura y documentación. |
-| 3 — Dataset y exploración | Pendiente | No iniciada. Requiere aprobación explícita. |
-| 4 — Feature engineering | Pendiente | No iniciada. |
-| 5 — Entrenamiento y evaluación | Pendiente | No iniciada. |
-| 6 — Motor de detección y decisiones | Pendiente | No iniciada. |
-| 7 — Firewall y filtrado | Pendiente | No iniciada. |
-| 8 — Dashboard y monitorización | Pendiente | No iniciada. |
-| 9 — Testing y demostración | Pendiente | No iniciada. |
-| 10 — Documentación y presentación | Pendiente | No iniciada. |
+```text
+BRANCH:              entrega-3-recogida-de-datos
+HEAD:                4a7ab4a data handling (sobre 5eb92d9 cierre correctivo)
+WORKTREE:            5 ficheros modificados, 0 nuevos
+MANIFEST_VERSION(S): 68 v1 congelados + 98 v2
+AGENT_SESSIONS:      68 manifiestos de agente (60 aceptadas + 8 pilotos)
+CONTROL_SESSIONS:    30 capturadas, 28 aceptadas, 2 excluidas sin tráfico
+PILOT_SESSIONS:      8 procesados, 4 con PCAP
+INVENTORY_SESSIONS:  88 (60 agente + 28 control)
+CONN_ROWS:           1.341 en las 88 sesiones del inventario
+```
 
-## 2. Estado por componente
+## 2. Estado de las entregas
 
-| Componente | Estado | Evidencia / límite |
-|---|---|---|
-| Kali Linux Rolling | Comprobado | 2026.3, kernel 7.1.5+kali-amd64. |
-| Python del sistema | Comprobado | 3.14.8. |
-| Entorno virtual `.venv` | Completado | `.venv/pyvenv.cfg`: Python 3.14.8, `include-system-site-packages = false`. |
-| Dependencias de ejecución | Completado | `requirements.txt` contiene solo runtime y transitivas; `pip check` sin conflictos. |
-| Dependencias de desarrollo | Completado | `requirements-dev.txt` incluye `-r requirements.txt` y pytest, Ruff, pre-commit, setuptools. |
-| `pyproject.toml` | Completado | Dependencias estáticas, `[project.optional-dependencies].dev`, `packages.find`, pytest y Ruff. |
-| Paquete `aigate` | Completado | Instalado en modo editable: versión 0.1.0, origen `src/aigate`. |
-| `setuptools` | Completado | 84.2.1 en `.venv`; satisface `setuptools>=75`. |
-| Estructura de directorios | Completado | Incluye `data/interim` y `data/manifests`. |
-| `config/` | Pendiente | Directorio vacío; no hay `gateway.yaml` ni `policies.yaml`. |
-| `data/raw/` | Preparado, sin datos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `data/processed/` | Preparado, sin datos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `data/external/` | Preparado, sin datos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `data/interim/` | Preparado, sin datos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `data/manifests/` | Preparado, sin datos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `models/` (raíz) | Preparado, sin artefactos | Solo `.gitkeep`; ignorado por Git salvo el marcador. |
-| `scripts/` | Pendiente | Directorio vacío. |
-| `src/aigate/__init__.py` | Completado | Define `__version__ = "0.1.0"`. |
-| `src/aigate/capture/` | Paquete importable, sin implementación | `__init__.py` con docstring; no hay lógica. |
-| `src/aigate/features/` | Paquete importable, sin implementación | `__init__.py` con docstring; no hay lógica. |
-| `src/aigate/models/` | Paquete importable, sin implementación | `__init__.py` con docstring; no hay lógica. |
-| `src/aigate/policy/` | Paquete importable, sin implementación | `__init__.py` con docstring; no hay lógica. |
-| `src/aigate/enforcement/` | Paquete importable, sin implementación | `__init__.py` con docstring; no hay lógica. |
-| `tests/` | Completado para infraestructura | 10 tests en `tests/unit/test_infrastructure.py`. |
-| Ruff | Operativo | `ruff check` y `ruff format --check` pasan sobre 9 archivos. |
-| pytest | Operativo | `10 passed`, exit code 0. |
-| pre-commit | Configurado y funcionando | `.pre-commit-config.yaml`; hook instalado en `.git/hooks/pre-commit`; ejecución manual correcta. |
-| Makefile | Operativo | Objetivos `install`, `install-dev`, `lint`, `format`, `format-check`, `test`, `check`, `pre-commit-install`, `pre-commit`, `clean`. |
-| GitHub Actions | Configurada | `.github/workflows/tests.yml`; no ejecutada en GitHub porque no hay push. |
-| Zeek | Operativo | `zeek version 9.0.1`; paquete `zeek 9.0.1-0` desde el repositorio oficial. |
-| tcpdump | Operativo | 4.99.6. |
-| tshark/Wireshark | Operativo | 4.6.6. |
-| nftables | Operativo | 1.1.7. |
-| iproute2 | Operativo | 7.2.0. |
-| Git | Operativo | 2.53.0; rama de entrega creada; sin commits nuevos. |
-| Documentación persistente | Completado | `PROJECT_CONTEXT.md`, `PROJECT_STATUS.md`, `DECISIONS.md`, `HANDOFF.md` y `README.md`. |
-| Pipeline de captura | No iniciado | No hay código. |
-| Dataset | No iniciado | No hay capturas ni manifiestos. |
-| Modelo ML | No iniciado | No hay entrenamiento ni artefacto. |
-| Motor de políticas | No iniciado | No hay configuración ni código. |
-| Enforcement nftables | No iniciado | No hay código ni laboratorio. |
-| Dashboard | No iniciado | No hay aplicación Streamlit. |
+| Entrega | Estado |
+|---|---|
+| 1 — Diseño y planificación | Completada |
+| 2 — Entorno y estructura | **Completada**, integrada en `3ae9f4f` |
+| 3 — Dataset y exploración | **Cerrada** salvo la muestra externa: 88 sesiones, manifiesto v2, procedencia exhaustiva, integridad verificada y cinco repeticiones por combinación |
+| 3.3 — ISCXVPN2016 | **Pendiente de decisión**; no entra hasta validar el pipeline con datos propios |
+| 4 — Feature engineering | **Infraestructura lista y probada**, sin entrenamiento |
+| 5–10 | Pendientes |
 
-## 3. Validaciones ejecutadas
+## 3. Estado por componente
 
-Todas las comprobaciones se ejecutaron el 2026-11-15 en `/home/kali/Opencode/repos/aigate`, con `.venv` activado.
+### 3.1. Captura y contrato de datos
 
-| Comando | Resultado real | Código |
-|---|---|---|
-| `python --version` | `Python 3.14.8` | 0 |
-| `python -m pip check` | `No broken requirements found.` | 0 |
-| `python -m pip show aigate` | `aigate 0.1.0`, editable en `src/aigate` | 0 |
-| `python -c "import setuptools"` | `84.2.1` | 0 |
-| `python -c "import aigate, aigate.capture, ..."` | Importación correcta de los cinco subpaquetes | 0 |
-| `make check` | Ruff correcto, 9 archivos formateados, `10 passed` | 0 |
-| Instalación limpia en `/tmp` + `pip check` + pytest + Ruff | Reproducible: `No broken requirements found`, `10 passed`, `All checks passed!` | 0 |
-| `ruff check src tests` | `All checks passed!` | 0 |
-| `ruff format --check src tests` | `9 files already formatted` | 0 |
-| `python -m pytest` | `10 passed` | 0 |
-| `pre-commit run --files ...` | Todos los hooks pasan (ruff, ruff-format, YAML/TOML, secretos, tamaño, pytest) | 0 |
-| `pre-commit install` | Hook instalado en `.git/hooks/pre-commit` | 0 |
-| `zeek --version` | `zeek version 9.0.1` | 0 |
-| `tcpdump --version` | `tcpdump version 4.99.6`, libpcap 1.11.0 | 0 |
-| `tshark --version` | `TShark (Wireshark) 4.6.6` | 0 |
-| `nft --version` | `nftables v1.1.7` | 0 |
-| `ip -V` | `iproute2-7.2.0` | 0 |
-| `git --version` | `git version 2.53.0` | 0 |
-| `uname -r` | `7.1.5+kali-amd64` | 0 |
-| `dpkg-query -W zeek` | `zeek 9.0.1-0 install ok installed` | 0 |
-| `apt-cache policy zeek` | Instalado/candidato `9.0.1-0` desde `security:/zeek/Debian_Testing`; Kali ofrece `5.1.1-0kali3` | 0 |
+| Componente | Estado |
+|---|---|
+| `config/routes.yaml` + `capture/routes.py` | Contrato de cuatro rutas; `assert_route_consistent` |
+| `capture/manifest-v2.schema.json` | Contrato único agent/control/pilot/main; `null` en campos ausentes |
+| `capture/migrate.py` | v1→v2 determinista e idempotente, no destructiva |
+| `capture/backfill.py` | `logs_sha256`, `flow_provenance_counts`, `model_reported_raw`; normaliza `control_id` (`N-06-manual` → `N-06`) |
+| `capture/provenance.py` + `config/provenance-rules-v1.yaml` | Seis categorías, exhaustiva, sin atribución de proceso inventada |
+| `capture/integrity.py` | Hash y verificación de logs, detección de manipulación |
+| `capture/inventory.py` | Inventario de solo lectura |
+| `scripts/sanitize_dataset.py` | `migrate`, `controls`, `materialize`, `backfill`, `inventory`, `verify`, `all` |
+| `scripts/_dataset_review.py` | Aceptación estructurada y atómica; inventario sin ejecutar Zeek |
+| `scripts/dataset.sh` | `capture`, `review`, `accept`, `controls` (N-01…N-07, `N-06-manual`), fixture verificado antes de capturar |
 
-Comprobaciones de Git:
+**Idempotencia:** `migrate` y `controls` no rehacen lo que ya existe; una segunda pasada de
+`all` informa `0 migrados / 0 controles / 0 materializadas / 0 backfill` y deja el inventario
+idéntico. Para regenerar un manifiesto v2 se borra y se vuelve a ejecutar.
 
-- `git branch --show-current` → `entrega-2-entorno-y-estructura`.
-- `git status --short` muestra `.gitignore` y `README.md` modificados, y los archivos nuevos sin trackear.
-- `git ls-files` sigue conteniendo solo `.gitignore`, `LICENSE` y `README.md` del commit inicial.
+**Cuarentena:** `materialize` ejecuta Zeek solo sobre PCAP ya capturados. Si una captura no produce
+`conn.log`, la sesión se marca `acceptance.valid: false` con `reason: no_traffic_captured` y la
+anomalía correspondiente, y queda fuera del inventario sin borrar el PCAP.
 
-## 4. Pendientes y problemas conocidos
+### 3.2. Features
 
-| # | Pendiente | Impacto | Propuesta |
+`docs/FEATURES.md`, `features/schema.py`, `features/zeek.py`, `features/windows.py`,
+`features/dataset.py`. Once variables, allowlist, ventanas retrospectivas de 60 s y `groups = session_id`.
+
+### 3.3. Datos
+
+| Componente | Estado |
+|---|---|
+| `data/manifests/` (v1) | 68 ficheros originales intactos |
+| `data/manifests/v2/` | 98 manifiestos (68 agente + 30 control) |
+| `data/processed/dataset_sessions.tsv` | 88 sesiones, 1.341 flujos `conn` |
+| `data/external/` | Vacío: ISCXVPN2016 no incorporado |
+| `data/raw/` | 64 capturas propias + 30 controles; sin modificar |
+
+## 4. Validaciones ejecutadas
+
+| Comprobación | Resultado real |
+|---|---|
+| `make check` | Ruff y formato correctos, **107 passed** |
+| `sanitize_dataset.py all` (1.ª pasada) | 0 migrados, 0 controles, 20 materializadas, 2 excluidas sin tráfico, 98 backfill, inventario 88 |
+| `sanitize_dataset.py all` (2.ª pasada) | **0 / 0 / 0 / 0**, inventario idéntico |
+| `sanitize_dataset.py verify` | **98 verificados, 0 fallos** |
+| `build_dataset()` | `X` (1.341, 11), `y` 1.014/327, **88 grupos** |
+| Procedencia | 486 `PROVIDER_API`, 72 `PROVIDER_AUX`, 106 `TOOL_LOCAL`, 677 `UNKNOWN_IN_SESSION` = 1.341 |
+| Cuarentenas | 2 `N-01` con `no_traffic_captured`, estables entre pasadas |
+
+## 5. Problemas conocidos
+
+| # | Problema | Impacto | Estado |
 |---|---|---|---|
-| 3 | `config/` y `scripts/` están vacíos. | No hay configuración ni automatización de laboratorio. | Se completarán cuando exista contenido real en las entregas correspondientes. |
-| 4 | No hay datos, manifiestos ni capturas. | El dataset no ha comenzado. | Entrega 3. |
-| 5 | Los módulos de `src/aigate/` no tienen implementación. | Solo son paquetes importables con docstring. | Implementar en las entregas 3–8. |
-| 6 | `data/interim/` y `data/manifests/` están preparados pero vacíos. | No hay datos que procesar todavía. | Usarlos en la Entrega 3. |
+| 1 | `HUMAN_REFERENCE` no es homogénea: una de seis sesiones es automatización con decisión del operador | Las conclusiones sobre tráfico humano deben leerla como «actividad operada por una persona» | **Aceptado como limitación (D-031)** |
+| 2 | `N-01` no produce ruido: dos de tres capturas salieron vacías | Solo queda 1 sesión de ruido base, con 21 flujos entre cuatro sesiones de la etiqueta | Excluidas con `no_traffic_captured`; decisión de qué actividad genera ruido, pendiente |
+| 3 | `AUTOMATION_NON_AI` con 4 sesiones y 9 flujos | Condición negativa pequeña | Documentado; ampliable |
+| 4 | 677 de 1.341 flujos `UNKNOWN_IN_SESSION` | Procedencia de grano grueso | Consecuencia de no inventar atribución |
+| 5 | Claude Code no imprime el modelo: 20 manifiestos con `model_reported_raw: null` | Sin `model_version` para esas sesiones | Anomalía declarada |
+| 6 | 4 pilotos sin PCAP y 3 sin `plan` | No reproducibles / ruta desconocida | Marcados y excluidos |
+| 7 | ISCXVPN2016 sin descargar | Falta la referencia externa no-agente | Decisión del usuario |
+| 8 | 5 ficheros sin commitear | El trabajo no está versionado ni en el PR #2 | Commit del usuario |
+| 9 | `net.ipv4.ip_forward = 1` en el host | Estado del laboratorio sin restaurar | Requiere `sudo` del usuario |
 
-No quedan problemas de configuración de la Entrega 2: Makefile, pre-commit, CI, tests, empaquetado y separación de dependencias están resueltos y validados.
+## 6. Decisiones
 
-## 5. Criterios DONE de la Entrega 2
+D-001…D-031 en `docs/DECISIONS.md`. Nuevas del cierre y la ampliación: D-022 manifiesto v2,
+D-023 identidad de modelo frente a servicio de red, D-024 ruta dual de DeepSeek, D-025 frontera de
+features, D-026 unidad de aprendizaje, D-027 independencia por sesión, D-028 procedencia no
+predictiva, D-029 inventario único, D-030 controles por sesiones nuevas, D-031 `HUMAN_REFERENCE`
+admite automatización decidida por el operador.
+
+Pendientes: ISCXVPN2016, peso por sesión en la Entrega 5, actividad que genera ruido base y
+`agent_client` en los controles que no lo declaran.
+
+## 7. Criterios DONE
 
 | Criterio | Estado |
 |---|---|
-| Entorno instalado | Cumplido |
-| Repositorio organizado | Cumplido |
-| Dependencias funcionales | Cumplido (`pip check`) |
-| Zeek operativo | Cumplido |
-| Makefile operativo | Cumplido |
-| Ruff operativo | Cumplido |
-| Pytest operativo | Cumplido (10 tests, exit 0) |
-| Pre-commit funcionando | Cumplido |
-| CI configurada | Cumplido |
-| Documentación inicial creada | Cumplido |
-| Primeros tests de infraestructura | Cumplido |
-| Commit de la entrega | Cumplido, reservado al usuario |
-
-## 6. Conclusión de estado
-
-La Entrega 2 está **completada técnicamente**. Todos los entregables verificables están implementados y validados localmente. El commit está completado pero corresponde al usuario por indicación expresa.
-
-No se ha implementado ninguna funcionalidad de la Entrega 3. No se han modificado las dependencias de ejecución ni las versiones del stack; solo se ha separado runtime y desarrollo y se ha añadido `setuptools` como herramienta de build.
+| Dataset: manifiestos coherentes, controles representados, inventario único, pilotos excluidos, evidencia intacta | **Cumplido** |
+| Model metadata: nombres canónicos y ruta dual de DeepSeek | **Cumplido**, con `raw` separado y 20 sesiones marcadas |
+| Integrity: hashes de PCAP y logs, detección de manipulación | **Cumplido** (98/98, 0 fallos) |
+| Provenance: reglas versionadas, cobertura exhaustiva, `UNKNOWN` cuando falta evidencia, exclusión de `X` | **Cumplido** |
+| Features: `FEATURES.md`, esquema, parser, ventanas, loader, `X`/`y`/`groups`, tests | **Cumplido** |
+| Independencia experimental: `groups = session_id` | **Cumplido** (88 grupos) |
+| Controles suficientes o limitación explícita | **Cumplido**: 28 sesiones negativas, cinco por condición relevante salvo `N-01` y `AUTOMATION_NON_AI`, declaradas |
+| Quality: Ruff, formato, pytest, `make check` | **Cumplido** (107 tests) |
+| Documentation consistente con Git | **Cumplido** tras esta actualización |
+| Entrenamiento | **No ejecutado, por diseño** |

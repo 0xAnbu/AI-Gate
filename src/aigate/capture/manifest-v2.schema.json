@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aigate.local/schemas/manifest-v2.schema.json",
+  "title": "AIGate session manifest v2",
+  "description": "Contrato único para sesiones de agente y de control. Un control declara null en los campos que no existen, nunca un proveedor ficticio.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "capture_id",
+    "session_id",
+    "capture_kind",
+    "phase",
+    "label",
+    "generation_method",
+    "labelling_rules_version",
+    "flow_provenance_counts",
+    "acceptance",
+    "anomalies"
+  ],
+  "properties": {
+    "schema_version": { "const": 2 },
+    "capture_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "capture_kind": { "enum": ["agent", "control"] },
+    "phase": { "enum": ["design", "pilot", "main", "control"] },
+    "label": {
+      "enum": [
+        "AGENT_ASSOCIATED_SESSION",
+        "NON_AGENT_REFERENCE_SESSION",
+        "AUTOMATION_NON_AI",
+        "HUMAN_REFERENCE",
+        "BACKGROUND_NOISE",
+        "CLIENT_RUNTIME_IDLE"
+      ]
+    },
+    "scenario_id": { "type": ["string", "null"] },
+    "scenario_family": { "enum": ["F1", "F2", "F3", null] },
+    "control_id": { "type": ["string", "null"], "pattern": "^N-[0-9]{2}$" },
+    "description": { "type": ["string", "null"] },
+    "generation_method": { "type": "string", "minLength": 1 },
+    "tool_usage": { "type": ["string", "null"] },
+    "model_provider": { "enum": ["openai", "anthropic", "deepseek", null] },
+    "model_name": {
+      "enum": ["GPT-5.6 Sol", "Claude Opus 5.5", "DeepSeek-V4.1-Flash", null]
+    },
+    "model_reported_raw": { "type": ["string", "null"] },
+    "agent_client": { "enum": ["codex", "claude-code", "opencode", null] },
+    "agent_client_raw": { "type": ["string", "null"] },
+    "client_version": { "type": ["string", "null"] },
+    "access_path": { "enum": ["direct_provider_api", "direct_deepseek_api", "opencode_go", null] },
+    "gateway_provider": { "enum": ["opencode", null] },
+    "network_service": { "type": ["string", "null"] },
+    "route_id": {
+      "enum": [
+        "openai_codex",
+        "anthropic_claude_code",
+        "deepseek_direct",
+        "deepseek_opencode_go",
+        null
+      ]
+    },
+    "start_timestamp": { "type": ["string", "null"] },
+    "end_timestamp": { "type": ["string", "null"] },
+    "source_namespace": {
+      "type": ["string", "null"],
+      "pattern": "^aigate-[a-z0-9]{1,8}$"
+    },
+    "pcap_file": { "type": ["string", "null"] },
+    "pcap_sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+    "logs_sha256": {
+      "type": ["object", "null"],
+      "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+    },
+    "zeek_logdir": { "type": ["string", "null"] },
+    "zeek_version": { "type": ["string", "null"] },
+    "packets": { "type": ["integer", "null"], "minimum": 0 },
+    "bytes": { "type": ["integer", "null"], "minimum": 0 },
+    "duration_s": { "type": ["number", "null"], "minimum": 0 },
+    "exit_code": { "type": ["integer", "null"] },
+    "success": { "type": ["boolean", "null"] },
+    "timeout_hit": { "type": ["boolean", "null"] },
+    "repetition": { "type": ["integer", "null"], "minimum": 0, "maximum": 9 },
+    "fixture_id": { "type": ["string", "null"] },
+    "task_prompt_sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+    "fixture_sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+    "created_at_utc": { "type": ["string", "null"] },
+    "contains_credentials": { "type": "boolean" },
+    "publishable": { "type": "boolean" },
+    "labelling_rules_version": { "type": "integer", "minimum": 1 },
+    "flow_provenance_counts": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "PROVIDER_API",
+          "PROVIDER_AUX",
+          "TOOL_LOCAL",
+          "AGENT_TOOL_MCP",
+          "AGENT_RUNTIME",
+          "UNKNOWN_IN_SESSION"
+        ]
+      },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "acceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["valid", "source"],
+      "properties": {
+        "valid": { "type": "boolean" },
+        "reason": { "type": ["string", "null"] },
+        "accepted_at_utc": { "type": ["string", "null"] },
+        "source": { "enum": ["pipeline", "backfill", "manual_review"] }
+      }
+    },
+    "anomalies": { "type": "array", "items": { "type": "string" } },
+    "metadata_sources": { "type": "array", "items": { "type": "string" } },
+    "raw_manifest_version": { "type": ["integer", "null"] },
+    "netns": { "type": ["string", "null"] },
+    "host_ip": { "type": ["string", "null"] },
+    "ns_ip": { "type": ["string", "null"] },
+    "dns_resolver": { "type": ["string", "null"] },
+    "ipv6_disabled": { "type": ["boolean", "null"] },
+    "snaplen": { "type": ["integer", "null"], "minimum": 0 },
+    "bpf_filter": { "type": ["string", "null"] },
+    "mtu": { "type": ["integer", "null"], "minimum": 1 },
+    "auth_mode": { "type": ["string", "null"] },
+    "turns": { "type": ["integer", "null"], "minimum": 0 },
+    "telemetry_disabled": { "enum": [true, false, "unknown", null] },
+    "autoupdate_disabled": { "enum": [true, false, "unknown", null] },
+    "standalone_mode": { "enum": [true, false, "not_applicable", null] },
+    "proxy_env_cleared": { "type": ["boolean", "null"] },
+    "host_os": { "type": ["string", "null"] },
+    "kernel": { "type": ["string", "null"] },
+    "architecture": { "type": ["string", "null"] },
+    "operator": { "type": ["string", "null"] },
+    "veth_host": { "type": ["string", "null"] },
+    "veth_ns": { "type": ["string", "null"] },
+    "zeek_scripts": { "type": ["string", "null"] },
+    "model_requested": { "type": ["string", "null"] },
+    "python_version": { "type": ["string", "null"] },
+    "tcpdump_version": { "type": ["string", "null"] }
+  }
+}

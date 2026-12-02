@@ -1,246 +1,171 @@
 # HANDOFF — AIGate
 
-> Punto exacto de reanudación. Este documento debe bastar para continuar sin depender del historial de la conversación.
+> Punto exacto de reanudación tras la ampliación de la Entrega 3.
 >
-> Última actualización: 2026-11-15
+> Actualizado: 2026-12-01
+> Repositorio: `/home/kali/Development/Firewall/AI-Gate`
 
 ---
 
 ## ENTREGA ACTUAL
 
-**Entrega 2 — Preparación del entorno y estructura del proyecto.**
+**Entrega 3 — Dataset y exploración: cerrada**, salvo la muestra externa (3.3).
 
-Rama de trabajo: `entrega-2-entorno-y-estructura`.
-Commit base: `6da72e5 Initial commit`.
+- 3.1 diseño: aprobada.
+- 3.2 laboratorio, recogida y exploración: completada.
+- Cierre correctivo y ampliación: **completados** (manifiesto v2, procedencia, integridad, features,
+  24 positivos nuevos y 22 controles nuevos).
+- 3.3 ISCXVPN2016: **pendiente de decisión**.
+
+Rama `entrega-3-recogida-de-datos`, HEAD `4a7ab4a data handling`, PR **#2 «Entrega 3»** abierto.
+Sin commitear: `docs/DATASET_CARD.md`, `docs/DECISIONS.md`, `docs/PROJECT_STATUS.md`,
+`docs/HANDOFF.md`, `scripts/dataset.sh`, `scripts/sanitize_dataset.py`,
+`src/aigate/capture/backfill.py`.
 
 ## ESTADO
 
-**Completada técnicamente.** El entorno, las dependencias, el paquete editable, la estructura, el Makefile, pre-commit, la CI, los tests de infraestructura y la documentación están preparados y validados localmente.
+**Dataset completo para la Entrega 4; entrenamiento no iniciado.**
 
-Queda un único paso: el commit humano. La CI está configurada pero no se ha ejecutado en GitHub porque no hay push.
-
-No hay pipeline, dataset, modelo, motor de políticas, enforcement ni dashboard implementados.
+- 98 manifiestos v2: 68 de agente (60 aceptadas + 8 pilotos) y 30 de control (28 aceptadas + 2
+  excluidas sin tráfico).
+- 88 sesiones en el inventario y **1.341 flujos** `conn`.
+- Cinco repeticiones por combinación de ruta y escenario: 4 × 3 × 5 = 60 positivos.
+- Procedencia exhaustiva: la suma por sesión iguala sus filas de `conn.log`.
+- `logs_sha256` en los 98 manifiestos; `verify` con 0 fallos.
+- Pipeline de features completo: `X` (1.341, 11), `y` 1.014/327, 88 grupos.
+- 107 tests en verde.
 
 ## FUNCIONALIDADES COMPLETADAS
 
-- Entorno virtual `.venv` con Python 3.14.8 aislado del Python del sistema.
-- Dependencias de ejecución y desarrollo separadas.
-- `setuptools 84.2.1` instalado en `.venv`.
-- Paquete `aigate 0.1.0` instalado en modo editable.
-- `pyproject.toml` con dependencias estáticas, extras de desarrollo, `packages.find`, pytest y Ruff.
-- Estructura de directorios completa, incluidos `data/interim/` y `data/manifests/`.
-- Subpaquetes `capture`, `features`, `models`, `policy` y `enforcement` importables mediante `__init__.py` con docstring.
-- `Makefile` con objetivos `install`, `install-dev`, `lint`, `format`, `format-check`, `test`, `check`, `pre-commit-install`, `pre-commit` y `clean`.
-- `.pre-commit-config.yaml` con Ruff, Ruff format, validación YAML/JSON/TOML, fin de archivo, espacios, detección de claves privadas, tamaño máximo y pytest.
-- Hook de pre-commit instalado en `.git/hooks/pre-commit`.
-- CI en `.github/workflows/tests.yml` para lint, formato y tests.
-- 10 tests de infraestructura en `tests/unit/test_infrastructure.py`.
-- Documentación persistente actualizada.
-- Rama `entrega-2-entorno-y-estructura` creada.
+1. Contrato experimental único en `config/routes.yaml`.
+2. Manifiesto v2 para agentes, controles y pilotos, con migración no destructiva e idempotente.
+3. Backfill trazable de `logs_sha256`, `flow_provenance_counts` y `model_reported_raw`.
+4. Materialización de logs Zeek separada del inventario, con cuarentena de capturas sin tráfico.
+5. Reglas de procedencia v1 ejecutables y exhaustivas.
+6. Integridad de logs con detección de manipulación.
+7. Inventario de solo lectura como único punto de entrada.
+8. Aceptación de manifiestos por parseo estructurado y escritura atómica.
+9. Contrato de features con allowlist, ventanas retrospectivas y anti-leakage.
+10. Guard del fixture antes de capturar `N-04`, `N-05`, `N-07` y los lotes `F3`.
+11. `N-05` manual por defecto y `N-06-manual` para el reposo con ruta elegida a mano.
+12. Repeticiones 1–9 en scripts y esquemas.
 
 ## ARCHIVOS CREADOS
 
-- `docs/PROJECT_CONTEXT.md`
-- `docs/PROJECT_STATUS.md`
-- `docs/DECISIONS.md`
-- `docs/HANDOFF.md`
-- `Makefile`
-- `.pre-commit-config.yaml`
-- `.github/workflows/tests.yml`
-- `requirements-dev.txt`
-- `src/aigate/capture/__init__.py`
-- `src/aigate/features/__init__.py`
-- `src/aigate/models/__init__.py`
-- `src/aigate/policy/__init__.py`
-- `src/aigate/enforcement/__init__.py`
-- `tests/unit/__init__.py`
-- `tests/unit/test_infrastructure.py`
-- `data/interim/.gitkeep`
-- `data/manifests/.gitkeep`
+```text
+config/routes.yaml, config/provenance-rules-v1.yaml
+docs/FEATURES.md, docs/CAPTURE_PLAN.md
+scripts/sanitize_dataset.py
+src/aigate/capture/{backfill,integrity,inventory,migrate,provenance,routes}.py
+src/aigate/capture/manifest-v2.schema.json
+src/aigate/features/{dataset,schema,windows,zeek}.py
+tests/unit/synthetic.py
+tests/unit/test_{backfill,dataset_features,integrity,inventory,manifest_v2,provenance,routes,windows,zeek_parser}.py
+```
 
 ## ARCHIVOS MODIFICADOS
 
-- `README.md` — estado, estructura, instalación, validaciones y uso de Makefile/pre-commit.
-- `pyproject.toml` — dependencias estáticas, extras de desarrollo, `packages.find`, pytest y Ruff.
-- `requirements.txt` — solo dependencias de ejecución y transitivas.
-- `.gitignore` — añadidos `data/interim/*` y `data/manifests/*` con excepción `.gitkeep`.
-- `src/aigate/__init__.py` — docstring y `__version__ = "0.1.0"`.
-- `docs/PROJECT_CONTEXT.md`, `docs/PROJECT_STATUS.md`, `docs/DECISIONS.md` — actualizados al estado final.
+```text
+docs/{DATASET_CARD,DECISIONS,PROJECT_STATUS,HANDOFF,DATA_CAPTURE}.md
+scripts/{dataset.sh,_dataset_review.py,capture_session.sh}
+src/aigate/capture/{backfill.py,manifest-v1.schema.json,manifest-v2.schema.json}
+```
 
-No se ha modificado `tests/__init__.py` ni se han eliminado archivos existentes.
+**Artefactos privados regenerados (ignorados por Git):** `data/manifests/v2/*.yaml` (98) y
+`data/processed/dataset_sessions.tsv` (88 filas).
 
 ## TESTS EJECUTADOS
 
 ```bash
-cd /home/kali/Opencode/repos/aigate
-source .venv/bin/activate
-
-python --version
-python -m pip check
-python -m pip show aigate
-python -c "import setuptools, aigate; ..."
-python -m pytest
-ruff check src tests
-ruff format --check src tests
+cd /home/kali/Development/Firewall/AI-Gate
 make check
-pre-commit run --files ...
-pre-commit install
-zeek --version
+python scripts/sanitize_dataset.py all      # dos veces: la segunda debe dar 0 cambios
+python scripts/sanitize_dataset.py verify
 ```
-
-También se validaron `tcpdump`, `tshark`, `nft`, `ip`, `git` y el kernel, y se parsearon `.pre-commit-config.yaml` y `.github/workflows/tests.yml` con PyYAML.
 
 ## RESULTADOS
 
-| Comprobación | Resultado |
+| Comprobación | Resultado real |
 |---|---|
-| Python | 3.14.8 |
-| `pip check` | `No broken requirements found.` |
-| `pip show aigate` | `aigate 0.1.0`, editable en `src/aigate` |
-| `setuptools` | 84.2.1 |
-| Imports | `aigate` y los cinco subpaquetes importan |
-| `pytest` | `10 passed`, exit code 0 |
-| `ruff check src tests` | `All checks passed!` |
-| `ruff format --check src tests` | `9 files already formatted` |
-| `make check` | lint + formato + `10 passed`, exit code 0 |
-| Simulación de CI en venv limpio | `pip check`, `10 passed`, Ruff correcto; entorno temporal eliminado |
-| `pre-commit run --files ...` | Todos los hooks pasan |
-| `pre-commit install` | Hook instalado en `.git/hooks/pre-commit` |
-| Zeek | `zeek version 9.0.1` |
-| tcpdump | 4.99.6 |
-| tshark | 4.6.6 |
-| nftables | 1.1.7 |
-| iproute2 | 7.2.0 |
-| Git | 2.53.0 |
-| Kernel | 7.1.5+kali-amd64 |
+| `make check` | Ruff y formato correctos, **107 passed** |
+| `sanitize_dataset.py all` (2.ª pasada) | 0 migrados, 0 controles, 0 materializadas, 0 backfill, inventario idéntico |
+| `verify` | **98 manifiestos, 0 fallos** |
+| `build_dataset()` | `X` (1.341, 11), `y` 1.014/327, 88 grupos |
+| Procedencia | 486 / 72 / 106 / 677 = 1.341 |
+| Cuarentenas | 2 `N-01` vacías, estables |
 
 ## PROBLEMAS CONOCIDOS
 
-3. **Sin funcionalidad de producto.** Los subpaquetes son importables, pero no implementan captura, features, modelo, política ni enforcement.
-4. **`config/` y `scripts/` vacíos.** Se completarán en entregas posteriores.
-5. **Sin datos, manifiestos, modelo ni dashboard.** La Entrega 3 aún no ha comenzado.
-6. **`data/interim/` y `data/manifests/` preparados pero vacíos.** Correcto para esta fase.
-
-No quedan bloqueos de configuración de la Entrega 2.
+| # | Problema | Impacto |
+|---|---|---|
+| 1 | `HUMAN_REFERENCE` no es homogénea: 1 de 6 sesiones es automatización con decisión del operador | Declarado en D-031; leerla como «actividad operada por una persona» |
+| 2 | `N-01` produce cero paquetes en 2 de 3 capturas | **Declarado (D-032)**: se queda como está, sin fabricar ruido |
+| 3 | `AUTOMATION_NON_AI`: 4 sesiones, 9 flujos | Condición negativa pequeña |
+| 4 | 677 de 1.341 flujos `UNKNOWN_IN_SESSION` | Procedencia de grano grueso |
+| 5 | 20 manifiestos sin `model_reported_raw` | Claude Code no imprime el modelo |
+| 6 | 4 pilotos sin PCAP, 3 sin `plan` | No reproducibles / ruta desconocida |
+| 7 | ISCXVPN2016 sin descargar | Falta la referencia externa no-agente |
+| 8 | 7 ficheros sin commitear | Fuera de Git y del PR #2 |
+| 9 | `ip_forward = 1` en el host | Estado del laboratorio sin restaurar |
 
 ## DECISIONES PENDIENTES
 
-- Definir el esquema de manifiestos en la Entrega 3.
-- Valorar patrones adicionales para `*.joblib`, `*.pkl`, `reports/` y `artifacts/` cuando existan.
-- Valorar hashes de integridad si el proyecto crece.
-- Implementar el producto en las siguientes entregas.
+1. ISCXVPN2016: **obtenido y no versionado**. No hace falta en la Entrega 3; entra cuando el pipeline
+   de features esté validado, en `data/external/` y con este mismo pipeline.
+2. `sample_weight ∝ 1/rows_in_session` para la Entrega 5.
+
+Resueltas: `HUMAN_REFERENCE` (D-031) y `BACKGROUND_NOISE` (D-032).
+
+## INTERVENCIONES HUMANAS PENDIENTES
+
+Ninguna captura. Solo dos acciones tuyas:
+
+1. Commit de los 7 ficheros y decisión de si amplían el PR #2 o van en uno nuevo.
+2. `sudo ./scripts/lab_session.sh down s01` para restaurar el host, y comprobar que
+   `sysctl net.ipv4.ip_forward` vuelve a `0`.
 
 ## SIGUIENTE ENTREGA
 
-**Entrega 3 — Dataset y exploración de datos**, solo después de que el usuario apruebe el cierre de la Entrega 2.
-
-Incluirá:
-
-- Selección de clientes de OpenAI, Claude Code y DeepSeek.
-- Verificación de documentación oficial, autenticación y costes.
-- Network namespaces y veth para aislar cada agente.
-- Captura por agente con tcpdump/Zeek.
-- Escenarios comparables y controles negativos.
-- Manifiestos y etiquetado reproducible.
-- Organización del dataset y exploración estadística.
-- Análisis de calidad, contaminaciones y limitaciones.
-- Dataset Card.
+**Entrega 4 — Feature engineering.** Infraestructura lista: lo que queda es medir el sesgo por sesión,
+decidir el peso y cerrar el esquema con el usuario antes de la Entrega 5.
 
 ## PRIMERA ACCIÓN RECOMENDADA
 
-1. Revisar `git status --short` y `git diff`.
-2. Ejecutar `make check` y confirmar `10 passed`.
-3. Añadir los archivos al índice y ejecutar `pre-commit run --all-files`; el hook también se ejecutará en el commit.
-6. Solicitar aprobación para comenzar la Entrega 3.
+```bash
+cd /home/kali/Development/Firewall/AI-Gate
+source .venv/bin/activate
+make check
+python scripts/sanitize_dataset.py verify
+python -c "import sys; sys.path.insert(0,'src'); \
+from collections import Counter; \
+from aigate.features.dataset import build_dataset, load_inventory; \
+X, y, g = build_dataset(load_inventory()); print(X.shape, dict(Counter(y.tolist())), g.nunique())"
+```
+
+Debe imprimir `(1341, 11) {1: 1014, 0: 327} 88`.
 
 ---
 
 ## Recuperación del entorno
 
-### 1. Entrar en el repositorio y en la rama
-
 ```bash
-cd /home/kali/Opencode/repos/aigate
-git switch entrega-2-entorno-y-estructura
-git branch --show-current
-```
-
-Resultado esperado: `entrega-2-entorno-y-estructura`.
-
-### 2. Activar el entorno virtual existente
-
-```bash
-source .venv/bin/activate
-python --version
-```
-
-Resultado esperado: `Python 3.14.8`.
-
-### 3. Comprobar dependencias, paquete y herramientas
-
-```bash
-python -m pip check
-python -m pip show aigate
-python -c "import setuptools, aigate; print(setuptools.__version__, aigate.__version__)"
-ruff --version
-pytest --version
-pre-commit --version
-zeek --version
-```
-
-Resultados esperados:
-
-- `No broken requirements found.`
-- `aigate 0.1.0` editable.
-- `84.2.1 0.1.0`.
-- Ruff 0.17.5.
-- pytest 9.2.0.
-- pre-commit 4.7.0.
-- Zeek 9.0.1.
-
-### 4. Ejecutar las comprobaciones de calidad
-
-```bash
+git switch entrega-3-recogida-de-datos
+git status --short --branch
 make check
+ip netns list                       # esperado: vacío
+sysctl net.ipv4.ip_forward          # esperado: 0
+awk -F'\t' 'NR>1{print $2}' data/processed/dataset_sessions.tsv | sort | uniq -c
 ```
 
-Resultado esperado: `All checks passed!`, `9 files already formatted`, `10 passed`.
+## Reglas para no romper el estado
 
-### 5. Ejecutar pre-commit
-
-```bash
-pre-commit run --all-files
-```
-
-Nota: `--all-files` solo considera archivos trackeados por Git. Para comprobar archivos nuevos antes de añadirlos al índice, usar `pre-commit run --files <rutas>`.
-
-### 6. Recrear el entorno si `.venv` no existe
-
-Solo si es necesario y con acceso a red para instalar las dependencias fijadas:
-
-```bash
-cd /home/kali/Opencode/repos/aigate
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-python -m pip install -e .
-python -m pip check
-pre-commit install
-make check
-```
-
-Notas:
-
-- `requirements-dev.txt` incluye runtime, pytest, Ruff, pre-commit y setuptools.
-- `pip install -e .` instala el paquete en modo editable.
-- No se deben cambiar versiones ni añadir dependencias sin justificarlo y aprobarlo.
-
-### 7. Comprobar Zeek
-
-```bash
-zeek --version
-dpkg-query -W -f='${Package} ${Version} ${Status}\n' zeek
-apt-cache policy zeek
-```
-
-Resultado esperado: `zeek 9.0.1-0 install ok installed`. `apt-cache policy` muestra el candidato `9.0.1-0` desde `security:/zeek/Debian_Testing` y el paquete de Kali `5.1.1-0kali3`. No reinstalar ni cambiar de repositorio sin revisar la compatibilidad con glibc.
+- No leer ni copiar ficheros de credenciales.
+- No modificar `data/manifests/*.yaml` (v1), `data/raw/` ni `command.stdout/stderr`: son evidencia.
+- No publicar PCAP ni logs crudos.
+- No descubrir muestras con `glob` sobre `data/processed/`: usar `dataset_sessions.tsv`.
+- No añadir features sin declararlas en `MODEL_FEATURES` y en `docs/FEATURES.md`.
+- No usar IP, puerto, SNI, dominio, `session_id` ni timestamps como predictores.
+- No dividir una sesión entre entrenamiento y test.
+- No arreglar el desbalance duplicando sesiones ni con SMOTE.
+- No registrar en `DECISIONS.md` nada que no esté aprobado.
+- No dejar `ip_forward=1` ni la tabla `inet aigate_lab` tras una captura.

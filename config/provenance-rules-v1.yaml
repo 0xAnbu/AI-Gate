@@ -1,0 +1,45 @@
+# Reglas de procedencia de flujo, versión 1.
+#
+# Materializan las reglas ya documentadas en docs/DATA_CAPTURE.md §9.2. No se
+# añaden destinos nuevos aquí: la tabla de destinos observados es la fuente.
+#
+# Advertencia de atribución: sin identidad de proceso demostrable, un flujo no
+# se etiqueta AGENT_TOOL_MCP ni AGENT_RUNTIME. Lo que no se puede demostrar es
+# UNKNOWN_IN_SESSION.
+
+version: 1
+
+# Prefijo del extremo host del veth: el fixture local y las herramientas del
+# host caen aquí. Cada sesión usa 10.203.<n>.0/30; el host es la .1.
+lab_prefix: 10.203.0.0/16
+
+# Sin evidencia de proceso en PCAP ni en Zeek, estas dos categorías no se
+# asignan nunca automáticamente.
+process_attribution_available: false
+
+routes:
+  openai_codex:
+    provider_api:
+      - chatgpt.com
+    provider_aux:
+      - ab.chatgpt.com
+
+  anthropic_claude_code:
+    provider_api:
+      - api.anthropic.com
+    provider_aux:
+      - mcp-proxy.anthropic.com
+
+  deepseek_direct:
+    provider_api:
+      - api.deepseek.com
+    provider_aux:
+      - models.opencode.ai
+      - opencode.ai
+
+  deepseek_opencode_go:
+    # El gateway es lo observable; el proveedor aguas arriba no se deduce del SNI.
+    provider_api:
+      - opencode.ai
+    provider_aux:
+      - models.opencode.ai
