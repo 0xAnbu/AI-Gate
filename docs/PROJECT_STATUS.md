@@ -1,11 +1,11 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio tras ejecutar la Entrega 4.
+> Estado real del repositorio tras ejecutar la Entrega 5.
 >
-> Verificación: 2026-12-02
+> Verificación: 2026-12-05
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
-> Rama `entrega-4-ingeniria-de-caracteristicas`, HEAD `eabed09 entrega 4` (publicado en `origin`).
-> Endurecimiento previo al merge **sin commitear** (lista en `docs/HANDOFF.md`).
+> Rama `entrega-5-modelo-experimental-y-contrato-de-inferencia`, HEAD `aeac639` (merge de E4, PR #3).
+> Cambios de E5 **sin commitear** (lista en `docs/HANDOFF.md`).
 
 ---
 
@@ -31,8 +31,9 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 2 — Entorno y estructura | **Completada**, integrada en `3ae9f4f` |
 | 3 — Dataset y exploración | **Cerrada** salvo la muestra externa: 88 sesiones, manifiesto v2, procedencia exhaustiva, integridad verificada y cinco repeticiones por combinación |
 | 3.3 — ISCXVPN2016 | **Pendiente de decisión**; no entra hasta validar el pipeline con datos propios |
-| 4 — Feature engineering | **Ejecutada y aprobada** (D-033…D-036), pendiente de merge: ventanas corregidas, entradas validadas, QA y artefacto reproducible con destinos protegidos. Sin escalado, splits ni modelos |
-| 5–10 | Pendientes |
+| 4 — Feature engineering | **Integrada** en `aeac639` (PR #3): ventanas corregidas, entradas validadas, QA y artefacto reproducible con destinos protegidos |
+| 5 — Modelo | **Ejecutada, pendiente de revisión y merge**: protocolo por sesión, LR/RF/prior × pesos, D-036, proveedor no visto, bundle verificado e inferencia por CLI (`docs/MODEL_CARD.md`) |
+| 6–10 | Pendientes |
 
 ## 3. Estado por componente
 
@@ -65,6 +66,16 @@ anomalía correspondiente, y queda fuera del inventario sin borrar el PCAP.
 variables, allowlist, ventanas cerradas de 60 s alineadas con su flujo, `groups = session_id`,
 dirección como QA, reconciliación con E3 e integridad, y artefacto `data/processed/features/`
 (`make features`), privado, atómico y releíble con `load_artifact()`.
+
+### 3.2b. Modelo (E5)
+
+`src/aigate/models/{evaluation,train,inference}.py`, `make train`, `docs/MODEL_CARD.md`. Partición
+congelada por sesión (test ≈25 %, 5 folds de desarrollo), prior/LR/RF × pesos uniformes/por sesión,
+umbral y selección solo con scores fuera de fold, D-036 y proveedor no visto en desarrollo, test
+evaluado una vez. Bundle privado `models/flow-classifier/` (joblib + metadata + evaluación +
+asignación) verificado (propietario/permisos, contrato, versiones, hashes, autocomprobación) antes de
+deserializar; `predict()` y CLI con errores distintos para modelo ausente, incompatible y entrada
+inválida.
 
 ### 3.3. Datos
 
@@ -102,6 +113,21 @@ dirección como QA, reconciliación con E3 e integridad, y artefacto `data/proce
 | Privacidad | `git check-ignore` confirma `data/processed/features/*` ignorado |
 | `sanitize_dataset.py verify` | 98 verificados, 0 fallos; con 0 manifiestos ahora falla (exit 1) |
 
+**Entrega 5 (2026-12-05):**
+
+| Comprobación | Resultado real |
+|---|---|
+| Entrada | `load_artifact()` → `(1341, 11) {1: 1014, 0: 327} 88`, huella `037c8daa…41db1`; `sanitize_dataset.py verify` 98/0 |
+| `make check` | Ruff y formato correctos, **200 passed** (31 nuevos de E5, sintéticos) |
+| `make pre-commit` / `git diff --check` | Todos los hooks en verde / sin errores |
+| `make train` (datos privados) | Asignación `ca26e21a…`; dev 66 sesiones/982 flujos, test 22/359; elegido RF/session umbral 0,5 antes del test |
+| Test congelado | TN 59, FP 29, FN 5, TP 266; FPR 0,330, FNR 0,018, ROC-AUC 0,963; F1 ponderado por sesión 0,938 |
+| D-036 | A = 14 (RS ICMPv6 tipo 133), B = 7; filas 1.341/1.327/1.334/1.320; efecto ≤ 0,02 en FPR ponderada |
+| Proveedor no visto (dev) | RF/session recall 0,48 / 0,60 / 0,17 (openai/anthropic/deepseek), AUC 0,77–0,80 |
+| Recarga en otro proceso | CLI sobre 1.341 flujos: diferencia máxima de score 0,0 frente a `predict()` en proceso; test reproduce 59/29/5/266 |
+| Determinismo | Segundo `make train` con la misma asignación: mismo `model_version` `7642d40f828abe3a` |
+| Privacidad | `git check-ignore` confirma `models/flow-classifier/*` ignorado |
+
 ## 5. Problemas conocidos
 
 | # | Problema | Impacto | Estado |
@@ -113,21 +139,26 @@ dirección como QA, reconciliación con E3 e integridad, y artefacto `data/proce
 | 5 | Claude Code no imprime el modelo: 20 manifiestos con `model_reported_raw: null` | Sin `model_version` para esas sesiones | Anomalía declarada |
 | 6 | 4 pilotos sin PCAP y 3 sin `plan` | No reproducibles / ruta desconocida | Marcados y excluidos |
 | 7 | ISCXVPN2016 sin descargar | Falta la referencia externa no-agente | Decisión del usuario |
-| 8 | Endurecimiento previo al merge sin commitear sobre `eabed09` | No está en la rama remota | Commit del usuario antes del merge |
-| 10 | 21 flujos de enlace (ICMPv6 RA, ICMP inalcanzable) dentro de `X` | Ruido del enlace del laboratorio en ambas clases | Conservados (D-036); sensibilidad separada en E5 |
-| 11 | Desequilibrio 3,1× en filas y sesiones de 2 a 49 flujos | Sin ponderar, sesgo hacia sesiones grandes | Decisión de E5 (peso por sesión) |
+| 8 | Endurecimiento previo al merge de E4 | Integrado en `21fa1a1` y en `main` (`aeac639`) | Resuelto |
+| 10 | 21 flujos de enlace (ICMPv6 RS, ICMP inalcanzable) dentro de `X` | Ruido del enlace del laboratorio en ambas clases | Conservados sin filtro (D-036, D-038); tipo corregido (D-040) |
+| 11 | Desequilibrio 3,1× en filas y sesiones de 2 a 49 flujos | Sin ponderar, sesgo hacia sesiones grandes | Pesos por sesión en el modelo canónico (D-037) |
 | 9 | `net.ipv4.ip_forward = 1` en el host | Estado del laboratorio sin restaurar | Requiere `sudo` del usuario |
+| 12 | FPR de test 29/88 por flujo; 21/46 en `CLIENT_RUNTIME_IDLE` | El score confunde clientes de IA en reposo con agentes trabajando | Valorado como deficiente; uso limitado a `ALERT`/`REVIEW` (D-039) |
+| 13 | Recall 0,17–0,60 ante un proveedor no visto | No generaliza fuera de los proveedores y tareas medidos | Documentado en la Model Card |
 
 ## 6. Decisiones
 
-D-001…D-031 en `docs/DECISIONS.md`. Nuevas del cierre y la ampliación: D-022 manifiesto v2,
+D-001…D-040 en `docs/DECISIONS.md`. Nuevas del cierre y la ampliación: D-022 manifiesto v2,
 D-023 identidad de modelo frente a servicio de red, D-024 ruta dual de DeepSeek, D-025 frontera de
 features, D-026 unidad de aprendizaje, D-027 independencia por sesión, D-028 procedencia no
 predictiva, D-029 inventario único, D-030 controles por sesiones nuevas, D-031 `HUMAN_REFERENCE`
 admite automatización decidida por el operador.
 
-Pendientes: ISCXVPN2016, peso por sesión en la Entrega 5, actividad que genera ruido base y
-`agent_client` en los controles que no lo declaran.
+E5 (aprobadas el 2026-12-06): D-037 pesos por sesión, D-038 D-036 sin filtrado, D-039 ML solo para
+`ALERT`/`REVIEW`, D-040 corrección RS/RA. Valoración del modelo en `MODEL_CARD.md` §12b.
+
+Pendientes: ISCXVPN2016, actividad que genera ruido base y `agent_client` en los controles que no lo
+declaran.
 
 ## 7. Criterios DONE
 
@@ -142,5 +173,5 @@ Pendientes: ISCXVPN2016, peso por sesión en la Entrega 5, actividad que genera 
 | Controles suficientes o limitación explícita | **Cumplido**: 28 sesiones negativas, cinco por condición relevante salvo `N-01` y `AUTOMATION_NON_AI`, declaradas |
 | Quality: Ruff, formato, pytest, `make check` | **Cumplido** (107 tests) |
 | Documentation consistente con Git | **Cumplido** tras esta actualización |
-| E4: ventanas alineadas, parser endurecido, reconciliación, integridad, duplicados, QA, artefacto reproducible | **Cumplido y aprobado** (D-033…D-036); pendiente de merge |
-| Entrenamiento | **No ejecutado, por diseño** |
+| E4: ventanas alineadas, parser endurecido, reconciliación, integridad, duplicados, QA, artefacto reproducible | **Cumplido, aprobado (D-033…D-036) e integrado** en `aeac639` |
+| E5: partición por sesión, comparación justa, D-036, proveedor no visto, bundle e inferencia verificados | **Cumplido** en local (200 tests, entrenamiento real); pendiente de revisión y merge |

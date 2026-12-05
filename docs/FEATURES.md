@@ -208,9 +208,9 @@ los flujos al fixture `10.203.1.1` pasan a `internal`. Cambiarlo:
 manifiesto fuera del perímetro.
 
 Perímetro aprobado en D-034. Corpus actual (perímetro por defecto): 1 320 `outbound`, 7 `inbound` (ICMP tipo 3 del host al
-namespace, en `HUMAN_REFERENCE`), 14 `external` (anuncios de router ICMPv6 tipo 134 de link-local a
-multicast, en 2 sesiones de agente y 12 de control), 0 `internal`, 0 `unknown`. Esos 21 flujos de
-enlace **siguen en `X`** (D-036); E5 hará un análisis de sensibilidad separado para cada grupo.
+namespace, en `HUMAN_REFERENCE`), 14 `external` (solicitudes de router ICMPv6 tipo 133 de link-local a
+multicast, en 2 sesiones de agente y 12 de control; D-040), 0 `internal`, 0 `unknown`. Esos 21 flujos
+de enlace **siguen en `X`** (D-036); la sensibilidad de E5 no mostró efecto apreciable (D-038).
 
 ### 8.3. Duplicados: cuatro tipos distintos
 
@@ -274,7 +274,7 @@ python -m aigate.features.export --help
 - **Tamaño de sesión**: de 2 a 49 flujos (mediana 10,5). Sin ponderar, una sesión grande pesa más.
 - **Condiciones con menos de 5 sesiones**: `AUTOMATION_NON_AI` (4), `BACKGROUND_NOISE` (4), N-01 (1),
   N-02 (3), N-03 (3), N-04 (4), N-07 (3). Las métricas por condición tendrán varianza alta.
-- **Flujos de enlace** (ICMPv6 RA, ICMP inalcanzable) dentro de `X` (§8.2, D-036).
+- **Flujos de enlace** (ICMPv6 RS, ICMP inalcanzable) dentro de `X` (§8.2, D-036, D-038).
 - **Procedencia**: 677 de 1 341 flujos son `UNKNOWN_IN_SESSION` (dato de manifiestos, no de `X`).
 - `duration`/bytes a 0 por unset en 55 flujos: no se distinguen de un 0 real dentro de `X`.
 

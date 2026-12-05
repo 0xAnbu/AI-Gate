@@ -838,18 +838,100 @@ preexistente.
 
 **Fecha:** 2026-12-02. **Estado:** aceptada por el usuario.
 
-**Decisión:** los 14 anuncios de router ICMPv6 (tipo 134, link-local → multicast, `external`) y los 7
-ICMP «destino inalcanzable» (tipo 3, host → namespace, `inbound`, en `HUMAN_REFERENCE`) se quedan en
-`X`. E4 no los filtra.
+**Decisión:** las 14 solicitudes de router ICMPv6 (RS, tipo 133, link-local → `ff02::2`, `external`) y
+los 7 ICMP «destino inalcanzable» (tipo 3, host → namespace, `inbound`, en `HUMAN_REFERENCE`) se
+quedan en `X`. E4 no los filtra.
 
-**Contexto:** son tráfico real del enlace del laboratorio y aparecen en ambas clases (RA: 2 sesiones de
-agente y 12 de control). Matiza D-032: aunque el namespace tenga IPv6 desactivado, el lado del host
-del enlace sí emite RA.
+**Contexto:** son tráfico real del enlace del laboratorio y aparecen en ambas clases (RS: 2 sesiones de
+agente y 12 de control). Matiza D-032: aunque el namespace tenga IPv6 desactivado, el enlace sí
+emite solicitudes de router.
 
 **Justificación:** filtrarlos sería una regla de selección nueva decidida sin medir su efecto.
 
-**Consecuencias:** la Entrega 5 hace un análisis de sensibilidad **separado** para los 14 RA y los 7
-ICMP inalcanzables (métricas con y sin cada grupo) antes de decidir una regla.
+**Consecuencias:** la Entrega 5 hace un análisis de sensibilidad **separado** para las 14 RS y los 7
+ICMP inalcanzables (métricas con y sin cada grupo) antes de decidir una regla. Resultado y regla
+final en D-038; corrección del tipo ICMP en D-040.
+
+---
+
+## D-037 — Pesos inversos al tamaño de sesión en el modelo canónico
+
+**Fecha:** 2026-12-06. **Estado:** aceptada por el usuario (propuesta P-16 de E5).
+
+**Decisión:** el modelo canónico se entrena con `sample_weight = 1/flujos de la sesión`, normalizado a
+media 1 en las filas de entrenamiento, aplicado al escalado y al estimador; sin `class_weight`.
+
+**Contexto:** las sesiones tienen de 2 a 49 flujos. E5 comparó pesos uniformes y por sesión dentro del
+protocolo congelado y la regla de selección eligió RF con pesos por sesión (F1 ponderado de desarrollo
+0,939 frente a 0,933).
+
+**Justificación:** la unidad independiente es la sesión (D-027); sin ponderar, unas pocas sesiones
+largas dominan el ajuste. La justificación es metodológica y no depende de la mejora de F1, que es
+pequeña y no concluyente con una sola partición.
+
+**Consecuencias:** `Protocol.weightings` conserva ambas opciones para comparar; el bundle registra la
+ponderación en `metadata.json`.
+
+**Concepto aplicado:** igualar la contribución total de cada unidad independiente evita que el
+estimador optimice sobre todo para las ejecuciones con más flujos.
+
+---
+
+## D-038 — D-036 sin regla de filtrado tras la sensibilidad de E5
+
+**Fecha:** 2026-12-06. **Estado:** aceptada por el usuario (propuesta P-17 de E5).
+
+**Decisión:** no se introduce ninguna regla que retire los flujos de enlace; el modelo canónico se
+entrena y evalúa con los 1.341 flujos.
+
+**Contexto:** con los mismos folds por sesión, retirar A, B o ambos cambia el F1 ponderado ≤ 0,002 y la
+FPR ponderada ≤ 0,02 sobre las mismas filas (`MODEL_CARD.md` §8).
+
+**Justificación:** sin mejora apreciable, un filtro solo añadiría complejidad y una regla más que
+reproducir en inferencia.
+
+**Consecuencias:** la sensibilidad sigue calculándose en cada `make train` (`evaluation.json`,
+`d036`); retirar filas no recalcula ventanas E4, así que la medida es de inclusión como ejemplos.
+
+---
+
+## D-039 — El ML solo puede producir `ALERT` o `REVIEW`
+
+**Fecha:** 2026-12-06. **Estado:** aceptada por el usuario (propuesta P-18 de E5).
+
+**Decisión:** en E6 la clase o el score ML solo pueden alimentar una regla «agent-like estadística»
+con umbral explícito cuyo resultado sea `ALERT` o `REVIEW`. Nunca `BLOCK` y nunca `ALLOW` frente a una
+regla determinista.
+
+**Contexto:** test congelado: FPR 29/88 por flujo (0,236 ponderada por sesión), 21/46 en clientes de IA
+en reposo, y recall 0,17–0,60 ante un proveedor no visto.
+
+**Justificación:** un tercio de falsos positivos hace inaceptable un bloqueo autónomo; un score sin
+calibrar tampoco debe autorizar tráfico que una política determinista deniega.
+
+**Consecuencias:** el motor de E6 trata la predicción como evidencia estadística separada; modelo
+ausente o incompatible equivale a «sin clasificación ML» y la política sigue sin esa regla.
+
+---
+
+## D-040 — Corrección RS/RA en el grupo A de D-036
+
+**Fecha:** 2026-12-06. **Estado:** aceptada por el usuario (propuesta P-19 de E5).
+
+**Decisión:** los 14 flujos del grupo A se documentan como solicitudes de router ICMPv6 (RS, tipo 133),
+no como anuncios (RA, tipo 134).
+
+**Contexto:** `tcpdump -r` sobre el PCAP original muestra `router solicitation` hacia `ff02::2`. Zeek
+escribe el tipo del originador en `id.orig_p` (133) y el tipo contraparte en `id.resp_p` (134); E4
+leyó el segundo. El grupo B es ICMPv4 tipo 3 código 3 (puerto UDP 53 inalcanzable).
+
+**Justificación:** corrección factual respaldada por la captura.
+
+**Consecuencias:** comprobado el 2026-12-06 que el error era solo de interpretación en la
+documentación: ningún código de `src/`, `config/` ni `scripts/` usa el tipo ICMP; las features se
+calculan sobre los valores crudos de Zeek (`unique_ports_60s` cuenta `id.resp_p` igual que antes), el
+etiquetado es por sesión y la procedencia no depende del tipo ICMP. Artefacto, recuentos y modelo no
+cambian.
 
 ---
 
@@ -860,8 +942,7 @@ Estas decisiones **no** se han tomado y requieren revisión o aprobación:
 1. **Artefactos:** decidir si se añaden patrones para `*.joblib`, `*.pkl`, `reports/` y `artifacts/` cuando existan esas rutas.
 2. **Lockfile:** valorar hashes de integridad si el proyecto crece; no es necesario para el MVP actual.
 3. **ISCXVPN2016:** el dataset ya está en manos del usuario y no se versiona. No entra en la Entrega 3; cuando entre, usará exactamente el mismo pipeline Zeek/features y se guardará en `data/external/` (ignorado por Git).
-4. **Peso por sesión:** decidir en la Entrega 5 si se aplica `sample_weight ∝ 1/rows_in_session`, tras medir el dataset final.
-5. **Controles sin cliente:** `N-01` a `N-05` y `N-07` no declaran `agent_client` (25 manifiestos con `agent_client_not_recorded_structured`); solo `N-06` lo recoge ahora.
+4. **Controles sin cliente:** `N-01` a `N-05` y `N-07` no declaran `agent_client` (25 manifiestos con `agent_client_not_recorded_structured`); solo `N-06` lo recoge ahora, y 3 de sus 8 sesiones lo infieren del método documentado.
 
 ---
 
@@ -905,3 +986,7 @@ Estas decisiones **no** se han tomado y requieren revisión o aprobación:
 | D-034 | Dirección como QA respecto a un perímetro configurable; por defecto `10.203.1.2/32` (perspectiva del agente). |
 | D-035 | Artefacto privado de tres ficheros, atómico, con huellas y destinos de salida validados. |
 | D-036 | Los 21 flujos de enlace se conservan en E4; sensibilidad separada en E5. |
+| D-037 | Pesos `1/flujos de la sesión` (media 1) en el modelo canónico. |
+| D-038 | Sin filtro de flujos de enlace tras la sensibilidad de E5. |
+| D-039 | La predicción ML solo produce `ALERT`/`REVIEW`; nunca `BLOCK` ni `ALLOW` frente a reglas deterministas. |
+| D-040 | El grupo A de D-036 son solicitudes de router ICMPv6 (tipo 133), no anuncios. |
