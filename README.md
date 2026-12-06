@@ -10,7 +10,8 @@ No es un detector universal de tráfico generado por IA. Es un gateway experimen
 - **Entrega 2 — Entorno y estructura:** **completada.** Entorno Python, dependencias separadas, paquete instalado en modo editable, estructura de directorios, `Makefile`, pre-commit, CI, tests de infraestructura y documentación de cierre preparados.
 - **Entrega 3 — Dataset y exploración:** **3.1 y 3.2 completadas; 3.3 pendiente.** 88 sesiones aceptadas (60 de agente, 28 controles) y 1.341 flujos Zeek, en [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md). El dataset externo ISCXVPN2016 Non-VPN no está descargado. Diseño en [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md).
 - **Entrega 4 — Features:** **integrada.** Once features por flujo con ventanas de 60 s y artefacto privado reproducible (`make features`, [`docs/FEATURES.md`](docs/FEATURES.md)).
-- **Entrega 5 — Modelo:** **ejecutada, pendiente de revisión.** Random forest con pesos por sesión elegido en desarrollo; test por sesiones: FPR 29/88, FNR 5/271, ROC-AUC 0,963; no generaliza a un proveedor no visto. Bundle privado e inferencia por CLI (`make train`, [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md)). Procedimiento manual de datos y modelo en [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md).
+- **Entrega 5 — Modelo:** **integrada** (PR #4, `db94b0c`). Random forest con pesos por sesión elegido en desarrollo; test por sesiones: FPR 29/88, FNR 5/271, ROC-AUC 0,963; no generaliza a un proveedor no visto. Bundle privado e inferencia por CLI (`make train`, [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md)). Procedimiento manual de datos y modelo en [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md).
+- **Entrega 6 — Motor de políticas:** **ejecutada, pendiente de revisión.** Reglas whitelist/blacklist/deterministas/ML (D-039) con validación por campo, evaluación explicable (MONITOR), simulación entre revisiones (SIMULATE), plan de aplicabilidad para E7 y almacén de revisiones con historial y restauración (`python -m aigate.policy`, [`docs/POLICY.md`](docs/POLICY.md)). Sin efectos de red: el estado efectivo es «sin aplicar».
 
 La documentación detallada del estado está en [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) y [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
@@ -140,7 +141,7 @@ aigate/
 │   │   └── manifest-v1.schema.json
 │   ├── features/__init__.py # Extracción de características
 │   ├── models/__init__.py  # Entrenamiento, predicción y serialización
-│   ├── policy/__init__.py  # Motor de decisiones y reglas
+│   ├── policy/             # Motor de políticas E6: rules, events, engine, store, api, CLI
 │   └── enforcement/__init__.py # nftables y network namespaces
 ├── tests/
 │   ├── __init__.py
@@ -206,6 +207,7 @@ make features                       # dataset de features privado en data/proces
 make train                          # modelo E5 en models/flow-classifier/ (privado, ≈40 s; requiere el artefacto de features)
 python -m aigate.models.inference --describe                  # versión, umbral y errores de test del modelo
 python -m aigate.models.inference --input flows.tsv           # score y clase por flujo (TSV con las 11 features)
+python -m aigate.policy --help                                # motor de políticas E6; recorrido en docs/POLICY.md §8
 pre-commit run --all-files          # hooks configurados; revisa archivos trackeados
 zeek --version                      # zeek version 9.0.1
 ```
@@ -246,6 +248,7 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md) — dataset propio: cobertura, calidad, exclusiones, controles negativos, etiquetado y reglas de publicación.
 - [`docs/FEATURES.md`](docs/FEATURES.md) — contrato de las once features y del artefacto E4.
 - [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — modelo E5: protocolo, métricas, limitaciones y contrato de inferencia.
+- [`docs/POLICY.md`](docs/POLICY.md) — motor de políticas E6: reglas, precedencia, evidencia, aplicabilidad para E7, revisiones y CLI.
 - [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md) — pasos reproducibles a mano desde las capturas hasta el modelo.
 - [`docs/HANDOFF.md`](docs/HANDOFF.md) — punto de reanudación y recuperación del entorno.
 

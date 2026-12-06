@@ -1,0 +1,18 @@
+# FIXTURE SINTÉTICO (E6). IP compartida (198.51.100.20, TEST-NET-2) bloqueada por IP con
+# excepción por SNI. nftables no ve el SNI: el bloqueo por IP queda en solo
+# monitorización por conflicto con la whitelist.
+rules:
+  - id: wl-permitido
+    kind: whitelist
+    scope: agent:lab-agent
+    reason: endpoint permitido por nombre exacto
+    match:
+      domain: [permitido.example]
+  - id: bl-shared-ip
+    kind: blacklist
+    scope: agent:lab-agent
+    reason: IP compartida bloqueada salvo la excepción por nombre
+    match:
+      dst_net: [198.51.100.20/32]
+      protocol: [tcp]
+      direction: [outbound]

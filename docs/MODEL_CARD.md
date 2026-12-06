@@ -402,10 +402,15 @@ proveedor no visto.
 
 ```python
 from aigate.models.inference import (
-    load_bundle, predict, ModelNotFoundError, IncompatibleModelError, InvalidInputError,
+    load_bundle,
+    predict,
+    ModelNotFoundError,
+    IncompatibleModelError,
+    InvalidInputError,
 )
-bundle = load_bundle()                # models/flow-classifier; verifica antes de deserializar
-result = predict(bundle, frame)       # frame: DataFrame con MODEL_FEATURES, en ese orden
+
+bundle = load_bundle()  # models/flow-classifier; verifica antes de deserializar
+result = predict(bundle, frame)  # frame: DataFrame con MODEL_FEATURES, en ese orden
 # result (mismo índice y orden): score [0,1], predicted_class (score >= threshold),
 #                                threshold, model_version, contract_id
 ```
