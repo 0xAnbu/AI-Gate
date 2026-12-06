@@ -1,12 +1,11 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio tras el correctivo de E6 (plan para E7 y excepciones).
+> Estado real del repositorio tras ejecutar la Entrega 7.
 >
 > Verificación: 2026-12-06
-> Repositorio: worktree `/home/kali/Development/Firewall/AI-Gate-e6c` (checkout separado; el checkout
-> principal estaba en uso por otro proceso).
-> Rama `correctivo-e6-plan-excepciones` sobre `main` `08fc74b` (merge de E6, PR #5).
-> Cambios del correctivo **sin commitear** (lista en `docs/HANDOFF.md`).
+> Repositorio: `/home/kali/Development/Firewall/AI-Gate`
+> Rama `entrega-7-preparar-conexion-web` sobre `main` `cb7a816` (E6 + correctivo integrados).
+> Cambios de E7 **sin commitear** (lista en `docs/HANDOFF.md`).
 
 ---
 
@@ -34,8 +33,9 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 3.3 — ISCXVPN2016 | **Pendiente de decisión**; no entra hasta validar el pipeline con datos propios |
 | 4 — Feature engineering | **Integrada** en `aeac639` (PR #3): ventanas corregidas, entradas validadas, QA y artefacto reproducible con destinos protegidos |
 | 5 — Modelo | **Integrada** en `db94b0c` (PR #4): protocolo por sesión, LR/RF/prior × pesos, D-036, proveedor no visto, bundle verificado e inferencia por CLI (`docs/MODEL_CARD.md`) |
-| 6 — Motor de políticas | **Integrada** en `08fc74b` (PR #5; CI de ese merge en verde según el revisor). **Correctivo** del plan para E7 (excepciones no representables) ejecutado, pendiente de revisión y merge |
-| 7–10 | Pendientes (E7 tras revisar el merge del correctivo) |
+| 6 — Motor de políticas | **Integrada** en `08fc74b` (PR #5); correctivo del plan integrado en `cb7a816` |
+| 7 — Enforcement | **Implementación lista; validación privilegiada pendiente**: helper sudo, adaptador nftables, acreditación del ámbito, estado/reconciliación y fachada para E8; recorrido completo verde con kernel real en namespace de usuario (`docs/POLICY.md` §10) |
+| 8–10 | Pendientes |
 
 ## 3. Estado por componente
 
@@ -90,6 +90,15 @@ con el perímetro (D-043); SNI y Host separados (D-046); scores E5 unidos por `e
 (`session_id:flow_index:uid`) y comprobados por `uid`; traducibilidad de la revisión completa con
 exclusión de bloqueos en conflicto (D-044); almacén atómico con `flock`, ruta configurable y guardado
 sin cambios como `unchanged` (D-045).
+
+### 3.2d. Enforcement (E7)
+
+`src/aigate/enforcement/{nft,scope,helper,client,demo}.py`, `scripts/{enforcer_install.sh,e7_lab.sh,
+e7_demo.py,e7_userns_lab.py}`, `fixtures/agent_probe.py`. Helper root solo con stdlib invocado por una
+regla sudo sin argumentos; plan tipado de una revisión guardada → tabla `inet aigate_policy` en el
+namespace del agente (guardas de perímetro y conexión nueva, contadores, accept antes de drop);
+acreditación por fd del namespace + `pid`/`starttime`/`pidfd`; `expected_effective`, `request_id`,
+`pending` + reconciliación, rollback desde historial y cleanup de objetos propios (P-26…P-31).
 
 ### 3.3. Datos
 
@@ -164,6 +173,18 @@ sin cambios como `unchanged` (D-045).
 | `make check` | Ruff y formato correctos, **253 passed**, 0 skipped |
 | CI | La del merge base (`08fc74b`) la reporta el revisor como verde; la del correctivo no existe hasta el push |
 
+**Entrega 7 (2026-12-06):**
+
+| Comprobación | Procedencia | Resultado real |
+|---|---|---|
+| `pytest tests/unit/test_policy_*.py` | unitarias | 53 passed |
+| `pytest tests/unit/test_enforcement_*.py` | unitarias (40) + kernel en namespace de usuario (3) | 43 passed |
+| `make check` | todo | Ruff y formato correctos, **296 passed, 0 skipped** |
+| `unshare -rnm --fork … scripts/e7_userns_lab.py` | kernel 7.1.5 y nftables 1.1.7 reales, sin sudo | Recorrido 16/16: línea base; apply verificado; agente e hijo alcanzan 18080 y `timeout` en 18443; externo alcanza ambos; contadores drop/accept ≥2; reintento `replayed` y `already_effective`; 5 rechazos sin mutar; sustitución por revisión con conflicto retira el drop; rollback; reapertura coherente; cleanup repetible; huellas de host simulado y tabla ajena intactas. Escenarios: fallo kernel→registro reconciliado, kernel desconocido restaurado, namespace sustituido → `failed_restored`, namespace = host, uid no autorizado y tabla ajena rechazados |
+| Copia instalada simulada (`/usr/bin/python3 -IB`) | sin root | Solo stdlib + 3 módulos propios; `not_root` y rechazo de argumentos |
+| Recorrido con sudo (`enforcer_install.sh`, `e7_lab.sh`, `e7_demo.py run`) | **laboratorio privilegiado** | **Pendiente del operador** (bloque en `docs/HANDOFF.md`) |
+| CI | — | La de `cb7a816` la reporta el revisor como verde; la de E7 no existe hasta el push |
+
 ## 5. Problemas conocidos
 
 | # | Problema | Impacto | Estado |
@@ -183,6 +204,8 @@ sin cambios como `unchanged` (D-045).
 | 13 | Recall 0,17–0,60 ante un proveedor no visto | No generaliza fuera de los proveedores y tareas medidos | Documentado en la Model Card |
 | 14 | Una IP real (`160.79.104.10`) sirve `api.anthropic.com` y `mcp-proxy.anthropic.com` | Un bloqueo por IP con excepción por nombre no es aplicable fielmente con nftables | Se excluye del plan por conflicto (D-044) |
 | 15 | El ámbito `historical` procede del manifiesto y del perímetro registrado, no de identidad de proceso | Atribuye el tráfico coherente del namespace al agente; E6 no acredita pertenencia actual | E7 debe acreditar perímetro y pertenencia en vivo (D-043) |
+| 16 | Validación privilegiada de E7 no ejecutada (el agente no usa sudo) | E7 no se puede cerrar | Bloque copiable en `docs/HANDOFF.md` |
+| 17 | El filtro de E7 afecta a todos los procesos del namespace del agente | «Solo mi agente» = solo el namespace acreditado | Documentado (`POLICY.md` §10.3) y enumerado en cada respuesta |
 
 ## 6. Decisiones
 
@@ -218,4 +241,5 @@ declaran.
 | E4: ventanas alineadas, parser endurecido, reconciliación, integridad, duplicados, QA, artefacto reproducible | **Cumplido, aprobado (D-033…D-036) e integrado** en `aeac639` |
 | E5: partición por sesión, comparación justa, D-036, proveedor no visto, bundle e inferencia verificados | **Cumplido e integrado** en `db94b0c` (PR #4) |
 | E6: motor común CLI/API, precedencia, evidencia ausente, D-039, traducibilidad de la revisión, simulación, revisiones resistentes a reinicio, fallo y concurrencia | **Cumplido e integrado** en `08fc74b` (PR #5) |
-| Correctivo E6: plan sin `drop` que alcance tráfico protegido por una regla previa no representable; excepciones con agente concreto y antes del `drop` | **Cumplido** en local (253 tests, regresiones fallan en la base); pendiente de revisión y merge |
+| Correctivo E6: plan sin `drop` que alcance tráfico protegido por una regla previa no representable; excepciones con agente concreto y antes del `drop` | **Cumplido e integrado** en `cb7a816` |
+| E7: aplicar, verificar, rechazar antes de mutar, reintentos, fallo y reinicio, rollback, cleanup, host y reglas ajenas preservados, desde la fachada de E8 | **Implementación lista y validada con kernel real sin sudo; validación privilegiada pendiente** |

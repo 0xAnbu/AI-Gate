@@ -1,0 +1,211 @@
+{
+ "_fixture": "SINTÉTICO E7: salida real de 'nft -j list table inet aigate_policy' (nftables 1.1.7) para el plan nominal; generado en un namespace de usuario",
+ "plan": [
+  {
+   "rule_id": "wl-lab-allowed",
+   "verdict": "accept",
+   "agent": "lab-agent",
+   "dst_net": [
+    "10.203.7.1/32"
+   ],
+   "protocol": [
+    "tcp"
+   ],
+   "dst_port": [
+    18080
+   ],
+   "exceptions": []
+  },
+  {
+   "rule_id": "bl-lab-host",
+   "verdict": "drop",
+   "agent": "lab-agent",
+   "dst_net": [
+    "10.203.7.1/32"
+   ],
+   "protocol": [
+    "tcp"
+   ],
+   "dst_port": [],
+   "exceptions": [
+    "wl-lab-allowed"
+   ]
+  }
+ ],
+ "header": {
+  "agent": "lab-agent",
+  "revision": "r0001",
+  "digest": "435794cc6f67db0e",
+  "plan": "15a8463f5c0456fe",
+  "op_id": "0123456789abcdef"
+ },
+ "iface": "veth-n-e7",
+ "nft": {
+  "nftables": [
+   {
+    "metainfo": {
+     "version": "1.1.7",
+     "release_name": "Commodore Bullmoose #8",
+     "json_schema_version": 1
+    }
+   },
+   {
+    "table": {
+     "family": "inet",
+     "name": "aigate_policy",
+     "handle": 2,
+     "comment": "aigate-enforcer agent=lab-agent revision=r0001 digest=435794cc6f67db0e plan=15a8463f5c0456fe op=0123456789abcdef"
+    }
+   },
+   {
+    "chain": {
+     "family": "inet",
+     "table": "aigate_policy",
+     "name": "egress",
+     "handle": 1,
+     "type": "filter",
+     "hook": "output",
+     "prio": 0,
+     "policy": "accept"
+    }
+   },
+   {
+    "rule": {
+     "family": "inet",
+     "table": "aigate_policy",
+     "chain": "egress",
+     "handle": 2,
+     "comment": "aigate:guard-perimeter",
+     "expr": [
+      {
+       "match": {
+        "op": "!=",
+        "left": {
+         "meta": {
+          "key": "oifname"
+         }
+        },
+        "right": "veth-n-e7"
+       }
+      },
+      {
+       "return": null
+      }
+     ]
+    }
+   },
+   {
+    "rule": {
+     "family": "inet",
+     "table": "aigate_policy",
+     "chain": "egress",
+     "handle": 3,
+     "comment": "aigate:guard-new",
+     "expr": [
+      {
+       "match": {
+        "op": "!=",
+        "left": {
+         "ct": {
+          "key": "state"
+         }
+        },
+        "right": "new"
+       }
+      },
+      {
+       "return": null
+      }
+     ]
+    }
+   },
+   {
+    "rule": {
+     "family": "inet",
+     "table": "aigate_policy",
+     "chain": "egress",
+     "handle": 4,
+     "comment": "aigate:rule=wl-lab-allowed#0",
+     "expr": [
+      {
+       "match": {
+        "op": "==",
+        "left": {
+         "payload": {
+          "protocol": "ip",
+          "field": "daddr"
+         }
+        },
+        "right": "10.203.7.1"
+       }
+      },
+      {
+       "match": {
+        "op": "==",
+        "left": {
+         "payload": {
+          "protocol": "tcp",
+          "field": "dport"
+         }
+        },
+        "right": 18080
+       }
+      },
+      {
+       "counter": {
+        "packets": 0,
+        "bytes": 0
+       }
+      },
+      {
+       "accept": null
+      }
+     ]
+    }
+   },
+   {
+    "rule": {
+     "family": "inet",
+     "table": "aigate_policy",
+     "chain": "egress",
+     "handle": 5,
+     "comment": "aigate:rule=bl-lab-host#0",
+     "expr": [
+      {
+       "match": {
+        "op": "==",
+        "left": {
+         "payload": {
+          "protocol": "ip",
+          "field": "daddr"
+         }
+        },
+        "right": "10.203.7.1"
+       }
+      },
+      {
+       "match": {
+        "op": "==",
+        "left": {
+         "meta": {
+          "key": "l4proto"
+         }
+        },
+        "right": "tcp"
+       }
+      },
+      {
+       "counter": {
+        "packets": 0,
+        "bytes": 0
+       }
+      },
+      {
+       "drop": null
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

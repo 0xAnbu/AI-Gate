@@ -1034,6 +1034,24 @@ nombre observado son evidencias distintas.
 
 ---
 
+## Propuestas de E7 — pendientes de aprobación
+
+**Fecha:** 2026-12-06. **Estado:** implementadas en la rama `entrega-7-preparar-conexion-web` y
+**pendientes de aprobación del usuario**; no son decisiones aceptadas hasta que se registren como D-0xx.
+Detalle técnico en `docs/POLICY.md` §10.
+
+| ID | Propuesta | Motivo |
+|---|---|---|
+| P-26 | **Mecanismo de privilegios:** regla sudoers `NOPASSWD` para el usuario autorizado sobre un único ejecutable propiedad de root, `/usr/local/libexec/aigate-enforcer`, **sin argumentos** (`""`), con la petición JSON por stdin. El helper es una copia de root de `src/aigate/enforcement/{nft,scope,helper}.py` (solo biblioteca estándar) ejecutada con `/usr/bin/python3 -IB`; configuración en `/etc/aigate/enforcer.json` (root) y estado en `/var/lib/aigate-enforcer` (root, 0700) | Mecanismo local más sencillo invocable desde un cliente ordinario (E8); `SUDO_UID` identifica al cliente; root nunca importa código del checkout ni del `.venv` del usuario; sin demonio ni socket propio |
+| P-27 | **Qué decide el cliente y qué el helper:** el cliente construye el plan tipado desde una revisión guardada (`rNNNN` + huella) con el motor E6; el helper no acepta texto nft, comandos, rutas, tablas ni namespaces, solo entradas tipadas que revalida (`plan_digest`, CIDR, puertos, protocolos, orden accept→drop, excepciones previas) y renderiza él mismo. Namespace, interfaz de perímetro, uid del agente, binario nft y directorio de estado salen solo de la configuración de root | El operador autorizado ya decide el contenido de la política; la frontera de seguridad es el **alcance** (qué namespace, qué objetos), no la semántica de las reglas. El helper no puede importar el motor E6 (pandas, código del usuario) |
+| P-28 | **Acreditación del ámbito:** namespace configurado abierto y fijado por descriptor (`st_dev`, `st_ino`), distinto del namespace del host; proceso del agente por `pid` + `starttime`, fijado con `pidfd`, con el uid esperado y `/proc/<pid>/ns/net` igual al namespace fijado; inventario de todos los procesos del namespace (comparten el filtro) con descendientes marcados; nueva comprobación tras aplicar (proceso vivo y mismo, namespace no sustituido en la ruta). nft se ejecuta con `setns` sobre el descriptor validado | Un nombre, un PID, un SNI, un score o un manifiesto histórico por sí solos no acreditan nada; protege contra reutilización de PID y sustitución del namespace entre validar y aplicar |
+| P-29 | **Objetos nft:** una única tabla propia `inet aigate_policy` con comentario de propiedad (`aigate-enforcer agent=… revision=… digest=… plan=… op=…`), cadena `egress` en `output` con política `accept`, guardas `oifname != <veth del namespace> return` y `ct state != new return`, reglas con `counter` y comentario por regla lógica; `accept` antes de `drop`; veredicto `drop`. Una tabla con ese nombre sin el comentario de propiedad provoca rechazo | Solo conexiones nuevas salientes que cruzan el perímetro (no loopback ni tráfico interno); sustitución atómica en una transacción validada con `nft -c`; contadores para correlacionar intentos con la regla efectiva |
+| P-30 | **Estado y recuperación:** `expected_effective` = `{revision, digest}` vigente (o `null`) obligatorio en apply/rollback/cleanup; `request_id` idempotente (reintento → respuesta registrada); registro `pending` antes del kernel y reconciliación al reabrir (kernel = operación nueva → efectiva; = anterior → no aplicada; otro → restaurar la última buena). Rollback = reinstalar la revisión efectiva anterior desde el historial del helper (pila); cleanup = borrar solo la tabla propia; la restauración lógica sigue siendo `PolicyStore.restore` (sin efecto de red) | Serialización y reintentos sin doble cambio; el estado comunicado concuerda con lo verificable en el kernel tras un fallo entre kernel y registro |
+| P-31 | **Laboratorio E7:** namespace `aigate-e7`, `veth-h-e7` 10.203.7.1/30 ↔ `veth-n-e7` 10.203.7.2/30, sin NAT ni `ip_forward`; fixture HTTP en 18080 (excepción) y 18443 (bloqueado) de la misma IP; agente representado por el FIXTURE `fixtures/agent_probe.py` (con un hijo), lanzado como el usuario ordinario dentro del namespace | Destino y transporte inequívocos y alcanzables sin proveedor externo; los datos de E6 (`192.0.2.10`, 443/8443) eran sintéticos |
+
+---
+
+
 ## Decisiones pendientes
 
 Estas decisiones **no** se han tomado y requieren revisión o aprobación:

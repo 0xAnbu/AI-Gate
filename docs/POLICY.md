@@ -1,9 +1,11 @@
-# POLICY — Motor de políticas de AIGate (E6)
+# POLICY — Motor de políticas (E6) y aplicación en el namespace del agente (E7) de AIGate
 
-> Contrato del motor de reglas, la simulación y las revisiones. Código en `src/aigate/policy/`.
-> Decisiones: D-039 y D-041…D-046 (`docs/DECISIONS.md`).
-> E6 **no aplica nada a la red**: guardar una revisión no la instala. El estado efectivo es siempre
-> `not_applied` hasta que E7 implemente APPLY.
+> Contrato del motor de reglas, la simulación y las revisiones (`src/aigate/policy/`) y de su
+> aplicación en el namespace del agente (`src/aigate/enforcement/`, §10).
+> Decisiones: D-039 y D-041…D-046 (`docs/DECISIONS.md`); propuestas de E7 P-26…P-31.
+> MONITOR, SIMULATE y guardar una revisión **no** tocan la red: `enforcement.state` de cada decisión
+> sigue siendo `not_applied`. Solo `apply`/`rollback`/`cleanup` del helper de E7 instalan o retiran la
+> tabla propia, y lo efectivo se consulta con `status` (§10).
 
 ## 1. Módulos
 
@@ -315,5 +317,83 @@ data/manifests/v2/<session_id>.yaml --agent lab-agent [--model models/flow-class
   usan para inferir dominio (una IP compartida no identifica servicio).
 - `historical` procede del manifiesto y del perímetro registrado, no de identidad de proceso; atribuye
   todo el tráfico coherente del namespace al agente, incluidos sus descendientes y herramientas.
-- Las condiciones de `translatable` son un contrato para E7, no reglas nftables generadas.
+- Las condiciones de `translatable` son el contrato que E7 traduce (§10); el motor de E6 no genera nft.
 - El almacén es local y de un único host; `flock` no protege sistemas de ficheros de red.
+
+## 10. Aplicación en el namespace del agente (E7)
+
+Código en `src/aigate/enforcement/`. Propuestas P-26…P-31 (`docs/DECISIONS.md`), pendientes de
+aprobación. MONITOR, SIMULATE y guardar un borrador siguen sin efectos de red; solo `apply`,
+`rollback` y `cleanup` del helper tocan nftables, y solo dentro del namespace autorizado.
+
+### 10.1. Piezas
+
+| Pieza | Privilegio | Responsabilidad |
+|---|---|---|
+| `client.py` (`EnforcementClient`, `SudoTransport`, `LocalTransport`, `agent_process`, `expected_effective`) | usuario | Fachada de E8. Construye la petición desde una revisión **guardada** y su plan E6; rechaza `draft`/`empty` y planes no representables antes de llamar al helper |
+| `nft.py` | ambos (stdlib) | Valida entradas tipadas, calcula `plan_digest`, renderiza la transacción y verifica la tabla leída con `nft -j` |
+| `scope.py` | root (stdlib) | Acredita namespace y proceso del agente (§10.3) |
+| `helper.py` (`Enforcer`, `main`) | root (stdlib) | Valida cliente y petición, serializa, aplica, verifica, registra y reconcilia |
+| `demo.py` | usuario | Recorrido E7 completo sobre la fachada (lo usan `scripts/e7_demo.py` y el laboratorio sin sudo) |
+| `scripts/enforcer_install.sh` | sudo, una vez | Copia de root en `/usr/local/lib/aigate-enforcer`, `/usr/local/libexec/aigate-enforcer`, `/etc/aigate/enforcer.json`, regla sudoers sin argumentos, huellas |
+| `scripts/e7_lab.sh` | sudo | Namespace `aigate-e7`, veth local, tabla ajena `inet lab_foreign` y FIXTURE del agente como usuario |
+
+### 10.2. Protocolo (una petición JSON por stdin, una respuesta por stdout)
+
+| `op` | Campos | Efecto |
+|---|---|---|
+| `status` | — | Lee el kernel: revisión efectiva registrada, cabecera y contadores de la tabla propia, `consistent`, `history`, `pending`, huella de las reglas ajenas del namespace |
+| `preview` | `revision`, `agent_process` | Acredita el ámbito, valida la transacción con `nft -c` y devuelve `changes` (`install`/`remove`/`keep`), `excluded` con motivo y `already_effective`. No muta |
+| `apply` | `revision`, `agent_process`, `expected_effective` | Sustituye atómicamente la tabla propia por la revisión pedida |
+| `rollback` | `agent_process`, `expected_effective` | Reinstala la revisión efectiva anterior (cima del historial del helper; `null` = sin tabla) |
+| `cleanup` | `expected_effective` | Borra solo la tabla propia; repetirlo devuelve `already_clean` |
+
+Todas llevan `agent` (definido en la configuración de root) y `request_id` (idempotencia).
+`revision = {id: "rNNNN", digest, plan_digest, entries[], excluded[]}`; cada entrada es
+`{rule_id, verdict: accept|drop, agent, dst_net[], protocol[], dst_port[], exceptions[]}` en
+`install_order`. `agent_process = {pid, starttime}`. `expected_effective = {revision, digest}` o
+`null`. Respuesta: `ok`, `result` (`applied`, `already_effective`, `rolled_back`, `cleaned`,
+`already_clean`, `preview`, `status`, `rejected`, `failed_restored`, `failed_unverified`), `op_id`,
+`at`, `requested`, `effective_before`, `effective` (después), `changes`, `excluded`, `scope`
+(evidencia acreditada), `installed` (contadores por regla), `verification`, `preservation`
+(huellas del ruleset del host y de las reglas ajenas antes/después), `error {code, message}`,
+`replayed`, `reconciled`.
+
+### 10.3. «Solo mi agente»: alcance real
+
+- El filtro vive en la tabla `inet aigate_policy` del namespace `aigate-e7` y solo actúa sobre
+  conexiones **nuevas** que **salen por `veth-n-e7`**. Loopback y tráfico interno del namespace no
+  pasan por las reglas; el namespace del host y sus reglas no se tocan.
+- Afecta a **todos los procesos del namespace**: el agente, sus descendientes y cualquier otro proceso
+  que el operador haya lanzado allí. La respuesta los enumera (`scope.sharing_filter`, descendientes
+  marcados). Un navegador o proxy fuera del namespace queda fuera del filtro.
+- El helper acredita antes de mutar: namespace configurado abierto y fijado por descriptor, distinto
+  del host; proceso por `pid` + `starttime` (fijado con `pidfd`), uid esperado y mismo namespace.
+  Tras aplicar comprueba que proceso y namespace siguen siendo los mismos; si no, restaura la revisión
+  anterior y devuelve `failed_restored`. La procedencia del ámbito pasa a ser `verified`, con fecha.
+
+### 10.4. Tres estados distintos
+
+| Estado | Dónde se ve | Qué significa |
+|---|---|---|
+| Decisión BLOCK | MONITOR (`action`) | La política deniega ese tráfico (E6) |
+| Regla instalada | `apply`/`status`: `verification.verified`, `kernel.header`, `installed` | La tabla del kernel coincide regla a regla con el plan de esa revisión |
+| Conexión nueva denegada y verificada | `scripts/e7_demo.py`: sonda con `timeout` **y** contador del `drop` creciendo **y** control externo alcanzando la misma IP y puerto | El fallo se atribuye al filtro, no a la red ni al servicio |
+
+### 10.5. Sustituir una revisión
+
+`apply` de otra revisión reemplaza la tabla completa en una transacción: lo que no figure en el plan
+nuevo deja de operar en el mismo instante en que entra lo nuevo. `preview.changes.remove` dice qué se
+retira. Una revisión cuyo plan excluye un `drop` anterior (p. ej. por conflicto con una regla REVIEW o
+SNI) deja la tabla sin ese `drop`; la nueva revisión solo se declara efectiva tras verificar el kernel.
+Si la verificación falla se reinstala la anterior y esta sigue figurando como efectiva.
+
+### 10.6. Recuperación
+
+| Operación | Qué hace | Efecto de red |
+|---|---|---|
+| `PolicyStore.restore(rev)` | Publica una revisión **guardada** nueva con las reglas de `rev` (E6) | Ninguno |
+| `rollback` | Reinstala la revisión **efectiva** anterior que guarda el helper | Sí, verificado |
+| `cleanup` | Borra la tabla propia; las reglas ajenas y el host quedan intactos | Sí, verificado |
+| Reconciliación | Al recibir cualquier petición con un `pending` de un fallo previo: kernel = operación nueva → se registra; = anterior → se descarta; otro → se restaura la última buena | Solo si hay que restaurar |
+| Manual (último recurso) | `sudo ip netns exec aigate-e7 nft delete table inet aigate_policy` y `sudo scripts/e7_lab.sh down` | Borra objetos propios |
