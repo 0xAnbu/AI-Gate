@@ -242,7 +242,11 @@ secuencia, borrador con `base` y `version`, `applied`) + `revisions/rNNNN.json` 
   `SaveResult(revision, created=True)`. Un borrador idéntico a la revisión vigente es un resultado
   normal: `created=False`, `outcome: "unchanged"`, sin revisión nueva (doble clic o rerun inocuos).
   `save_rules(items, message, expected_head)` publica un conjunto completo en una sola operación.
-- **Restaurar:** `restore(rev, expected_head)` publica una revisión nueva con `restored_from`.
+- **Restaurar:** `restore(rev, expected_head, message="", expected_version=None)` publica una revisión
+  nueva con `restored_from` y sustituye el borrador. `expected_version` (versión del borrador que vio
+  el operador) se comprueba en el mismo bloqueo que `expected_head`: una pestaña antigua no descarta
+  cambios pendientes de otra aunque el HEAD no haya cambiado (correctivo E8-C02; la consola la pasa
+  siempre).
 - **Consultar:** `status` (`saved_revision`, `installed_revision`, `effective_state`, borrador
   pendiente u obsoleto), `history` (con `saved`/`applied`), `revision`, `diff(a, b)`,
   `rules_for("head"|"draft"|"empty"|"rNNNN")`.
@@ -260,7 +264,7 @@ python -m aigate.policy [--store DIR] [--format json|text] <orden>
   import FILE [--expect-version N]          # sustituye el borrador por un conjunto validado
   validate [--ref draft]
   save -m MSG [--expect-head rNNNN|none]
-  show REF | diff OLD NEW | restore REV [--expect-head R] [-m MSG]
+  show REF | diff OLD NEW | restore REV [--expect-head R] [--expect-version N] [-m MSG]
   plan [--ref head]
   monitor  [--ref head]                       (--events F | --replay SID [--processed DIR]
   simulate [--base head] [--candidate draft]   [--manifest M] [--agent NAME]) [--model DIR]
@@ -484,3 +488,18 @@ client = EnforcementClient(PolicyStore(), "lab-agent", SudoTransport())
 
 Compatibilidad: `expected_effective(response)` devuelve ahora `response["current"]["token"]`
 (cambio incompatible con el cliente de E7, intencionado: los tokens `{revision, digest}` se rechazan).
+
+## 11. Consumo desde la consola web (E8)
+
+La consola (`src/aigate/dashboard/`, `docs/DASHBOARD.md`) implementa el flujo de §10.9 sin lógica
+propia de políticas ni de enforcement:
+
+- MONITOR/SIMULATE/plan/validación = `api.run_monitor/run_simulate/run_plan/run_validate` (salida
+  idéntica a la CLI, comprobado por test).
+- Cada confirmación persiste **una** petición con `request_id = e8-<id de confirmación>` y el token
+  del estado mostrado; se consume una sola vez y se reenvía sin cambios tras un timeout o reinicio
+  (`operations.Journal`). Con una operación sin resolver no se acepta otra confirmación.
+- La revisión efectiva se correlaciona por id **y** digest **y** huella del plan; lo demás aparece
+  como externo, discrepante o no reconciliado y no habilita APPLY.
+- La verificación de conectividad usa las sondas fijas del laboratorio y exige token estable,
+  contadores, control externo y línea base (`docs/DASHBOARD.md` §7); nunca `connection_verified`.

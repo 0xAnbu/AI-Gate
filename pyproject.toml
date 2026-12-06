@@ -31,6 +31,7 @@ include = ["aigate*"]
 
 [tool.setuptools.package-data]
 "aigate.capture" = ["*.json"]
+"aigate.dashboard" = ["*.css", "assets.json", "static/*.webp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

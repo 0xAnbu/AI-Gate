@@ -123,7 +123,8 @@ class Recorder:
         return passed
 
 
-def _counters(status: dict[str, Any]) -> dict[str, int]:
+def counters(status: dict[str, Any]) -> dict[str, int]:
+    """Packets per logical rule from a helper ``status`` (``kernel.counters``)."""
     out: dict[str, int] = {}
     for item in status.get("kernel", {}).get("counters", []):
         rule = item["comment"].removeprefix("aigate:rule=").split("#")[0]
@@ -131,7 +132,8 @@ def _counters(status: dict[str, Any]) -> dict[str, int]:
     return out
 
 
-def _start_servers(cfg: LabConfig) -> list[subprocess.Popen]:
+def start_servers(cfg: LabConfig) -> list[subprocess.Popen]:
+    """Unprivileged HTTP fixture on the lab IP and both ports (también lo usa E8)."""
     servers = [
         subprocess.Popen(
             [sys.executable, str(cfg.fixture_server), "--host", cfg.host_ip, "--port", str(port)],
@@ -232,7 +234,7 @@ def run(
     rec.step("agent_fixture", info | {"accredited_request": process})
     rec.check("fixture del agente con hijo vivo", info["child_pid"] > 0, info)
 
-    servers = _start_servers(cfg) if cfg.start_servers else []
+    servers = start_servers(cfg) if cfg.start_servers else []
     try:
         status = rec.step("status:initial", client.status(process))
         initial_token = expected_effective(status)
@@ -302,10 +304,10 @@ def run(
             and applied["preservation"]["foreign_preserved"],
             applied.get("error"),
         )
-        before = _counters(client.status())
+        before = counters(client.status())
         blocked = probe_round(cfg, rec, "nominal")
         after_status = rec.step("status:after_nominal_probes", client.status(process))
-        after = _counters(after_status)
+        after = counters(after_status)
         delta = {k: after.get(k, 0) - before.get(k, 0) for k in after}
         rec.step("counter_delta:nominal", delta)
         rec.check(

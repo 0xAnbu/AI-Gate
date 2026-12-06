@@ -120,6 +120,25 @@ def test_stale_draft_cannot_overwrite_a_newer_revision(store) -> None:
     assert store.head() == "r0002"
 
 
+def test_restore_from_an_old_tab_cannot_discard_pending_draft_edits(store) -> None:
+    """E8-C02: dos pestañas ven r0002 y el borrador v; la primera edita sin guardar y la
+    segunda restaura r0001 con la vista antigua. El HEAD no cambió, pero el borrador sí."""
+    store.replace_draft(fixture_rules("port-exception.yaml"))
+    store.save_draft("r1")
+    store.delete_rule("wl-lab-8443")
+    store.save_draft("r2")
+    seen = store.status()  # ambas pestañas
+    head, version = seen["saved_revision"], seen["draft"]["version"]
+    edited = store.set_enabled("bl-lab-dst", False, expected_version=version)  # pestaña A
+    with pytest.raises(RevisionConflict, match="borrador"):
+        store.restore("r0001", expected_head=head, expected_version=version)  # pestaña B
+    assert store.head() == "r0002"
+    assert store.draft() == edited  # el cambio pendiente de A sigue intacto
+    current = store.status()["draft"]["version"]
+    restored = store.restore("r0001", expected_head=head, expected_version=current)
+    assert restored.restored_from == "r0001" and store.draft()["base"] == restored.id
+
+
 def test_store_location_does_not_depend_on_the_working_directory(tmp_path, monkeypatch) -> None:
     target = tmp_path / "persistente"
     monkeypatch.setenv("AIGATE_POLICY_STORE", str(target))

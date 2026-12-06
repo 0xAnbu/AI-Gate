@@ -1,11 +1,12 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio tras el correctivo E7.1 (seguridad, concurrencia y recuperación de E7).
+> Estado real del repositorio tras implementar la Entrega 8 (consola web) sobre E7.1 integrada.
 >
 > Verificación: 2026-12-06
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
-> Rama `entrega-7-correctivo` sobre `main` `0534bde` (E7 integrada, PR #6).
-> Cambios del correctivo **sin commitear** (lista en `docs/HANDOFF.md`).
+> Rama `entrega-8-consola-web` sobre `main` `aebd615` (merge del PR #7, correctivo E7.1 `845d705`).
+> Estado E8: **`E8_IMPLEMENTADA_VALIDACION_TECNICA_PENDIENTE`** (falta la validación con el helper
+> instalado vía sudo; detalle y bloque para el operador en `docs/HANDOFF.md`).
 
 ---
 
@@ -34,8 +35,9 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 4 — Feature engineering | **Integrada** en `aeac639` (PR #3): ventanas corregidas, entradas validadas, QA y artefacto reproducible con destinos protegidos |
 | 5 — Modelo | **Integrada** en `db94b0c` (PR #4): protocolo por sesión, LR/RF/prior × pesos, D-036, proveedor no visto, bundle verificado e inferencia por CLI (`docs/MODEL_CARD.md`) |
 | 6 — Motor de políticas | **Integrada** en `08fc74b` (PR #5); correctivo del plan integrado en `cb7a816` |
-| 7 — Enforcement | **Integrada en `0534bde` (PR #6); correctivo E7.1 implementado; validación privilegiada pendiente**: namespace fijado por petición y vinculado, host rechazado siempre, tabla ajena nunca tocada, token de generación, `request_id` con huella, `apply` acredita siempre, `rebind`, versión del helper; recorrido y 10 escenarios adversos verdes con kernel real en namespace de usuario (`docs/POLICY.md` §10) |
-| 8–10 | Pendientes |
+| 7 — Enforcement | **Integrada en `0534bde` (PR #6); correctivo E7.1 integrado en `aebd615` (PR #7); validación privilegiada pendiente**: namespace fijado por petición y vinculado, host rechazado siempre, tabla ajena nunca tocada, token de generación, `request_id` con huella, `apply` acredita siempre, `rebind`, versión del helper; recorrido 19/19 y 11 escenarios adversos verdes con kernel real en namespace de usuario, repetidos en este ciclo (`docs/POLICY.md` §10) |
+| 8 — Consola web | **Implementada en `entrega-8-consola-web`; validación con sudo pendiente** (`E8_IMPLEMENTADA_VALIDACION_TECNICA_PENDIENTE`): vistas Tráfico y Reglas con la identidad visual del prototipo, registro persistente e idempotente de operaciones, verificación independiente, correctivos C02–C07; recorrido H.1 completo en navegador real contra kernel y nftables reales en namespace de usuario (`docs/DASHBOARD.md`, `docs/DESIGN_SYSTEM.md`) |
+| 9–10 | Pendientes |
 
 ## 3. Estado por componente
 
@@ -104,6 +106,17 @@ las operaciones; vínculo `binding.netns_id` (cambio → `netns_changed`, sin es
 explícito); tabla ajena → `foreign_table` sin tocarla; token `{epoch, generation, revision,
 digest}`; `request_id` ligado a la huella (`request_id_conflict`, respuestas históricas marcadas +
 bloque `current`); `failed_unverified` + `restore_unverified`; estado de E7 migrado; `helper_version`.
+
+### 3.2e. Consola web (E8)
+
+`src/aigate/dashboard/{app,traffic,rules,services,operations,verification,theme,state,__main__}.py`,
+`aigate.css`, `static/` (texturas originales), `.streamlit/config.toml`, `scripts/{e8_userns_lab,
+extract_abrigo_assets}.py`, `fixtures/policy/events-lab-e7.json` (FIXTURE). MONITOR/SIMULATE/plan con
+`aigate.policy.api`; borrador y revisiones con `PolicyStore` y precondiciones de versión (incluida
+`restore`, C02); APPLY/rollback/cleanup/rebind por confirmación persistida → operación única →
+envío idempotente (`operations.Journal`, C03), reconciliación visible (C04), revisión efectiva
+correlacionada por id + digest + plan (C05) y verificación con sondas fijas, token estable, contadores,
+control externo y línea base (C06). Propuestas P-35…P-40.
 
 ### 3.3. Datos
 
@@ -190,6 +203,22 @@ bloque `current`); `failed_unverified` + `restore_unverified`; estado de E7 migr
 | Recorrido con sudo (`enforcer_install.sh`, `e7_lab.sh`, `e7_demo.py run`) | **laboratorio privilegiado** | **Pendiente del operador** (bloque en `docs/HANDOFF.md`) |
 | CI | — | La de `cb7a816` la reporta el revisor como verde; la de E7 no existe hasta el push |
 
+**Entrega 8 (2026-12-06), rama `entrega-8-consola-web` sobre `aebd615`:**
+
+| Comprobación | Procedencia | Resultado real |
+|---|---|---|
+| Base: `make check`, `unshare -rnm … e7_userns_lab.py` + `extract` | referencia antes de cambiar nada | 308 passed; recorrido E7.1 19/19, escenarios conformes, `helper_version` `e4bb55d55e63d4c1` |
+| C02 reproducido en `PolicyStore` antes de corregir | sintético | `restore` con el HEAD visto descartaba la edición pendiente de otra pestaña (`EDICION_DE_A_PERDIDA`); el test nuevo fallaba (`TypeError` sin `expected_version`) |
+| `pytest tests/unit/test_policy_*.py` | unitarias | 54 passed |
+| `pytest tests/unit/test_dashboard_*.py` | unitarias + `AppTest` + kernel en userns | 25 passed (8 operaciones, 12 servicios, 3 UI, 2 userns) |
+| `make check` | todo | Ruff y formato correctos, **334 passed** |
+| `unshare -rnm --fork … scripts/e8_userns_lab.py walkthrough` | kernel 7.1.5 y nftables 1.1.7 reales, sin sudo | **20/20**: línea base, simulación, guardar sin efecto de red, doble confirmación (una transición), correlación, excepción, bloqueo verificado, control externo, F28, rollback y recuperación, reinicio (F19), timeout antes/después (F20/F21/F23), confirmación concurrente entre procesos (F18), ABA (F22), revisión vacía (F29), cambio durante la sonda (F37), namespace = host (F25), tabla ajena y host simulado intactos (F26) |
+| Navegador real (Chromium) contra `make dashboard-lab` | kernel real en userns, sin sudo | Recorrido H.1 completo por clics (capturas `docs/evidence/e8/01`–`16`); 0 peticiones a hosts externos |
+| `make dashboard` sin helper | usuario `kali`, loopback | Arranca; MONITOR/SIMULATE operativos; APPLY no disponible con motivo (`helper_missing`); WebSocket con Host/Origin ajenos → 403; API de agentes → 403 (`docs/evidence/e8/web-security.txt`) |
+| Datos privados (replay + modelo E5) | corpus local | Sesión `20261201T100224Z-openai-codex-f1-r1`: 32 flujos, ML `ok` 32/32 (`7642d40f828abe3a`), etiqueta experimental de la sesión mostrada aparte |
+| Validación con helper instalado vía sudo (C01) | **laboratorio privilegiado** | **Pendiente del operador** (`docs/HANDOFF.md`) |
+| CI | — | No existe hasta el push |
+
 ## 5. Problemas conocidos
 
 | # | Problema | Impacto | Estado |
@@ -209,8 +238,10 @@ bloque `current`); `failed_unverified` + `restore_unverified`; estado de E7 migr
 | 13 | Recall 0,17–0,60 ante un proveedor no visto | No generaliza fuera de los proveedores y tareas medidos | Documentado en la Model Card |
 | 14 | Una IP real (`160.79.104.10`) sirve `api.anthropic.com` y `mcp-proxy.anthropic.com` | Un bloqueo por IP con excepción por nombre no es aplicable fielmente con nftables | Se excluye del plan por conflicto (D-044) |
 | 15 | El ámbito `historical` procede del manifiesto y del perímetro registrado, no de identidad de proceso | Atribuye el tráfico coherente del namespace al agente; E6 no acredita pertenencia actual | E7 debe acreditar perímetro y pertenencia en vivo (D-043) |
-| 16 | Validación privilegiada de E7/E7.1 no ejecutada (el agente no usa sudo) | E7 no se puede cerrar | Bloque copiable en `docs/HANDOFF.md` |
+| 16 | Validación privilegiada de E7.1 y de E8 no ejecutada (el agente no tiene sudo) | E7.1 y E8 no se pueden cerrar | Bloque para el operador en `docs/HANDOFF.md`; el agente retoma el recorrido web en cuanto el helper y el laboratorio estén preparados |
 | 17 | El filtro de E7 afecta a todos los procesos del namespace del agente | «Solo mi agente» = solo el namespace acreditado | Documentado (`POLICY.md` §10.3) y enumerado en cada respuesta |
+| 18 | Los selectores CSS de la consola dependen de Streamlit 1.67.0 | Una actualización puede degradar el estilo (no la función) | Lista en `docs/DESIGN_SYSTEM.md` §8; repetir el recorrido visual al actualizar |
+| 19 | Derechos de distribución de las texturas del prototipo sin confirmar | Bloquea la publicación pública (E10), no el uso local | Documentado en `docs/DESIGN_SYSTEM.md` §2 |
 
 ## 6. Decisiones
 
@@ -226,6 +257,10 @@ E5 (aprobadas el 2026-12-06): D-037 pesos por sesión, D-038 D-036 sin filtrado,
 E6 (revisadas por el usuario el 2026-12-06): D-041 precedencia por nivel, D-042 condición de REVIEW,
 D-043 ámbito histórico coherente, D-044 traducción parcial y criterio para E7, D-045 almacén y ruta,
 D-046 dominios y procedencia SNI/Host.
+
+Propuestas sin aprobar: P-26…P-31 (E7), P-32…P-34 (E7.1) y P-35…P-40 (E8: registro persistente de
+operaciones, correlación de la revisión efectiva, criterio de bloqueo verificado, superficie web,
+identidad visual, `restore` con versión del borrador).
 
 Pendientes: ISCXVPN2016, actividad que genera ruido base y `agent_client` en los controles que no lo
 declaran.
@@ -248,3 +283,4 @@ declaran.
 | E6: motor común CLI/API, precedencia, evidencia ausente, D-039, traducibilidad de la revisión, simulación, revisiones resistentes a reinicio, fallo y concurrencia | **Cumplido e integrado** en `08fc74b` (PR #5) |
 | Correctivo E6: plan sin `drop` que alcance tráfico protegido por una regla previa no representable; excepciones con agente concreto y antes del `drop` | **Cumplido e integrado** en `cb7a816` |
 | E7: aplicar, verificar, rechazar antes de mutar, reintentos, fallo y reinicio, rollback, cleanup, host y reglas ajenas preservados, desde la fachada de E8 | **Integrada en `0534bde`; correctivo E7.1 implementado y validado con kernel real sin sudo; validación privilegiada pendiente** |
+| E8: consola web operativa (Tráfico/Reglas), concurrencia, idempotencia persistente, verificación independiente, identidad visual Abrigo (V01–V18) | **Implementada y validada con kernel real en namespace de usuario y navegador real; validación con el helper vía sudo pendiente** |

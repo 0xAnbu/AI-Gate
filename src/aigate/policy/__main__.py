@@ -87,7 +87,7 @@ def _run(args: argparse.Namespace) -> Any:
             return store.diff(args.old, args.new)
         case "restore":
             head = store.head() if args.expect_head is None else _expect_head(args.expect_head)
-            revision = store.restore(args.revision, head, args.message or "")
+            revision = store.restore(args.revision, head, args.message or "", args.expect_version)
             return {**revision.summary(), "effective_state": engine.NOT_APPLIED}
         case "plan":
             return api.run_plan(store, args.ref)
@@ -200,6 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
     restore.add_argument("revision")
     restore.add_argument("--expect-head")
     restore.add_argument("-m", "--message")
+    restore.add_argument("--expect-version", type=int)
     plan = sub.add_parser("plan", help="Aplicabilidad de la revisión completa para E7")
     plan.add_argument("--ref", default="head")
     sub.add_parser("selectors", help="Tabla selector | decisión | mecanismo | limitación")

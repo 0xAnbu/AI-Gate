@@ -1,0 +1,35 @@
+# Consola AIGate (E8). `make dashboard` / `python -m aigate.dashboard` arrancan con este directorio
+# como cwd, así que esta configuración se aplica sin depender de dónde se invoque el comando.
+# Seguridad: solo loopback, protección XSRF y CORS de Streamlit activas, lista de hosts permitidos
+# frente a DNS rebinding, sin API de agentes, sin estadísticas de uso (ninguna petición externa).
+
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+enableStaticServing = true
+enableXsrfProtection = true
+enableCORS = true
+allowedHosts = ["127.0.0.1", "localhost"]
+enableAgentApi = false
+runOnSave = false
+fileWatcherType = "none"
+maxUploadSize = 5
+
+[browser]
+gatherUsageStats = false
+serverAddress = "127.0.0.1"
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "type"
+showSidebarNavigation = false
+
+[theme]
+base = "dark"
+primaryColor = "#e7a3b6"
+backgroundColor = "#17090d"
+secondaryBackgroundColor = "#2a0f18"
+textColor = "#f7e6e9"
+borderColor = "#c7859638"
+font = "sans-serif"

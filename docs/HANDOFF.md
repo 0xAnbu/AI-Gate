@@ -1,86 +1,120 @@
 # HANDOFF — AIGate
 
-> Punto exacto de reanudación tras el correctivo E7.1.
+> Punto exacto de reanudación tras implementar la Entrega 8 (consola web operativa).
 >
 > Actualizado: 2026-12-06
-> Repositorio: `/home/kali/Development/Firewall/AI-Gate`, rama `entrega-7-correctivo` sobre `main`
-> `0534bde` (E7 integrada, PR #6; CI de `main` verde, run 47659710760).
+> Repositorio: `/home/kali/Development/Firewall/AI-Gate`, rama `entrega-8-consola-web` creada desde
+> `origin/main` `aebd615` (merge del PR #7 = correctivo E7.1 `845d705`; contenido idéntico a `845d705`).
+> El trabajo de E8 está en un commit local de esa rama (sin push; el SHA lo da `git log -1`).
 
 ---
 
 ## ENTREGA ACTUAL
 
-**E7.1 — Correctivo de seguridad, concurrencia y recuperación de E7.**
-Estado: **`CORRECTIVO_IMPLEMENTADO_VALIDACION_PRIVILEGIADA_PENDIENTE`.** Los hallazgos C01–C06 se
-reprodujeron sobre `0534bde` y están corregidos, con pruebas de regresión. El recorrido y los
-escenarios adversos pasan con kernel y nftables reales en un namespace de usuario. Falta repetirlo
-con el helper instalado vía sudo (bloque más abajo). Todo **sin commitear**. No se ha empezado E8.
+**E8 — Consola web operativa con identidad visual «Abrigo burdeos».**
+Estado: **`E8_IMPLEMENTADA_VALIDACION_TECNICA_PENDIENTE`**.
 
-## QUÉ CAMBIA E7.1
-
-| Hallazgo | Corrección |
+| Plano | Estado |
 |---|---|
-| C01 recuperación en otro namespace, en el host o sobre una tabla ajena | Un `NsPin` (descriptor + `dev:ino`) por petición; host rechazado en **todas** las operaciones; `binding.netns_id` persistido y `netns_id` en cada `pending` → `netns_changed` sin escribir; tabla sin propiedad → `foreign_table` sin tocarla; `rebind` explícito |
-| C02 ABA del token | Token `{epoch, generation, revision, digest}`; `generation` +1 solo por transición confirmada |
-| C03 `request_id` reutilizado con otro contenido | Huella de la petición; `request_id_conflict`; resultado ligado al id en la **misma escritura** que la transición; respuestas históricas marcadas + bloque `current` |
-| C04 `already_effective` sin acreditar | `apply` acredita siempre antes del atajo |
-| C05 laboratorio | root no crea, escribe ni borra en `/run/user/<uid>`; `down` solo con la tabla testigo; no borra interfaces del host por nombre; deshacer también si el fixture no arranca |
-| C06 instalación | `check` exige stdout vacío con argumentos (el helper no llegó a ejecutarse); `enforcer.version` + `helper_version` en cada respuesta; comparación instalada ↔ checkout; `e7_demo.py` se niega a validar con otra versión; `extract` |
+| Implementación | Completa: vistas Tráfico y Reglas, correctivos C02–C07 |
+| Tests sintéticos | `make check` 334 passed (26 nuevos) |
+| Datos privados | Replay + modelo E5 cargan en la consola (sesión con 32 flujos, ML `ok` 32/32) |
+| Kernel real en namespace de usuario | `scripts/e8_userns_lab.py walkthrough` 20/20; E7.1 repetido 19/19 |
+| Navegador real | Recorrido H.1 completo por clics en Chromium contra la consola en el laboratorio userns |
+| Validación visual | V01–V18 con evidencias (`docs/DESIGN_SYSTEM.md` §11) |
+| **Validación privilegiada (helper vía sudo)** | **Pendiente del operador** (C01, bloque abajo) |
+| CI | No existe hasta el push |
+| Integración | Pendiente de revisión y merge por el usuario |
 
-Además: restauración no verificable → `failed_unverified` + `restore_unverified` (no bloquea; se
-conserva aunque el namespace cambie y vuelva); estado de E7 (formato 1) migrado; errores de lanzar
-`nft` y excepciones inesperadas → JSON explícito, nunca éxito. Contrato completo: `docs/POLICY.md` §10.
+No se declara E7.1 completamente validada ni E8 DONE: falta la prueba con el helper instalado vía
+sudo y el namespace real `aigate-e7`. No se ha empezado E9.
 
-### Archivos modificados
+## QUÉ HACE E8
+
+Consola Streamlit (`make dashboard`, 127.0.0.1:8501, usuario ordinario) con dos vistas:
+
+- **Tráfico**: fuentes listadas por el servidor (fixtures, ficheros E6 validados, replay del
+  inventario, modelo E5 fijo), tres tarjetas reales, filtros, tabla, detalle explicable con regla
+  ganadora, desplazadas, evidencia ausente, traducibilidad e impedimentos, y replay con timestamps.
+- **Reglas**: editor por formulario con errores por campo, whitelist/blacklist, revisiones con
+  precondiciones, simulación ligada a fuente/base/borrador/modelo (obsoleta si cambian), plan de
+  enforcement, aplicación confirmada, verificación independiente, rollback/cleanup/rebind e historial.
+
+Detalle funcional: `docs/DASHBOARD.md`. Diseño: `docs/DESIGN_SYSTEM.md`.
+
+### Correctivos heredados
+
+| ID | Resultado |
+|---|---|
+| C01 | **Pendiente (sudo)**. Bloque actualizado abajo, con `pipefail` y códigos de salida conservados |
+| C02 | Reproducido (`restore` con el HEAD visto borraba la edición pendiente de otra pestaña) y corregido: `PolicyStore.restore(..., expected_version)` dentro del mismo `flock`; CLI `restore --expect-version`; test `test_restore_from_an_old_tab…`. La web pasa siempre revisión y versión del borrador |
+| C03 | `operations.Journal`: confirmación persistida con la petición exacta (`request_id = e8-<id>`), consumo atómico, operación en disco antes del envío, `flock` por envío, bloqueo de nuevas confirmaciones con una operación sin resolver, reenvío idéntico. Probado: doble clic, rerun, recarga, dos procesos, reinicio, timeout antes y después, envío en curso |
+| C04 | Solo `Consultar estado`, previsualizar, el estado posterior a una operación y la verificación llaman al helper; `reconciled` se muestra y se registra en «Recuperaciones» |
+| C05 | Correlación por id + digest + huella del plan del agente; externa/discrepante/no reconciliada → APPLY deshabilitado y no se ofrece como base |
+| C06 | Sondas fijas del laboratorio E7 + token estable + contadores + control externo + línea base; `connection_verified` no se usa |
+| C07 | Estado documental actualizado: E7.1 integrado en `aebd615`; P-26…P-34 y P-35…P-40 siguen **propuestas** |
+
+### Archivos
 
 ```text
-src/aigate/enforcement/helper.py   # estado formato 2, NsPin/Ctx, binding, token, fingerprint, rebind, _done, HELPER_VERSION
-src/aigate/enforcement/client.py   # EnforcementUnavailable(code), expected_effective → current.token, send/prepare_apply/rebind/status(process)
-src/aigate/enforcement/demo.py     # recorrido con generación, ABA, conflicto de id, already_effective acreditado, traza E6
-scripts/e7_userns_lab.py           # 11 escenarios adversos (T05–T11, T25, T29, M1, fallo tras confirmar)
-scripts/e7_lab.sh  scripts/enforcer_install.sh  scripts/e7_demo.py
-tests/unit/test_enforcement_contract.py  tests/unit/test_enforcement_userns.py
-docs/{POLICY,DECISIONS,PROJECT_STATUS,PROJECT_CONTEXT,HANDOFF}.md  README.md
+src/aigate/dashboard/{__init__,__main__,app,traffic,rules,services,operations,verification,theme,state}.py
+src/aigate/dashboard/{aigate.css,assets.json,static/{cloth,rose,metric-cloth}.webp}
+.streamlit/config.toml  Makefile (dashboard, dashboard-lab)  pyproject.toml (package-data)
+scripts/e8_userns_lab.py  scripts/extract_abrigo_assets.py  fixtures/policy/events-lab-e7.json
+src/aigate/policy/store.py (C02)  src/aigate/policy/__main__.py (--expect-version)
+src/aigate/enforcement/demo.py (counters/start_servers públicos; el helper instalado no cambia)
+tests/unit/test_dashboard_{operations,services,ui,userns}.py  tests/unit/test_policy_store.py
+docs/{DASHBOARD,DESIGN_SYSTEM}.md (nuevos)  docs/{POLICY,DECISIONS,PROJECT_STATUS,PROJECT_CONTEXT,HANDOFF}.md  README.md
+docs/evidence/e8/ (capturas sanitizadas y web-security.txt)
 ```
+
+`HELPER_VERSION` sigue siendo `e4bb55d55e63d4c1` (huella de `nft.py`, `scope.py`, `helper.py`, sin
+cambios en E8).
 
 ## COMANDOS Y RESULTADOS (este ciclo)
 
-| Comando | Resultado |
-|---|---|
-| `unshare -rnm --fork … /tmp/e7c_repro.py` sobre `0534bde` | C01a/b/c, C02, C03, C04 reproducidos (desechable, fuera del repo) |
-| `pytest -q tests/unit/test_policy_*.py` | 53 passed |
-| `pytest -q tests/unit/test_enforcement_*.py` | 55 passed (incluye 4 tests de kernel en userns) |
-| `make check` | 308 passed, 0 skipped |
-| `make pre-commit` | todos los hooks Passed |
-| `git diff --check`, `bash -n scripts/e7_lab.sh scripts/enforcer_install.sh` | OK |
-| `unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py --out /tmp/e7-corrective-userns.json` | recorrido 19/19; 11 escenarios conformes; tabla ajena y ruleset del host simulado intactos; `helper_version` `e4bb55d55e63d4c1` |
-| Copia instalada simulada (`/usr/bin/python3 -IB`, `aigate_enforcer/`) | `HELPER_VERSION` igual al checkout |
-| Revisión independiente (subagente) | 1 mayor + 3 menores encontrados, corregidos y re-verificados |
-| Validación con sudo | **pendiente** (operador) |
+| Comando | Procedencia | Resultado |
+|---|---|---|
+| `make check` en `aebd615` | base | 308 passed |
+| `unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py --out /tmp/e8-e71-userns.json` + `e7_demo.py extract` | kernel real, sin sudo | 19/19, escenarios conformes, `helper_version` `e4bb55d55e63d4c1` |
+| `pytest -q tests/unit/test_policy_*.py` | unitarias | 54 passed |
+| `pytest -q tests/unit/test_dashboard_*.py` | unitarias, AppTest, userns | 25 passed |
+| `make check` | todo | Ruff y formato correctos, **334 passed** |
+| `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out /tmp/e8-userns-walkthrough.json` | kernel real, sin sudo | **E8 recorrido: PASS (20/20)** |
+| `scripts/extract_abrigo_assets.py AIGate-Abrigo-v3.html --check` | HTML del usuario | `ASSETS_OK` |
+| Chromium contra `make dashboard-lab` (puente 127.0.0.1:8599) | navegador real, kernel real en userns | H.1 completo: línea base → reglas → simulación → guardar → previsualizar → aplicar → excepción y bloqueo verificados + control externo → rollback → recuperación; capturas `docs/evidence/e8/01`–`16` |
+| `make dashboard` (sin helper) + sondas `curl` | usuario `kali`, loopback | `docs/evidence/e8/web-security.txt`: 101 mismo origen; 403 Host/Origin ajenos; API de agentes 403; `make dashboard --address 0.0.0.0` rechazado |
+| `pre-commit run --all-files` (con los ficheros nuevos marcados), `git diff --check` | hooks | Todos los hooks Passed (ruff, formato, yaml/json/toml, EOF, espacios, claves privadas, ficheros grandes, pytest 334 passed); sin errores de espacios |
 
-## VALIDACIÓN PRIVILEGIADA PENDIENTE (bloque para el operador)
+## VALIDACIÓN PRIVILEGIADA PENDIENTE (operador)
 
-Máquina: este Kali (kernel 7.1.5, nftables 1.1.7, iproute2 7.2.0, `/usr/bin/python3` 3.14.8). Directorio
-`/home/kali/Development/Firewall/AI-Gate`, rama `entrega-7-correctivo` (base `0534bde`). Sin red
-externa, credenciales, PCAP ni modelo. Las evidencias quedan en `/tmp/e71-priv` **antes** de limpiar.
+Máquina: este Kali (kernel 7.1.5, nftables 1.1.7, `/usr/bin/python3` 3.14.8), usuario `kali` (uid
+1001). Directorio `/home/kali/Development/Firewall/AI-Gate`, rama `entrega-8-consola-web`. Sin red
+externa, credenciales, PCAP ni modelo. Evidencias en `/tmp/e8-priv` antes de limpiar. No toca el
+firewall del host ni `ip_forward`; root nunca escribe en `/run/user/<uid>`.
+
+**Reparto mínimo**: el operador ejecuta los pasos con `sudo` (0–4 y, al final, 6–8). El paso 5
+(recorrido E7.1 y recorrido web E8) no necesita sudo: puede hacerlo el operador o devolverle el
+control al agente con el laboratorio levantado («laboratorio listo») para que el agente lo ejecute
+y capture las evidencias del navegador.
 
 ```bash
-# === E7.1 — validación privilegiada (operador, Kali local) ===================
+# === E7.1 + E8 — validación privilegiada (operador, Kali local) ==============
 # Pega bloque a bloque. Si alguna línea imprime COLLISION_* o *_FAIL, detente y devuelve la salida.
-# No toca el firewall del host ni ip_forward; root nunca escribe en /run/user/<uid>.
+set -o pipefail   # «cmd | tee» devuelve el código de cmd; cada paso imprime EXIT=<código>
 
 # --- 0) Identidad y versión (SIN sudo) ----------------------------------------
 cd /home/kali/Development/Firewall/AI-Gate
-E=/tmp/e71-priv
+E=/tmp/e8-priv
 mkdir -m 0700 "$E" && echo EVIDENCE_DIR_OK || echo "COLLISION_EVIDENCE_DIR: $E ya existe (muévelo)"
 {
   echo "host=$(hostname) user=$(id -un) uid=$(id -u) date=$(date -u +%FT%TZ)"
   echo "pwd=$(pwd) branch=$(git rev-parse --abbrev-ref HEAD) head=$(git rev-parse HEAD)"
-  git merge-base --is-ancestor 0534bdefeb7b55a217703cee8298c3b989c5b68e HEAD && echo BASE_OK || echo BASE_FAIL
-  echo "dirty_enforcement=$(git status --porcelain -- src/aigate/enforcement scripts | wc -l)"
+  git merge-base --is-ancestor aebd615db52bc3f068aaffe1b736888bc8b029fe HEAD && echo BASE_OK || echo BASE_FAIL
+  echo "dirty=$(git status --porcelain -- src scripts | wc -l)"
   .venv/bin/python -c 'from aigate.enforcement.helper import HELPER_VERSION as v; print("checkout_helper_version=" + v)'
   echo "ip_forward=$(sysctl -n net.ipv4.ip_forward)"
-} | tee "$E/identity.txt"
+} | tee "$E/identity.txt"; echo "EXIT=$?"
 
 # --- 1) Colisiones con un laboratorio existente (solo lectura) ----------------
 {
@@ -88,7 +122,7 @@ mkdir -m 0700 "$E" && echo EVIDENCE_DIR_OK || echo "COLLISION_EVIDENCE_DIR: $E y
   ip link show veth-h-e7 >/dev/null 2>&1 && echo COLLISION_VETH_HOST
   ip link show veth-n-e7 >/dev/null 2>&1 && echo COLLISION_VETH_NS
   ip -4 addr | grep -q '10\.203\.7\.' && echo COLLISION_ADDR
-  ss -Hltn | awk '{print $4}' | grep -Eq ':(18080|18443)$' && echo COLLISION_PORT
+  ss -Hltn | awk '{print $4}' | grep -Eq ':(18080|18443|8501)$' && echo COLLISION_PORT
   [ -e "/run/user/$(id -u)/aigate-e7" ] && echo COLLISION_RUNDIR
   [ -e /usr/local/libexec/aigate-enforcer ] && echo "PREEXISTING_HELPER (se reinstalará)"
   sudo test -e /var/lib/aigate-enforcer && echo "PREEXISTING_STATE (no se borrará)" && touch "$E/state.preexisting"
@@ -96,20 +130,28 @@ mkdir -m 0700 "$E" && echo EVIDENCE_DIR_OK || echo "COLLISION_EVIDENCE_DIR: $E y
 } | tee "$E/collisions.txt"
 
 # --- 2) Huella del firewall del host ANTES (sudo, solo lectura) ---------------
-sudo nft -s list ruleset | sha256sum | tee "$E/host-before.sha"
+sudo nft -s list ruleset | sha256sum | tee "$E/host-before.sha"; echo "EXIT=$?"
 
-# --- 3) Instalar el helper (sudo) y comprobar la regla -------------------------
-sudo scripts/enforcer_install.sh install 2>&1 | tee "$E/install.log"
+# --- 3) Instalar el helper (sudo) ----------------------------------------------
+sudo scripts/enforcer_install.sh install 2>&1 | tee "$E/install.log"; echo "EXIT=$?"
 
-# --- 4) Laboratorio (sudo) ------------------------------------------------------
-sudo scripts/e7_lab.sh up 2>&1 | tee "$E/lab-up.log"
+# --- 4) Laboratorio (sudo) y comprobación --------------------------------------
+sudo scripts/e7_lab.sh up 2>&1 | tee "$E/lab-up.log"; echo "EXIT=$?"
 sudo ip netns exec aigate-e7 nft -s list table inet lab_foreign | sha256sum | tee "$E/foreign-before.sha"
-sudo scripts/enforcer_install.sh check 2>&1 | tee "$E/check.log"
+sudo scripts/enforcer_install.sh check 2>&1 | tee "$E/check.log"; echo "EXIT=$?"
+# → «laboratorio listo»: si el agente hace el paso 5, avisa aquí y espera.
 
-# --- 5) Recorrido como usuario ordinario (SIN sudo; SudoTransport + helper root) -
-.venv/bin/python scripts/e7_demo.py preflight 2>&1 | tee "$E/preflight.log"
-.venv/bin/python scripts/e7_demo.py run --out "$E/e7-corrective-privileged.json" 2>&1 | tee "$E/run.log"
-.venv/bin/python scripts/e7_demo.py extract "$E/e7-corrective-privileged.json" | tee "$E/extract.json"
+# --- 5a) E7.1 como usuario ordinario (SIN sudo; SudoTransport + helper root) ---
+.venv/bin/python scripts/e7_demo.py preflight 2>&1 | tee "$E/preflight.log"; echo "EXIT=$?"
+.venv/bin/python scripts/e7_demo.py run --out "$E/e7-privileged.json" 2>&1 | tee "$E/run.log"; echo "EXIT=$?"
+.venv/bin/python scripts/e7_demo.py extract "$E/e7-privileged.json" | tee "$E/extract.json"; echo "EXIT=$?"
+
+# --- 5b) E8 en el navegador (SIN sudo; transporte sudo por defecto) ------------
+# Almacén y registro propios del ensayo para no mezclar con var/:
+export AIGATE_POLICY_STORE="$E/policy" AIGATE_CONSOLE_DIR="$E/console"
+make dashboard          # en otra terminal; abrir http://127.0.0.1:8501 y seguir docs/DASHBOARD.md §10
+#                         pasos 2–9 (en vez de 8599). Cerrar con Ctrl-C al terminar.
+cp -r "$E/console/evidence" "$E/e8-evidence" 2>/dev/null; ls "$E/e8-evidence" | wc -l
 
 # --- 6) Evidencia DESPUÉS, antes de limpiar (sudo, solo lectura) --------------
 {
@@ -123,14 +165,13 @@ sudo cat /var/lib/aigate-enforcer/lab-agent.json > "$E/helper-state.json"
 sudo scripts/e7_lab.sh status > "$E/lab-status.txt" 2>&1
 
 # --- 7) Limpieza condicionada a propiedad ---------------------------------------
-# 7a) Solo si el paso 6 imprimió OWN_TABLE_PRESENT: retirarla A TRAVÉS del helper (comprueba propiedad).
-#     .venv/bin/python -c 'from aigate.enforcement.client import *; from aigate.policy.store import PolicyStore; c=EnforcementClient(PolicyStore(), "lab-agent", SudoTransport()); print(c.cleanup(expected_effective(c.status())))'
+# 7a) Si el paso 6 imprimió OWN_TABLE_PRESENT: desde la consola, Reglas → Aplicación →
+#     «Retirar filtro AIGate» (cleanup a través del helper; comprueba la propiedad).
 # 7b) Servidores del fixture que hubieran quedado (solo los del laboratorio, solo de tu usuario).
 pgrep -u "$(id -u)" -f 'fixtures/fixture_server.py --host 10.203.7.1' && pkill -u "$(id -u)" -f 'fixtures/fixture_server.py --host 10.203.7.1'
-# 7c) Laboratorio: solo se borra si contiene la tabla testigo inet lab_foreign; no borra interfaces por nombre.
-sudo scripts/e7_lab.sh down 2>&1 | tee "$E/lab-down.log"
-# 7d) Opcional (si no se va a empezar E8 en esta máquina): retirar el helper; conserva el estado.
-#     sudo scripts/enforcer_install.sh uninstall
+# 7c) Laboratorio: solo se borra si contiene la tabla testigo inet lab_foreign.
+sudo scripts/e7_lab.sh down 2>&1 | tee "$E/lab-down.log"; echo "EXIT=$?"
+# 7d) Opcional (si no se va a seguir usando el helper): sudo scripts/enforcer_install.sh uninstall
 #     y solo si NO existe "$E/state.preexisting":  sudo rm -rf /var/lib/aigate-enforcer
 {
   ip netns list | awk '{print $1}' | grep -qx aigate-e7 && echo NETNS_STILL_PRESENT || echo NETNS_GONE
@@ -140,58 +181,69 @@ sudo scripts/e7_lab.sh down 2>&1 | tee "$E/lab-down.log"
 } | tee "$E/final.txt"
 
 # --- 8) Qué devolver ------------------------------------------------------------
-tar -C /tmp -czf /tmp/e71-priv-evidence.tgz e71-priv && sha256sum /tmp/e71-priv-evidence.tgz
+tar -C /tmp -czf /tmp/e8-priv-evidence.tgz e8-priv && sha256sum /tmp/e8-priv-evidence.tgz
 cat "$E/identity.txt" "$E/collisions.txt" "$E/after.txt" "$E/final.txt"; tail -n 25 "$E/run.log"
 ```
 
-Devolver: la salida de los pasos 0, 1, 6 y 7 (`identity.txt`, `collisions.txt`, `after.txt`,
-`final.txt`), las últimas líneas de `run.log` (PASS/FAIL por comprobación), `extract.json` y
-`/tmp/e71-priv-evidence.tgz` con su sha256. Criterio: `BASE_OK`, ningún `COLLISION_*`,
-`PREFLIGHT OK`, `E7 recorrido: PASS`, `FOREIGN_OK`, `HOST_OK`, `IPFWD_OK`, `OWN_TABLE_ABSENT`,
-`NETNS_GONE`, `VETH_GONE`, `RUNDIR_GONE`, `HOST_OK_AFTER_CLEANUP`. `HOST_OK` puede fallar si otro
-software modifica el firewall del host durante el ensayo: indicarlo.
+Devolver: salida de los pasos 0, 1, 6 y 7, cada `EXIT=`, las últimas líneas de `run.log`,
+`extract.json` y `/tmp/e8-priv-evidence.tgz` con su sha256. Criterio: `BASE_OK`, ningún
+`COLLISION_*`, `PREFLIGHT OK`, `E7 recorrido: PASS`, en la consola «bloqueo verificado» +
+«excepción verificada» + «control externo conserva conectividad» y, tras revertir, «conectividad
+verificada»; `FOREIGN_OK`, `HOST_OK`, `IPFWD_OK`, `OWN_TABLE_ABSENT`, `NETNS_GONE`, `VETH_GONE`,
+`RUNDIR_GONE`, `HOST_OK_AFTER_CLEANUP`. `HOST_OK` puede fallar si otro software modifica el
+firewall del host durante el ensayo: indicarlo.
 
-## CONTRATO PARA E8
+**Reanudación**: con esa salida, el agente registra la validación privilegiada en
+`PROJECT_STATUS.md` §4, sustituye las capturas del laboratorio userns por las del namespace real si
+el operador las aporta (o las toma él con «laboratorio listo») y, si todo pasa, declara `E8_DONE`.
 
-Ver `docs/POLICY.md` §10.5–10.9 (token, idempotencia, recuperación, errores y flujo en 13 pasos).
-Resumen: token copiado de `current.token` tal como se mostró; un `request_id` por confirmación,
-reenviado sin cambios tras timeout o rerun; `stale_request` → refrescar y reconfirmar;
-`replayed` = resultado histórico, el estado es `current`; `EnforcementUnavailable` no debe impedir
-MONITOR/SIMULATE; `connection_verified` es siempre `false` en el helper.
+## CONTRATO PARA E9
+
+- Consola: `make dashboard` (`python -m aigate.dashboard`), `services.Console` como fachada
+  probada sin Streamlit; `operations.Journal` para cualquier operación de red nueva;
+  `verification.run` como verificación de conectividad (evidencias en `$AIGATE_CONSOLE_DIR/evidence`).
+- Fuentes: `services.available_sources`/`load_traffic` (fixture, fichero E6, replay del
+  inventario) y `services.monitor`/`simulate` = `api.run_*`. La ingesta PCAP/PCAPNG → Zeek →
+  inventario para una demo reproducible es de E9.
+- Laboratorio sin sudo reproducible: `scripts/e8_userns_lab.py walkthrough|serve`.
+- Sistema de diseño reutilizable: `theme.py` + `aigate.css` (`docs/DESIGN_SYSTEM.md`).
 
 ## DECISIONES
 
-P-26…P-31 (E7) y **P-32…P-34** (E7.1) son **propuestas pendientes de aprobación**
-(`docs/DECISIONS.md`). Se preservan D-039 y D-041…D-046.
+P-26…P-31 (E7), P-32…P-34 (E7.1) y **P-35…P-40** (E8) son **propuestas pendientes de aprobación**
+(`docs/DECISIONS.md`). Se preservan D-039 y D-041…D-046. La integración del código no aprueba las
+propuestas.
 
 ## PROBLEMAS Y LÍMITES CONOCIDOS
 
 | # | Límite | Impacto |
 |---|---|---|
-| 1 | Validación privilegiada no ejecutada (el agente no tiene sudo) | E7 no puede cerrarse |
-| 2 | Escenarios adversos (fallos inyectados, namespace sustituido, tabla ajena, estado legado) solo en userns | El código es el mismo; la configuración real es de root |
-| 3 | El filtro afecta a todo proceso del namespace | Enumerado en `scope` |
-| 4 | Dedupe de `request_id` limitada a 500 peticiones mutantes | Un id más antiguo se ejecutaría de nuevo (con token obsoleto → `stale_request`) |
-| 5 | La regla sudo de AIGate no limita otros permisos sudo del usuario | Independientes; no los gestiona el instalador |
-| 6 | `expected_effective` cambia de formato (incompatible con el cliente de E7) | Intencionado; no hay consumidores fuera del repo |
+| 1 | Validación con el helper vía sudo no ejecutada (el agente no tiene sudo) | E7.1 y E8 no se cierran |
+| 2 | El recorrido web con kernel real usa `LocalTransport` en un namespace de usuario | Mismo núcleo `Enforcer`; no prueba sudoers ni la configuración de root |
+| 3 | El filtro afecta a todo proceso del namespace (también el `sleep` que lo mantiene en el laboratorio userns) | Enumerado en cada estado y en la confirmación |
+| 4 | Selectores CSS fijados a `streamlit==1.67.0` | Estilo, no función; repetir el recorrido visual al actualizar |
+| 5 | Derechos de distribución de las texturas sin confirmar | Antes de publicar (E10) |
+| 6 | La consola arranca el fixture HTTP del laboratorio (sin privilegios) al verificar si no responde | Se termina al salir la consola |
+| 7 | Ventana de deduplicación de `request_id` del helper: 500 peticiones mutantes | Heredado de E7.1 |
 
 ## HORAS DE ESTE CICLO
 
-Agente: 2026-12-06 14:24Z → ≈14:58Z (≈0,6 h de reloj, sin contar el contexto previo resumido).
-Humano: no medido. Horas efectivas conocidas: no registradas; saldo acumulado desconocido. Coste 0 €.
+Agente: ≈ 2026-12-06 17:20Z → 18:30Z (≈ 1,2 h de reloj). Humano: no medido. Horas efectivas
+acumuladas del proyecto: no registradas; saldo desconocido. Coste 0 €. Estimación restante para
+cerrar E8: la validación privilegiada (≈ 0,3 h del operador + ≈ 0,3 h del agente).
 
 ## SIGUIENTE ENTREGA
 
-**Entrega 8 — Consola Streamlit**, tras la validación privilegiada, revisión y merge de E7.1.
+**E9 — Validación y demo**, tras la validación privilegiada, la revisión y el merge de E8.
 
 ## PRIMERA ACCIÓN RECOMENDADA (revisor)
 
 ```bash
 cd /home/kali/Development/Firewall/AI-Gate
-git switch entrega-7-correctivo && git status --short
+git switch entrega-8-consola-web && git status --short && git log --oneline -3
 make check
-unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py --out /tmp/e7-corrective-userns.json >/dev/null && echo USERNS_OK
-.venv/bin/python scripts/e7_demo.py extract /tmp/e7-corrective-userns.json
+unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out /tmp/e8.json | tail -3
+make dashboard-lab     # abrir http://127.0.0.1:8599 y seguir docs/DASHBOARD.md §10
 # después, el bloque «VALIDACIÓN PRIVILEGIADA PENDIENTE»
 ```
 
@@ -199,25 +251,29 @@ unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py --out /tmp/e7-corr
 
 ## Historia
 
+- E7.1 integrada en `aebd615` (PR #7; implementación `845d705`).
 - E7 (enforcement) integrada en `0534bde` (PR #6; implementación `b57e3a6`).
 - E6 en `08fc74b` (PR #5), correctivo en `cb7a816`. E5 en `db94b0c`; E4 en `aeac639`.
 
 ## Recuperación del entorno
 
 ```bash
-git switch entrega-7-correctivo
+git switch entrega-8-consola-web
 git status --short --branch
 make check
 ip netns list                        # vacío salvo aigate-e7 durante el ensayo
-sysctl net.ipv4.ip_forward           # 0 (E7 no lo cambia)
-sudo scripts/e7_lab.sh status        # si hay laboratorio
+sysctl net.ipv4.ip_forward           # 0 (E7/E8 no lo cambian)
+pgrep -fa 'e8_userns_lab|streamlit run'   # laboratorio userns: kill <pid de "serve"> lo limpia todo
 ```
 
 ## Reglas para no romper el estado
 
-- No leer ni copiar ficheros de credenciales; no publicar PCAP, logs, artefactos ni `var/policy/`.
+- No leer ni copiar ficheros de credenciales; no publicar PCAP, logs, artefactos, `var/policy/` ni
+  `var/console/`.
 - No editar `/etc/aigate/*`, `/var/lib/aigate-enforcer` ni la copia instalada a mano: reinstalar.
 - No ampliar la regla sudoers ni dar argumentos al helper; no exponer `scripts/e7_lab.sh` a la web.
+- No usar `AIGATE_ENFORCER_TRANSPORT=userns-lab` fuera del laboratorio en namespace de usuario (la
+  consola lo rechaza).
 - No borrar `inet aigate_policy` a mano sin comprobar su comentario `aigate-enforcer agent=…`.
 - No permitir que el ML produzca `BLOCK`/`ALLOW` (D-039) ni traducir reglas `monitor_only`.
 - No registrar en `DECISIONS.md` como aprobado nada que no lo esté.

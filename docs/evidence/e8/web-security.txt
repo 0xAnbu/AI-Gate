@@ -1,0 +1,14 @@
+# E8 — comprobación de la superficie web (make dashboard, 2026-12-06T18:04:21Z)
+## WebSocket (101 = aceptado, 403 = rechazado)
+101  host=127.0.0.1:8501 origin=http://127.0.0.1:8501
+403  host=evil.example:8501 origin=http://evil.example:8501
+403  host=127.0.0.1:8501 origin=http://evil.example
+## API de agentes de Streamlit
+403
+## Escucha y usuario
+LISTEN 127.0.0.1:8501
+kali ~/Development/Firewall/AI-Gate/.venv/bin/python -m streamlit run ~/Development/Firewall/AI-Gate/src/aigate/dashboard/app.py --server.address 127.0.0.1 --server.port 8501
+## Textura servida localmente
+200 image/webp 574676 bytes
+## Peticiones del navegador durante el recorrido (Chromium, consola de laboratorio en 127.0.0.1:8599)
+200 peticiones registradas: 188 a 127.0.0.1:8599, 12 data: (iconos SVG en CSS); 0 a otros hosts.

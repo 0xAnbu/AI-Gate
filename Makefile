@@ -2,7 +2,7 @@ PYTHON ?= .venv/bin/python
 RUFF ?= .venv/bin/ruff
 PRE_COMMIT ?= .venv/bin/pre-commit
 
-.PHONY: install install-dev lint format format-check test check features train pre-commit-install pre-commit clean
+.PHONY: install install-dev lint format format-check test check features train dashboard dashboard-lab pre-commit-install pre-commit clean
 
 install:
 	$(PYTHON) -m pip install -e .
@@ -32,6 +32,14 @@ features:
 # Modelo E5 desde el artefacto de features. Publica el bundle privado en models/flow-classifier/.
 train:
 	$(PYTHON) -m aigate.models.train $(TRAIN_ARGS)
+
+# Consola web E8 en 127.0.0.1:8501, como usuario ordinario (sin helper, modelo ni corpus: MONITOR/SIMULATE).
+dashboard:
+	$(PYTHON) -m aigate.dashboard $(DASHBOARD_ARGS)
+
+# Consola E8 dentro del laboratorio userns sin sudo (kernel y nft reales): http://127.0.0.1:8599
+dashboard-lab:
+	$(PYTHON) scripts/e8_userns_lab.py serve --port 8599
 
 pre-commit-install:
 	$(PRE_COMMIT) install

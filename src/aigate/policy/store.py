@@ -370,10 +370,7 @@ class PolicyStore:
         with self._locked(True):
             state = self._read_state()
             draft = state["draft"]
-            if expected_version is not None and expected_version != draft["version"]:
-                raise RevisionConflict(
-                    f"borrador en versión {draft['version']}, se esperaba {expected_version}"
-                )
+            self._check_version(state, expected_version)
             rules = change([dict(r) for r in draft["rules"]])
             state["draft"] = {
                 "base": draft["base"],
@@ -476,6 +473,12 @@ class PolicyStore:
                 "otro escritor guardó antes; revisa el borrador y vuelve a intentarlo"
             )
 
+    @staticmethod
+    def _check_version(state: dict[str, Any], expected_version: int | None) -> None:
+        version = state["draft"]["version"]
+        if expected_version is not None and expected_version != version:
+            raise RevisionConflict(f"borrador en versión {version}, se esperaba {expected_version}")
+
     def save_draft(
         self,
         message: str,
@@ -493,10 +496,7 @@ class PolicyStore:
             draft = state["draft"]
             base = draft["base"] if expected_head == FROM_DRAFT_BASE else expected_head
             self._check_head(state, base)
-            if expected_version is not None and expected_version != draft["version"]:
-                raise RevisionConflict(
-                    f"borrador en versión {draft['version']}, se esperaba {expected_version}"
-                )
+            self._check_version(state, expected_version)
             report = validate_rules(draft["rules"])
             if not report.ok:
                 raise RuleValidationError(report.errors)
@@ -517,11 +517,23 @@ class PolicyStore:
             self._check_head(state, expected_head)
             return self._commit(state, [r.to_dict() for r in report.rules], message, None)
 
-    def restore(self, revision_id: str, expected_head: str | None, message: str = "") -> Revision:
-        """Logical restore: publish a new revision with the rules of ``revision_id``."""
+    def restore(
+        self,
+        revision_id: str,
+        expected_head: str | None,
+        message: str = "",
+        expected_version: int | None = None,
+    ) -> Revision:
+        """Logical restore: publish a new revision with the rules of ``revision_id``.
+
+        Sustituye el borrador. ``expected_version`` (la versión del borrador que vio el
+        operador) se comprueba en el mismo bloqueo que ``expected_head``: una pestaña
+        antigua no descarta cambios pendientes guardados después (correctivo E8-C02).
+        """
         with self._locked(True):
             state = self._read_state()
             self._check_head(state, expected_head)
+            self._check_version(state, expected_version)
             if not _REV_RE.match(revision_id) or int(revision_id[1:]) > state["seq"]:
                 raise StoreError(f"revisión {revision_id} no publicada")
             source = self._load_revision(revision_id)

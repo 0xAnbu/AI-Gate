@@ -12,7 +12,10 @@ No es un detector universal de tráfico generado por IA. Es un gateway experimen
 - **Entrega 4 — Features:** **integrada.** Once features por flujo con ventanas de 60 s y artefacto privado reproducible (`make features`, [`docs/FEATURES.md`](docs/FEATURES.md)).
 - **Entrega 5 — Modelo:** **integrada** (PR #4, `db94b0c`). Random forest con pesos por sesión elegido en desarrollo; test por sesiones: FPR 29/88, FNR 5/271, ROC-AUC 0,963; no generaliza a un proveedor no visto. Bundle privado e inferencia por CLI (`make train`, [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md)). Procedimiento manual de datos y modelo en [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md).
 - **Entrega 6 — Motor de políticas:** **integrada** (PR #5, `08fc74b`; correctivo en `cb7a816`). Reglas whitelist/blacklist/deterministas/ML (D-039) con validación por campo, evaluación explicable (MONITOR), simulación entre revisiones (SIMULATE), plan de traducibilidad para E7 que excluye bloqueos en conflicto con excepciones no representables, y almacén de revisiones con historial y restauración (`python -m aigate.policy`, [`docs/POLICY.md`](docs/POLICY.md)).
-- **Entrega 7 — Enforcement:** **integrada** (PR #6, `0534bde`); **correctivo E7.1 implementado, validación privilegiada pendiente.** Un helper mínimo propiedad de root, invocado por una regla sudo sin argumentos, aplica el plan de una revisión guardada como tabla nftables propia en el namespace del agente, acredita en vivo el agente y su namespace, verifica, registra y permite rollback y cleanup. E7.1 fija y vincula el namespace en cada petición (nunca el host, nunca una tabla ajena), añade un token de generación, `request_id` ligado al contenido, `rebind` explícito y la versión del helper en cada respuesta. Fachada sin privilegios para E8 en `aigate.enforcement.client`; recorrido y escenarios adversos verdes con kernel real en un namespace de usuario ([`docs/POLICY.md`](docs/POLICY.md) §10, [`docs/HANDOFF.md`](docs/HANDOFF.md)).
+- **Entrega 7 — Enforcement:** **integrada** (PR #6, `0534bde`); **correctivo E7.1 integrado** (PR #7, `aebd615`); **validación con el helper instalado vía sudo pendiente del operador.** Un helper mínimo propiedad de root, invocado por una regla sudo sin argumentos, aplica el plan de una revisión guardada como tabla nftables propia en el namespace del agente, acredita en vivo el agente y su namespace, verifica, registra y permite rollback y cleanup. E7.1 fija y vincula el namespace en cada petición (nunca el host, nunca una tabla ajena), añade un token de generación, `request_id` ligado al contenido, `rebind` explícito y la versión del helper en cada respuesta. Fachada sin privilegios para E8 en `aigate.enforcement.client`; recorrido y escenarios adversos verdes con kernel real en un namespace de usuario ([`docs/POLICY.md`](docs/POLICY.md) §10, [`docs/HANDOFF.md`](docs/HANDOFF.md)).
+- **Entrega 8 — Consola web:** **implementada en `entrega-8-consola-web`; validación privilegiada pendiente.** Consola Streamlit con la identidad visual «Abrigo burdeos» (texturas originales del prototipo): vista **Tráfico** (fuentes, MONITOR, filtros, detalle explicable, replay) y vista **Reglas** (editor de whitelist/blacklist, revisiones con precondiciones, simulación, plan, aplicación confirmada e idempotente, verificación independiente, rollback e historial). Recorrido completo probado en navegador real contra kernel y nftables reales en un namespace de usuario ([`docs/DASHBOARD.md`](docs/DASHBOARD.md), [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md)).
+
+![Consola E8 — Reglas: excepción y bloqueo verificados](docs/evidence/e8/11-aplicada-bloqueo-verificado.webp)
 
 La documentación detallada del estado está en [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) y [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
@@ -143,7 +146,8 @@ aigate/
 │   ├── features/__init__.py # Extracción de características
 │   ├── models/__init__.py  # Entrenamiento, predicción y serialización
 │   ├── policy/             # Motor de políticas E6: rules, events, engine, store, api, CLI
-│   └── enforcement/        # E7: nft, scope, helper (root, stdlib), client (E8), demo
+│   ├── enforcement/        # E7: nft, scope, helper (root, stdlib), client (E8), demo
+│   └── dashboard/          # E8: consola Streamlit (app, traffic, rules, services, operations, verification, theme)
 ├── tests/
 │   ├── __init__.py
 │   └── unit/
@@ -209,6 +213,9 @@ make train                          # modelo E5 en models/flow-classifier/ (priv
 python -m aigate.models.inference --describe                  # versión, umbral y errores de test del modelo
 python -m aigate.models.inference --input flows.tsv           # score y clase por flujo (TSV con las 11 features)
 python -m aigate.policy --help                                # motor de políticas E6; recorrido en docs/POLICY.md §8
+make dashboard                                                # consola web E8 en http://127.0.0.1:8501 (usuario ordinario)
+make dashboard-lab                                            # consola E8 en el laboratorio userns (kernel real, sin sudo): http://127.0.0.1:8599
+unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out e8.json  # recorrido E8 sin navegador
 unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py  # E7 con kernel real, sin sudo
 .venv/bin/python scripts/e7_demo.py preflight                 # E7 tras sudo scripts/enforcer_install.sh install y e7_lab.sh up
 .venv/bin/python scripts/e7_demo.py extract EVIDENCIA.json     # resumen de una evidencia guardada, sin re-ejecutar
@@ -253,6 +260,8 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - [`docs/FEATURES.md`](docs/FEATURES.md) — contrato de las once features y del artefacto E4.
 - [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — modelo E5: protocolo, métricas, limitaciones y contrato de inferencia.
 - [`docs/POLICY.md`](docs/POLICY.md) — motor de políticas E6 (reglas, precedencia, evidencia, traducibilidad, revisiones, CLI) y aplicación E7 en el namespace del agente (§10).
+- [`docs/DASHBOARD.md`](docs/DASHBOARD.md) — consola web E8: arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación y pruebas.
+- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — sistema de diseño «Abrigo burdeos»: texturas, tokens, superficies, estados, contraste y selectores de Streamlit.
 - [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md) — pasos reproducibles a mano desde las capturas hasta el modelo.
 - [`docs/HANDOFF.md`](docs/HANDOFF.md) — punto de reanudación y recuperación del entorno.
 

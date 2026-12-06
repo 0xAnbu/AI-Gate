@@ -5,8 +5,8 @@
 > Documento persistente de contexto. Debe permitir retomar el proyecto sin depender del historial de conversaciones.
 >
 > Última actualización: 2026-12-06
-> Entrega en curso: 7 — Enforcement en el namespace del agente (implementación lista; validación privilegiada pendiente). E6 y su correctivo integrados en `cb7a816`.
-> Estado: Entrega 5 integrada (PR #4, `db94b0c`): RF con pesos por sesión, test congelado (FPR 29/88, FNR 5/271), bundle privado `models/flow-classifier/` e inferencia verificada (`docs/MODEL_CARD.md`). Entrega 6 ejecutada en la rama `entrega-6-motor-de-politicas`: motor común de CLI y futura consola (`src/aigate/policy/`, `python -m aigate.policy`, `docs/POLICY.md`) con validación por campo, precedencia, evidencia ausente → REVIEW, ML solo ALERT/REVIEW (D-039), simulación entre revisiones, plan de aplicabilidad para E7 y almacén de revisiones atómico con conflictos. Sin efectos de red. ISCXVPN2016 (3.3) sigue pendiente de decisión.
+> Entrega en curso: 8 — Consola web operativa con identidad visual «Abrigo burdeos» (rama `entrega-8-consola-web` sobre `main` `aebd615`; implementada, validada con kernel real en namespace de usuario y navegador real; validación con el helper instalado vía sudo pendiente del operador). E7 (`0534bde`) y su correctivo E7.1 (`aebd615`, PR #7) integrados.
+> Estado: E5 integrada (PR #4, `db94b0c`): RF con pesos por sesión, test congelado (FPR 29/88, FNR 5/271), bundle privado e inferencia verificada (`docs/MODEL_CARD.md`). E6 integrada (`08fc74b`, correctivo `cb7a816`): motor común de CLI y consola (`docs/POLICY.md`). E7/E7.1: helper privilegiado mínimo y fachada `aigate.enforcement.client` (`docs/POLICY.md` §10). E8: consola Streamlit sobre esos contratos (`docs/DASHBOARD.md`, `docs/DESIGN_SYSTEM.md`). ISCXVPN2016 (3.3) sigue pendiente de decisión.
 
 ---
 
@@ -84,14 +84,14 @@ AGENTE / HUMANO / AUTOMATIZACIÓN
 | `features/` | Parseo de registros Zeek, agregación temporal y cálculo de variables. | Implementado: contrato de 11 features (`schema.py`), parser endurecido (`zeek.py`), ventanas cerradas de 60 s alineadas (`windows.py`), dirección como QA (`direction.py`), `X`/`y`/`groups` (`dataset.py`), QA (`quality.py`) y artefacto atómico releíble (`export.py`, `make features`). Ver `docs/FEATURES.md`. |
 | `models/` | Entrenamiento, evaluación, carga y serialización de modelos. | Implementado (E5): protocolo y métricas (`evaluation.py`), entrenamiento y publicación atómica del bundle (`train.py`, `make train`), carga verificada y predicción con CLI (`inference.py`). Ver `docs/MODEL_CARD.md`. |
 | `policy/` | Whitelist, blacklist, reglas deterministas, umbrales y decisiones explicables. | Implementado (E6): `rules.py` (contrato y validación), `events.py` (eventos, replay Zeek, SNI/Host separados, scores E5 por `event_id`), `engine.py` (MONITOR, SIMULATE, traducibilidad para E7), `store.py` (borrador, revisiones, historial, restauración), `api.py` y CLI `python -m aigate.policy`. Decisiones D-041…D-046. Ver `docs/POLICY.md`. |
-| `enforcement/` | Traducción de decisiones a nftables y gestión de namespaces. | Implementado (E7, integrado en `0534bde`; correctivo E7.1 sin commitear): `nft.py` (plan tipado → transacción y verificación), `scope.py` (acreditación del agente y su namespace), `helper.py` (núcleo privilegiado tras una regla sudo sin argumentos: namespace fijado y vinculado, token de generación, `request_id` con huella, recuperación que no toca lo ajeno, `rebind`), `client.py` (fachada para E8) y `demo.py` (recorrido). Propuestas P-26…P-34. Ver `docs/POLICY.md` §10. |
+| `enforcement/` | Traducción de decisiones a nftables y gestión de namespaces. | Implementado (E7 en `0534bde`; correctivo E7.1 en `aebd615`, PR #7; validación con sudo pendiente): `nft.py` (plan tipado → transacción y verificación), `scope.py` (acreditación del agente y su namespace), `helper.py` (núcleo privilegiado tras una regla sudo sin argumentos: namespace fijado y vinculado, token de generación, `request_id` con huella, recuperación que no toca lo ajeno, `rebind`), `client.py` (fachada para E8) y `demo.py` (recorrido; `counters`/`start_servers` reutilizados por E8). Propuestas P-26…P-34. Ver `docs/POLICY.md` §10. |
 | `config/` | Configuración YAML del gateway y de las políticas. | Directorio vacío. |
 | `data/` | Capturas originales, datos derivados, datasets externos, datos intermedios, manifiestos y workspaces de sesión. | 40 capturas propias y 8 de control en `raw/`, 52 sesiones con logs Zeek en `processed/`, 44 manifiestos v1 en `manifests/`; `external/` e `interim/` vacíos. |
 | `models/` (raíz) | Artefactos serializados. | `flow-classifier/` privado (ignorado por Git), generado por `make train`. |
 | `scripts/` | Automatización de laboratorio y escenarios. | `lab_session.sh`, `capture_session.sh`, `_write_capture_manifest.py` y `dataset.sh` usados para generar las 44 sesiones del inventario. |
 | `fixtures/` | Prompts, workspace inicial y servidor local de F3. | Implementado y con 3 tests del servidor. |
 | `tests/` | Tests unitarios, de integración, de pipeline, de políticas y de firewall. | 25 tests: 10 de infraestructura, 12 del manifiesto y 3 del fixture local. |
-| Dashboard Streamlit | Monitorización de resultados. | No iniciado. |
+| `dashboard/` | Consola web: monitorización, gestión de reglas y aplicación verificable. | Implementado (E8, rama `entrega-8-consola-web`): `app.py` (navegación), `traffic.py` y `rules.py` (vistas), `services.py` (única integración con E5/E6/E7.1), `operations.py` (confirmaciones y operaciones persistentes e idempotentes), `verification.py` (sondas fijas y veredicto correlacionado), `theme.py` + `aigate.css` + `static/` (sistema visual Abrigo). `make dashboard`. Propuestas P-35…P-40. Ver `docs/DASHBOARD.md` y `docs/DESIGN_SYSTEM.md`. |
 
 ### 3.2. Invariantes de diseño
 
@@ -260,7 +260,9 @@ La recogida del 2026-12-01 añade `DATASET_CARD.md` con datos reales y D-021. La
 - `docs/DATA_CAPTURE.md` — diseño experimental del dataset (Entrega 3): clientes, costes, aislamiento, captura, escenarios, etiquetado, manifiestos y riesgos.
 - `docs/DATA_PROCESS.md` — pasos reproducibles desde las capturas aceptadas hasta el artefacto de features (cierre de E3 y Entrega 4) y el modelo (Entrega 5, §12): `sanitize_dataset.py`, `make features`, `make train`, inferencia y verificación.
 - `docs/MODEL_CARD.md` — modelo de E5: protocolo, métricas, D-036, proveedor no visto, limitaciones y contrato para E6.
-- `docs/POLICY.md` — motor de políticas de E6: reglas, precedencia, evidencia y ámbito, aplicabilidad para E7, simulación, revisiones y CLI.
+- `docs/POLICY.md` — motor de políticas de E6: reglas, precedencia, evidencia y ámbito, aplicabilidad para E7, simulación, revisiones y CLI; aplicación E7/E7.1 (§10) y su consumo desde la consola (§11).
+- `docs/DASHBOARD.md` — consola web E8: arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación, pruebas y limitaciones.
+- `docs/DESIGN_SYSTEM.md` — identidad visual «Abrigo burdeos»: texturas originales y hashes, tokens, superficies, estados, contraste, anchos y selectores de Streamlit.
 - `docs/HANDOFF.md` — reanudación y recuperación del entorno.
 - `README.md` — presentación, estructura, instalación y estado.
 - `context/MASTER-PROMPT.md` — prompt maestro del proyecto.

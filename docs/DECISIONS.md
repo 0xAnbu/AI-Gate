@@ -1051,14 +1051,29 @@ en parte por P-32 y P-33** (correctivo E7.1). Detalle técnico en `docs/POLICY.m
 
 ### Propuestas del correctivo E7.1 — pendientes de aprobación
 
-**Fecha:** 2026-12-06. **Estado:** implementadas en la rama `entrega-7-correctivo` (sin commitear) y
-**pendientes de aprobación**; validación privilegiada pendiente.
+**Fecha:** 2026-12-06. **Estado:** integradas en `main` `aebd615` (PR #7, implementación `845d705`) y
+**pendientes de aprobación**; validación privilegiada con sudo pendiente (ver `docs/HANDOFF.md`).
+La integración del código no aprueba las propuestas.
 
 | ID | Propuesta | Motivo |
 |---|---|---|
 | P-32 | **Token de generación y vínculo de namespace:** `expected_effective = {epoch, generation, revision, digest}`; `generation` +1 solo por transición confirmada (apply/rollback/cleanup con éxito, reconciliación confirmada, rebind). El estado persiste `binding.netns_id` y cada `pending` su `netns_id`; namespace distinto → `recovery = netns_changed` sin escribir nada; operación explícita `rebind` (acredita al agente en el namespace actual, solo retira una tabla propia, no instala). Host rechazado en todas las operaciones | Cierra ABA (E7-C02) y la recuperación en el namespace equivocado o en el host (E7-C01) |
 | P-33 | **`request_id` ligado a la huella de la petición:** registro `accepted` junto con `pending` antes del kernel, `done` con su respuesta; mismo id + otra huella → `request_id_conflict`; repetición → respuesta histórica marcada (`replayed`, `historical`) más el bloque `current`; ventana de 500 peticiones | Cierra E7-C03: un reintento nunca oculta una petición distinta ni confunde histórico con actual |
 | P-34 | **Recuperación con propiedad y versión del helper:** una tabla `aigate_policy` ajena nunca se borra ni se sobrescribe (`recovery = foreign_table`); restauración no verificable → `failed_unverified` + `restore_unverified`; cada error y recuperación lleva `action`; cada respuesta lleva `helper_version` (huella de `nft.py`, `scope.py`, `helper.py`) para comparar instalada ↔ checkout; `enforcer.version` en la instalación; estado de E7 (formato 1) migrado sin inventar namespace (`legacy_unbound` → rebind) | Cierra E7-C01 (tabla ajena) y deja trazable qué código privilegiado produjo cada evidencia |
+
+### Propuestas de E8 — pendientes de aprobación
+
+**Fecha:** 2026-12-06. **Estado:** implementadas en la rama `entrega-8-consola-web` y **pendientes de
+aprobación**; no son decisiones aceptadas. Detalle en `docs/DASHBOARD.md` y `docs/DESIGN_SYSTEM.md`.
+
+| ID | Propuesta | Motivo |
+|---|---|---|
+| P-35 | **Registro persistente de operaciones de la consola** (`var/console` o `$AIGATE_CONSOLE_DIR`, 0700): una confirmación guarda la petición exacta (`request_id = e8-<id>`, token mostrado) y se consume una sola vez bajo `flock`; la operación existe en disco antes del primer envío; reintentar = reenviar la misma petición por acción explícita; con una operación sin resolver no se acepta otra confirmación | Doble clic, rerun, recarga, dos sesiones, reinicio y timeout sin segunda transición, sin depender de `st.session_state` (E8-C03) |
+| P-36 | **Revisión efectiva reconciliada = id + digest + huella del plan** del mismo agente; si no, externa/discrepante/no reconciliada y APPLY deshabilitado | Un id `rNNNN` no identifica una revisión entre almacenes (E8-C05) |
+| P-37 | **«Bloqueo verificado»** exige token estable durante la sonda, revisión reconciliada, kernel coherente, agente e hijo con timeout, control externo conectado al mismo destino, contador del drop creciente y línea base previa; si el token cambia, evidencia inconclusa | Un fallo de conexión o un contador aislados no prueban el bloqueo (E8-C06) |
+| P-38 | **Superficie web**: Streamlit solo en loopback, `allowedHosts` 127.0.0.1/localhost, XSRF/CORS activos, API de agentes desactivada, sin telemetría; transporte `sudo` por defecto y `userns-lab` (núcleo en proceso) solo dentro de un namespace de usuario para el laboratorio sin sudo | Autoridad mínima y DNS rebinding; laboratorio reproducible sin privilegios sin abrir un camino genérico |
+| P-39 | **Identidad visual Abrigo**: texturas originales extraídas del HTML (dos WebP byte a byte; el PNG de las tarjetas a WebP q95, PSNR 40,2 dB, por el límite de 1 MiB), servidas con `enableStaticServing`; tablas HTML del prototipo en vez de `st.dataframe`; iconos como máscaras CSS; selectores internos fijados a `streamlit==1.67.0` | Fidelidad al prototipo sin peticiones externas ni Base64 repetido |
+| P-40 | **`PolicyStore.restore(..., expected_version)`** comprobado en el mismo bloqueo que `expected_head` (CLI `restore --expect-version`) | Una pestaña antigua no puede descartar cambios pendientes del borrador (E8-C02) |
 
 ---
 
