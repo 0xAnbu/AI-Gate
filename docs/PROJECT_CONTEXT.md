@@ -5,7 +5,7 @@
 > Documento persistente de contexto. Debe permitir retomar el proyecto sin depender del historial de conversaciones.
 >
 > Última actualización: 2026-12-06
-> Entrega en curso: correctivo de E6 — el plan para E7 respeta las excepciones previas (ejecutado, pendiente de revisión). E6 integrada en `08fc74b` (PR #5).
+> Entrega en curso: 7 — Enforcement en el namespace del agente (implementación lista; validación privilegiada pendiente). E6 y su correctivo integrados en `cb7a816`.
 > Estado: Entrega 5 integrada (PR #4, `db94b0c`): RF con pesos por sesión, test congelado (FPR 29/88, FNR 5/271), bundle privado `models/flow-classifier/` e inferencia verificada (`docs/MODEL_CARD.md`). Entrega 6 ejecutada en la rama `entrega-6-motor-de-politicas`: motor común de CLI y futura consola (`src/aigate/policy/`, `python -m aigate.policy`, `docs/POLICY.md`) con validación por campo, precedencia, evidencia ausente → REVIEW, ML solo ALERT/REVIEW (D-039), simulación entre revisiones, plan de aplicabilidad para E7 y almacén de revisiones atómico con conflictos. Sin efectos de red. ISCXVPN2016 (3.3) sigue pendiente de decisión.
 
 ---
@@ -84,7 +84,7 @@ AGENTE / HUMANO / AUTOMATIZACIÓN
 | `features/` | Parseo de registros Zeek, agregación temporal y cálculo de variables. | Implementado: contrato de 11 features (`schema.py`), parser endurecido (`zeek.py`), ventanas cerradas de 60 s alineadas (`windows.py`), dirección como QA (`direction.py`), `X`/`y`/`groups` (`dataset.py`), QA (`quality.py`) y artefacto atómico releíble (`export.py`, `make features`). Ver `docs/FEATURES.md`. |
 | `models/` | Entrenamiento, evaluación, carga y serialización de modelos. | Implementado (E5): protocolo y métricas (`evaluation.py`), entrenamiento y publicación atómica del bundle (`train.py`, `make train`), carga verificada y predicción con CLI (`inference.py`). Ver `docs/MODEL_CARD.md`. |
 | `policy/` | Whitelist, blacklist, reglas deterministas, umbrales y decisiones explicables. | Implementado (E6): `rules.py` (contrato y validación), `events.py` (eventos, replay Zeek, SNI/Host separados, scores E5 por `event_id`), `engine.py` (MONITOR, SIMULATE, traducibilidad para E7), `store.py` (borrador, revisiones, historial, restauración), `api.py` y CLI `python -m aigate.policy`. Decisiones D-041…D-046. Ver `docs/POLICY.md`. |
-| `enforcement/` | Traducción de decisiones a nftables y gestión de namespaces. | Paquete importable con `__init__.py`; sin implementación. |
+| `enforcement/` | Traducción de decisiones a nftables y gestión de namespaces. | Implementado (E7): `nft.py` (plan tipado → transacción y verificación), `scope.py` (acreditación del agente y su namespace), `helper.py` (núcleo privilegiado tras una regla sudo sin argumentos), `client.py` (fachada para E8) y `demo.py` (recorrido). Propuestas P-26…P-31. Ver `docs/POLICY.md` §10. |
 | `config/` | Configuración YAML del gateway y de las políticas. | Directorio vacío. |
 | `data/` | Capturas originales, datos derivados, datasets externos, datos intermedios, manifiestos y workspaces de sesión. | 40 capturas propias y 8 de control en `raw/`, 52 sesiones con logs Zeek en `processed/`, 44 manifiestos v1 en `manifests/`; `external/` e `interim/` vacíos. |
 | `models/` (raíz) | Artefactos serializados. | `flow-classifier/` privado (ignorado por Git), generado por `make train`. |
