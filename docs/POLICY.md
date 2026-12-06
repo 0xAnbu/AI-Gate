@@ -165,12 +165,36 @@ uid), `observed`, `scope` con procedencia, `ml`, `revision`, `action`, `basis`
 `summary` resume `translatable` (en orden de instalación), `monitor_only` (con el motivo de cada regla)
 y `not_required`.
 
-**Conflicto.** Un BLOCK traducible se excluye del plan (`monitor_only`) si una regla no-BLOCK que lo
-precede solapa con él y no es representable (p. ej. whitelist por SNI sobre una blacklist por IP):
-instalar el drop bloquearía tráfico que la política no bloquea. Si la excepción es representable,
-pasa a `translatable` con verdict `accept` y `before: [<drop>]`; `install_order` pone los accept antes
-que los drop. El plan depende de la revisión, no de los eventos: un replay sin ejemplos de la excepción
-(solo `otro.example`) sigue mostrando el impedimento.
+**Conflicto.** Para cada BLOCK traducible se examinan, en orden de precedencia, las reglas no-BLOCK
+habilitadas que lo preceden y solapan con él. Una regla previa solo es una **excepción representable**
+si cumple a la vez las tres condiciones de D-044:
+
+| Condición | Si falla (`conflicts[].obstacles`) |
+|---|---|
+| Acción `ALLOW` | `acción REVIEW/ALERT: solo monitorización, no se instala como accept` |
+| Ámbito `agent:<nombre>` igual al del bloqueo | `scope any: sin punto de aplicación en el namespace` / `ámbito … distinto de …` |
+| Selectores traducibles | límites de dominio, categoría, ML o dirección |
+
+Si alguna regla previa falla, el BLOCK queda `monitor_only`, sin `conditions` ni `exceptions`, con la
+regla en `conflicts` (`rule_id`, `action`, `obstacles`, `reason`) y fuera de `install_order`: instalar
+el drop alcanzaría tráfico que la política resuelve con otra acción. Si todas son representables,
+cada una pasa a `translatable` con verdict `accept`, el mismo agente y `before: [<drop>]`, y
+`install_order` pone los accept antes que los drop. Los bloqueos independientes (sin solapamiento) no
+se ven afectados, y una regla deshabilitada no causa conflicto. El plan depende de la revisión, no de
+los eventos: un replay sin ejemplos de la excepción (solo `otro.example`) sigue mostrando el
+impedimento. `assess_revision` comprueba estos invariantes antes de devolver el plan.
+
+Efecto visible para el operador (fixture de puerto con variantes, correctivo E6):
+
+| Revisión | MONITOR (8443 / 443 / referencia) | Plan |
+|---|---|---|
+| Original: whitelist 8443 + blacklist | ALLOW / BLOCK / ALLOW por defecto | `install_order [wl-lab-8443 (accept), bl-lab-dst (drop)]`, ambos `lab-agent` |
+| A: 8443 `deterministic REVIEW` (o `ALERT`) prioridad 1 + `deterministic BLOCK` prioridad 100 | REVIEW (o ALERT) / BLOCK / ALLOW | `bl-lab-dst` `monitor_only`, conflicto con `wl-lab-8443` por su acción; `install_order []` |
+| B: whitelist 8443 con `scope: any` | ALLOW / BLOCK / ALLOW | ambas `monitor_only`, conflicto por `scope any`; ninguna condición con agente nulo; `install_order []` |
+
+En A y B la decisión lógica de 443 sigue siendo BLOCK, pero `enforcement.translatable` es `false` y
+los impedimentos nombran la regla conflictiva; la vista `--format text monitor` lo muestra en la línea
+«filtro de red».
 
 Regla BLOCK sin `direction`: queda `translatable` con la limitación explícita de que E7 solo hará
 cumplir conexiones nuevas salientes; un evento con otra dirección muestra `translatable: false`.

@@ -123,6 +123,12 @@ def _text(command: str, result: Any) -> str:
                 f"{_flow(d)} scope={d['scope']['agent']}/{d['scope']['provenance']}"
             )
             lines.append(f"    motivo: {d['reason']}")
+            enforcement = d["enforcement"]
+            if d["rule_id"] and d["basis"] == "rule":
+                lines.append(
+                    f"    filtro de red: {enforcement['meaning']} · {enforcement['state']}"
+                    + ("" if enforcement["translatable"] else f" · {enforcement['impediments'][1]}")
+                )
     elif command == "simulate":
         t = result["totals"]
         lines.append(

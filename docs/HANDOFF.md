@@ -1,19 +1,100 @@
 # HANDOFF — AIGate
 
-> Punto exacto de reanudación tras ejecutar la Entrega 6.
+> Punto exacto de reanudación tras el correctivo de E6 (plan para E7 y excepciones).
 >
 > Actualizado: 2026-12-06
-> Repositorio: `/home/kali/Development/Firewall/AI-Gate`
+> Repositorio: worktree `/home/kali/Development/Firewall/AI-Gate-e6c` (rama
+> `correctivo-e6-plan-excepciones`). El checkout principal `/home/kali/Development/Firewall/AI-Gate`
+> cambió de rama a `main` (`db94b0c`, detrás de `origin/main`) por otro proceso durante el ciclo; no se
+> tocó su contenido.
 
 ---
 
-## ENTREGA ACTUAL
+## ENTREGA ACTUAL — CORRECTIVO E6
 
-**Entrega 6 — Motor de políticas, simulación y revisiones: ejecutada, pendiente de revisión.**
-No se ha empezado la Entrega 7.
+**Correctivo E6 — respetar las excepciones al generar el plan para E7: ejecutado, pendiente de
+revisión.** No se ha empezado la Entrega 7.
 
-Base: `main` en `db94b0c` (merge del PR #4; E5 = `6045ed3`). Rama `entrega-6-motor-de-politicas`
-creada en esa base, **todo sin commitear** (commit, push, PR y merge corresponden al usuario).
+Base: `main` = `08fc74b` (merge del PR #5, E6 = `b1147c1`, mismo árbol). **Todo sin commitear**
+(commit, push, PR y merge corresponden al usuario).
+
+### Defecto
+
+`engine.assess_revision()` decidía si una regla previa solapada era excepción mirando solo los límites
+de selectores. Una regla previa `REVIEW`/`ALERT` o con `scope: any` pasaba como excepción: el plan
+instalaba el `drop` sin `accept` (caso A) o con un `accept` de `agent: None` (caso B).
+
+### Cambio
+
+- `engine._exception_obstacles(higher, block, limits)`: una regla previa solo es excepción
+  representable si es `ALLOW`, con `agent:<nombre>` igual al del bloqueo y selectores traducibles
+  (D-044). Si no, el `drop` queda `monitor_only`, sin `conditions` ni `exceptions`, con
+  `conflicts[] = {rule_id, action, obstacles, reason}`, fuera de `install_order`.
+- `engine._conditions` rechaza un agente nulo; `engine._check_plan` valida los invariantes del plan
+  (orden, excepciones previas del mismo agente, `summary` = `install_order`) antes de devolverlo.
+- Los impedimentos por evento incluyen el motivo del conflicto; `--format text monitor` muestra una
+  línea «filtro de red» que separa la decisión lógica de su traducibilidad.
+- `docs/POLICY.md` §5: condiciones de excepción, conflictos y tabla con el efecto visible.
+
+### Antes / después (CLI, almacén temporal, misma revisión guardada, `events-port.json`)
+
+| Caso | MONITOR 8443 / 443 / ref. | Plan antes | Plan después |
+|---|---|---|---|
+| Nominal | ALLOW / BLOCK / ALLOW | `[wl-lab-8443 accept, bl-lab-dst drop]` | igual, ambos `lab-agent` |
+| A (REVIEW y ALERT) | REVIEW·ALERT / BLOCK / ALLOW | `[bl-lab-dst drop]` (excepción fantasma) | `[]`; `bl-lab-dst` `monitor_only`, conflicto `wl-lab-8443` (`acción REVIEW/ALERT`) |
+| B (`scope: any`) | ALLOW / BLOCK / ALLOW | `[wl-lab-8443 accept agent=None, bl-lab-dst drop]` | `[]`; conflicto `scope any`; sin condiciones |
+| Disjunto + A | REVIEW / BLOCK / ALLOW | — | `[bl-otro-destino drop]` |
+| Disjunto + A con la excepción deshabilitada | BLOCK / BLOCK / ALLOW | — | `[bl-otro-destino drop, bl-lab-dst drop]` |
+| SNI + `events-sni-otro.json` | BLOCK | `[]` | `[]` (sin cambios) |
+
+En A la traza de 8443 es: evento sintético → ámbito `historical`/`lab-agent` + selectores →
+`wl-lab-8443` en `r0001` → REVIEW → `bl-lab-dst` excluido con motivo → `not_applied`. 443 sigue
+siendo BLOCK como decisión lógica, con `enforcement.translatable: false`.
+
+### Archivos
+
+```text
+src/aigate/policy/engine.py        # _exception_obstacles, _check_plan, _conditions, impedimentos
+src/aigate/policy/__main__.py      # línea «filtro de red» en --format text monitor
+tests/unit/test_policy_engine.py   # 5 tests nuevos (A ×2, B, disjunto/deshabilitado, nominal)
+tests/unit/test_policy_store.py    # 1 test nuevo por la CLI (caso A sobre revisión guardada)
+docs/{POLICY,PROJECT_CONTEXT,PROJECT_STATUS,HANDOFF}.md, README.md (línea de estado de E6)
+```
+
+### Comandos y resultados
+
+```bash
+.venv/bin/python -m pytest -q tests/unit/test_policy_*.py      # 53 passed
+make check                                                     # 253 passed, 0 skipped; Ruff OK
+pre-commit (hooks del repo sobre los archivos modificados)     # Passed
+git diff --check                                               # sin errores
+# Nuevos tests contra el src de la base (git archive origin/main src): 4 failed, 1 passed (nominal)
+# §7 del prompt por variante: init, import, validate, save, monitor, plan, simulate → exit 0
+```
+
+CI: la del merge base `08fc74b` la reporta el revisor como verde; la del correctivo no existe hasta
+el push. Ninguna prueba necesitó corpus privado, modelo real, Zeek, navegador, sudo ni namespace.
+
+### Horas de este ciclo
+
+Ejecución del agente medida con el reloj del sistema: 2026-12-06 04:53:38Z → 05:03Z, **≈0,16 h**.
+No equivale a horas humanas. Consumo histórico de E1–E6: no registrado; el saldo sobre las 24 h sigue
+pendiente. Coste: 0 €.
+
+### Contrato para E7 (amplía «CONTRATO PARA E7» más abajo)
+
+- Un `drop` solo figura en `install_order` si toda regla previa no-BLOCK que solapa con él es un
+  `accept` instalable: `ALLOW`, mismo `agent:<nombre>`, selectores traducibles, y aparece antes en
+  `install_order`. Si no, el bloqueo es `monitor_only` y `conflicts[]` dice por qué.
+- Ninguna `conditions` instalable tiene `agent` nulo; `summary.translatable == install_order`.
+- `assess_revision` lanza `RuntimeError` si estos invariantes fallan (defecto del motor).
+
+---
+
+## ENTREGA 6 — RELEVO ORIGINAL (histórico, previo al merge en `08fc74b`)
+
+Base de entonces: `main` en `db94b0c` (merge del PR #4; E5 = `6045ed3`). Rama
+`entrega-6-motor-de-politicas`; integrada después por el PR #5.
 
 ## ESTADO
 

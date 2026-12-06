@@ -211,6 +211,8 @@ def _selector_limits(rule: Rule) -> list[str]:
 
 
 def _conditions(rule: Rule, verdict: str) -> dict[str, Any]:
+    if rule.agent is None:
+        raise ValueError(f"{rule.id}: una condición instalable exige un agente concreto")
     m = rule.match.to_dict()
     return {
         "agent": rule.agent,
@@ -219,6 +221,23 @@ def _conditions(rule: Rule, verdict: str) -> dict[str, Any]:
         "verdict": verdict,
         **{k: m[k] for k in ("dst_net", "protocol", "dst_port") if k in m},
     }
+
+
+def _exception_obstacles(higher: Rule, block: Rule, limits: list[str]) -> list[str]:
+    """Why ``higher`` cannot be installed as an ``accept`` that protects ``block``'s traffic.
+
+    Una excepción solo es representable si a la vez (D-044): su acción es ALLOW (ALERT y
+    REVIEW son solo monitorización), su ámbito es el mismo agente concreto que el bloqueo
+    (``scope: any`` no tiene punto de aplicación) y sus selectores son traducibles.
+    """
+    obstacles = []
+    if higher.action != "ALLOW":
+        obstacles.append(f"acción {higher.action}: solo monitorización, no se instala como accept")
+    if higher.scope == SCOPE_ANY:
+        obstacles.append("scope any: sin punto de aplicación en el namespace")
+    elif higher.agent != block.agent:
+        obstacles.append(f"ámbito {higher.scope} distinto de {block.scope}")
+    return obstacles + limits
 
 
 def assess_revision(rules: Sequence[Rule], revision_id: str | None) -> dict[str, Any]:
@@ -251,21 +270,30 @@ def assess_revision(rules: Sequence[Rule], revision_id: str | None) -> dict[str,
                         break
                     if higher.action == "BLOCK" or not rules_overlap(higher, rule):
                         continue
-                    if limits[higher.id]:
+                    obstacles = _exception_obstacles(higher, rule, limits[higher.id])
+                    if obstacles:
                         entry["conflicts"].append(
                             {
                                 "rule_id": higher.id,
-                                "reason": f"{higher.id} ({higher.action}) precede a {rule.id} "
-                                "en tráfico común y no es representable en nftables; instalar "
-                                f"{rule.id} bloquearía tráfico que la política no bloquea",
+                                "action": higher.action,
+                                "obstacles": obstacles,
+                                "reason": f"{higher.id} ({higher.action}, {higher.scope}) precede "
+                                f"a {rule.id} en tráfico común y no es representable como "
+                                f"excepción ({'; '.join(obstacles)}); instalar {rule.id} "
+                                f"bloquearía tráfico que la política resuelve con {higher.action}",
                             }
                         )
                     else:
                         entry["exceptions"].append(higher.id)
                 if entry["conflicts"]:
                     entry["status"] = "monitor_only"
+                    entry["exceptions"] = []
+                    blockers = ", ".join(
+                        f"{c['rule_id']} ({c['action']})" for c in entry["conflicts"]
+                    )
                     entry["limitations"].append(
-                        "conflicto con excepción no representable: solo monitorización"
+                        f"conflicto con regla previa no representable ({blockers}): excluido del "
+                        "plan; detalle en conflicts"
                     )
                 else:
                     entry["status"] = "translatable"
@@ -300,7 +328,7 @@ def assess_revision(rules: Sequence[Rule], revision_id: str | None) -> dict[str,
     translatable = [r.id for r in enabled if entries[r.id]["status"] == "translatable"]
     # Excepciones (accept) antes que los drop; dentro de cada grupo, orden de precedencia.
     install = sorted(translatable, key=lambda rid: entries[rid]["action"] != "ALLOW")
-    return {
+    plan = {
         "revision": revision_id,
         "rules": [entries[r.id] for r in enabled],
         "summary": {
@@ -320,6 +348,33 @@ def assess_revision(rules: Sequence[Rule], revision_id: str | None) -> dict[str,
         "effective_state": NOT_APPLIED,
         "selector_table": [dict(row) for row in SELECTOR_TABLE],
     }
+    _check_plan(plan)
+    return plan
+
+
+def _check_plan(plan: Mapping[str, Any]) -> None:
+    """Invariantes que E7 consume; un fallo aquí es un defecto del motor, no del operador."""
+    by_id = {e["rule_id"]: e for e in plan["rules"]}
+    order = plan["install_order"]
+    for position, rule_id in enumerate(order):
+        entry = by_id[rule_id]
+        conditions = entry["conditions"]
+        if entry["status"] != "translatable" or not conditions or not conditions.get("agent"):
+            raise RuntimeError(f"plan incoherente: {rule_id} sin condiciones instalables")
+        missing = [x for x in entry["exceptions"] if x not in order[:position]]
+        if conditions["verdict"] == "drop" and (missing or entry["conflicts"]):
+            raise RuntimeError(
+                f"plan incoherente: drop {rule_id} sin excepciones previas {missing}"
+            )
+        if any(by_id[x]["conditions"]["agent"] != conditions["agent"] for x in entry["exceptions"]):
+            raise RuntimeError(f"plan incoherente: excepción de otro agente en {rule_id}")
+    for entry in plan["rules"]:
+        if entry["status"] != "translatable" and entry["conditions"] is not None:
+            raise RuntimeError(
+                f"plan incoherente: {entry['rule_id']} no instalable con condiciones"
+            )
+    if order != plan["summary"]["translatable"]:
+        raise RuntimeError("plan incoherente: summary e install_order difieren")
 
 
 # --- Evaluación --------------------------------------------------------------------------
@@ -438,6 +493,7 @@ def _enforcement(
         impediments.append("sin regla ganadora: nada que aplicar")
     elif entry and entry["status"] != "translatable":
         impediments.extend(entry["limitations"] or [f"regla {entry['status']}"])
+        impediments.extend(c["reason"] for c in entry["conflicts"])
     if translatable and event.direction != OUTBOUND:
         translatable = False
         impediments.append(

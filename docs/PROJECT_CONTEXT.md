@@ -5,7 +5,7 @@
 > Documento persistente de contexto. Debe permitir retomar el proyecto sin depender del historial de conversaciones.
 >
 > Última actualización: 2026-12-06
-> Entrega en curso: 6 — Motor de políticas, simulación y revisiones (ejecutada, pendiente de revisión).
+> Entrega en curso: correctivo de E6 — el plan para E7 respeta las excepciones previas (ejecutado, pendiente de revisión). E6 integrada en `08fc74b` (PR #5).
 > Estado: Entrega 5 integrada (PR #4, `db94b0c`): RF con pesos por sesión, test congelado (FPR 29/88, FNR 5/271), bundle privado `models/flow-classifier/` e inferencia verificada (`docs/MODEL_CARD.md`). Entrega 6 ejecutada en la rama `entrega-6-motor-de-politicas`: motor común de CLI y futura consola (`src/aigate/policy/`, `python -m aigate.policy`, `docs/POLICY.md`) con validación por campo, precedencia, evidencia ausente → REVIEW, ML solo ALERT/REVIEW (D-039), simulación entre revisiones, plan de aplicabilidad para E7 y almacén de revisiones atómico con conflictos. Sin efectos de red. ISCXVPN2016 (3.3) sigue pendiente de decisión.
 
 ---

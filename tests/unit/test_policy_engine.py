@@ -141,6 +141,123 @@ def test_sni_exception_on_shared_ip_is_monitor_only(events_file) -> None:
     assert any("conflicto" in text for text in other["impediments"])
 
 
+# --- Correctivo E6: excepciones al generar el plan (D-044) ---------------------------------
+
+
+def port_variant(**changes):
+    """Port-exception fixture with per-rule overrides: {rule_id: {field: value}}."""
+    data = yaml.safe_load((FIXTURES / "port-exception.yaml").read_text(encoding="utf-8"))
+    items = [item | changes.get(item["id"].replace("-", "_"), {}) for item in data["rules"]]
+    report = validate_rules(items + changes.get("extra", []))
+    assert report.ok, report.errors
+    return list(report.rules)
+
+
+def installable(plan):
+    by_id = {e["rule_id"]: e for e in plan["rules"]}
+    return [(rid, by_id[rid]["conditions"]["verdict"]) for rid in plan["install_order"]]
+
+
+@pytest.mark.parametrize("action", ["REVIEW", "ALERT"])
+def test_prior_review_or_alert_keeps_the_broad_drop_out_of_the_plan(action) -> None:
+    # Caso A. En la base defectuosa el plan instalaba solo el drop y cubría también 8443.
+    rules = port_variant(
+        wl_lab_8443={"kind": "deterministic", "action": action, "priority": 1},
+        bl_lab_dst={"kind": "deterministic", "action": "BLOCK", "priority": 100},
+    )
+    events = load_events(FIXTURES / "events-port.json")
+    result = by_id(engine.monitor(rules, "r0001", events))
+    plan = engine.assess_revision(rules, "r0001")
+    entries = {e["rule_id"]: e for e in plan["rules"]}
+
+    # Traza 8443: ámbito histórico + selectores → regla y revisión → decisión, sin efecto.
+    exc = result["syn-port-8443"]
+    assert exc["scope"]["provenance"] == "historical" and exc["scope"]["agent"] == "lab-agent"
+    assert (exc["action"], exc["rule_id"], exc["revision"]) == (action, "wl-lab-8443", "r0001")
+    assert exc["enforcement"]["state"] == "not_applied"
+    # Traza 443: la decisión lógica sigue siendo BLOCK, pero el drop no es instalable.
+    blocked = result["syn-port-443"]
+    assert (blocked["action"], blocked["rule_id"]) == ("BLOCK", "bl-lab-dst")
+    assert blocked["enforcement"]["translatable"] is False
+    assert blocked["enforcement"]["state"] == "not_applied"
+    assert any("wl-lab-8443" in t for t in blocked["enforcement"]["impediments"])
+    assert result["syn-ref-443"]["basis"] == "default"
+
+    assert entries["bl-lab-dst"]["status"] == "monitor_only"
+    assert entries["bl-lab-dst"]["conditions"] is None
+    assert entries["bl-lab-dst"]["exceptions"] == []
+    conflict = entries["bl-lab-dst"]["conflicts"][0]
+    assert (conflict["rule_id"], conflict["action"]) == ("wl-lab-8443", action)
+    assert conflict["obstacles"][0].startswith(f"acción {action}")
+    assert plan["install_order"] == [] and plan["summary"]["translatable"] == []
+    assert {m["rule_id"] for m in plan["summary"]["monitor_only"]} == {"wl-lab-8443", "bl-lab-dst"}
+
+
+def test_global_exception_is_monitor_only_and_never_yields_a_null_agent() -> None:
+    # Caso B. En la base defectuosa salía un accept con agent None antes del drop.
+    rules = port_variant(wl_lab_8443={"scope": "any"})
+    events = load_events(FIXTURES / "events-port.json")
+    result = by_id(engine.monitor(rules, "r0001", events))
+    plan = engine.assess_revision(rules, "r0001")
+    entries = {e["rule_id"]: e for e in plan["rules"]}
+
+    assert (result["syn-port-8443"]["action"], result["syn-port-8443"]["rule_id"]) == (
+        "ALLOW",
+        "wl-lab-8443",
+    )
+    assert result["syn-port-443"]["action"] == "BLOCK"
+    assert entries["wl-lab-8443"]["status"] == "monitor_only"
+    assert entries["bl-lab-dst"]["status"] == "monitor_only"
+    assert "scope any" in " ".join(entries["bl-lab-dst"]["conflicts"][0]["obstacles"])
+    assert plan["install_order"] == []
+    assert all(e["conditions"] is None for e in plan["rules"])
+    for decision in result.values():
+        assert decision["enforcement"]["conditions"] is None
+
+
+def test_independent_block_keeps_translatability_and_disabled_exception_stops_conflicting() -> None:
+    disjoint = {
+        "id": "bl-otro-destino",
+        "kind": "blacklist",
+        "scope": "agent:lab-agent",
+        "reason": "destino disjunto",
+        "match": {"dst_net": ["203.0.113.7/32"], "protocol": ["tcp"], "direction": ["outbound"]},
+    }
+    review = {"kind": "deterministic", "action": "REVIEW", "priority": 1}
+    broad = {"kind": "deterministic", "action": "BLOCK", "priority": 100}
+
+    rules = port_variant(wl_lab_8443=review, bl_lab_dst=broad, extra=[disjoint])
+    plan = engine.assess_revision(rules, "r")
+    assert installable(plan) == [("bl-otro-destino", "drop")]
+    assert {e["rule_id"]: e["status"] for e in plan["rules"]}["bl-lab-dst"] == "monitor_only"
+
+    rules = port_variant(
+        wl_lab_8443=review | {"enabled": False}, bl_lab_dst=broad, extra=[disjoint]
+    )
+    plan = engine.assess_revision(rules, "r")
+    # Orden de precedencia (D-041): blacklist antes que deterministic.
+    assert installable(plan) == [("bl-otro-destino", "drop"), ("bl-lab-dst", "drop")]
+    assert plan["excluded"] == [{"rule_id": "wl-lab-8443", "reason": "deshabilitada"}]
+
+
+def test_nominal_port_exception_installs_exact_accept_before_drop_for_the_agent() -> None:
+    plan = engine.assess_revision(rules_from("port-exception.yaml"), "r")
+    entries = {e["rule_id"]: e for e in plan["rules"]}
+    assert installable(plan) == [("wl-lab-8443", "accept"), ("bl-lab-dst", "drop")]
+    assert entries["wl-lab-8443"]["conditions"] | {"requires": None, "hook": None} == {
+        "agent": "lab-agent",
+        "requires": None,
+        "hook": None,
+        "verdict": "accept",
+        "dst_net": ["192.0.2.10/32"],
+        "protocol": ["tcp"],
+        "dst_port": [8443],
+        "before": ["bl-lab-dst"],
+    }
+    assert entries["bl-lab-dst"]["exceptions"] == ["wl-lab-8443"]
+    assert entries["bl-lab-dst"]["conditions"]["agent"] == "lab-agent"
+
+
 # --- Evidencia ausente frente a selector incompatible -------------------------------------
 
 

@@ -232,3 +232,27 @@ def test_cli_matches_api_and_simulation_does_not_touch_the_store(store) -> None:
     assert {"ml_action_forbidden", "missing_threshold", "missing_reason"} <= codes
     stale = cli(store.root, "save", "-m", "x", "--expect-head", "none")
     assert stale.returncode == 3 and "conflicto" in stale.stderr
+
+
+def test_saved_revision_plan_excludes_drop_shadowed_by_prior_review(store, tmp_path) -> None:
+    # Correctivo E6, caso A por la CLI: misma revisión guardada para monitor y plan.
+    rules = fixture_rules("port-exception.yaml")
+    rules[0] |= {"kind": "deterministic", "action": "BLOCK", "priority": 100}
+    rules[1] |= {"kind": "deterministic", "action": "REVIEW", "priority": 1}
+    variant = tmp_path / "caso-a.yaml"
+    variant.write_text(yaml.safe_dump({"rules": rules}), encoding="utf-8")
+    events_file = str(FIXTURES / "events-port.json")
+
+    for args in (("import", str(variant)), ("validate",), ("save", "-m", "correctivo E6")):
+        assert cli(store.root, *args).returncode == 0
+    mon = json.loads(cli(store.root, "monitor", "--ref", "head", "--events", events_file).stdout)
+    plan = json.loads(cli(store.root, "plan", "--ref", "head").stdout)
+
+    actions = {d["event_id"]: (d["action"], d["revision"]) for d in mon["decisions"]}
+    assert actions["syn-port-8443"] == ("REVIEW", "r0001")
+    assert actions["syn-port-443"] == ("BLOCK", "r0001")
+    assert plan["revision"] == "r0001" and plan["install_order"] == []
+    blocked = next(e for e in plan["rules"] if e["rule_id"] == "bl-lab-dst")
+    assert blocked["status"] == "monitor_only"
+    assert [c["rule_id"] for c in blocked["conflicts"]] == ["wl-lab-8443"]
+    assert mon["effective_state"] == plan["effective_state"] == "not_applied"

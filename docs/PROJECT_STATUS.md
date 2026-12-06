@@ -1,11 +1,12 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio tras ejecutar la Entrega 6.
+> Estado real del repositorio tras el correctivo de E6 (plan para E7 y excepciones).
 >
 > Verificación: 2026-12-06
-> Repositorio: `/home/kali/Development/Firewall/AI-Gate`
-> Rama `entrega-6-motor-de-politicas`, HEAD `db94b0c` (merge de E5, PR #4).
-> Cambios de E6 **sin commitear** (lista en `docs/HANDOFF.md`).
+> Repositorio: worktree `/home/kali/Development/Firewall/AI-Gate-e6c` (checkout separado; el checkout
+> principal estaba en uso por otro proceso).
+> Rama `correctivo-e6-plan-excepciones` sobre `main` `08fc74b` (merge de E6, PR #5).
+> Cambios del correctivo **sin commitear** (lista en `docs/HANDOFF.md`).
 
 ---
 
@@ -33,8 +34,8 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 3.3 — ISCXVPN2016 | **Pendiente de decisión**; no entra hasta validar el pipeline con datos propios |
 | 4 — Feature engineering | **Integrada** en `aeac639` (PR #3): ventanas corregidas, entradas validadas, QA y artefacto reproducible con destinos protegidos |
 | 5 — Modelo | **Integrada** en `db94b0c` (PR #4): protocolo por sesión, LR/RF/prior × pesos, D-036, proveedor no visto, bundle verificado e inferencia por CLI (`docs/MODEL_CARD.md`) |
-| 6 — Motor de políticas | **Ejecutada, pendiente de revisión y merge**: reglas con validación por campo, MONITOR, SIMULATE, plan de aplicabilidad para E7, revisiones con historial y restauración, CLI (`docs/POLICY.md`). Sin efectos de red |
-| 7–10 | Pendientes |
+| 6 — Motor de políticas | **Integrada** en `08fc74b` (PR #5; CI de ese merge en verde según el revisor). **Correctivo** del plan para E7 (excepciones no representables) ejecutado, pendiente de revisión y merge |
+| 7–10 | Pendientes (E7 tras revisar el merge del correctivo) |
 
 ## 3. Estado por componente
 
@@ -152,6 +153,17 @@ sin cambios como `unchanged` (D-045).
 | Replay privado + modelo real | Sesión `20261201T100245Z-anthropic-claude-f1-r1`: 18 flujos, ámbito `historical` 18/18 (filas coherentes con `veth-h-s01`/`10.203.1.2`), ML `ok` 18/18 (`7642d40f828abe3a`), diferencia máxima de score 0,0 frente a `predict()` sobre el artefacto E4 y mismo orden de `uid` |
 | Simulación privada | `empty` → whitelist `api.anthropic.com` + blacklist `160.79.104.10/32` + ML ALERT ≥ 0,9: 4/18 cambian de acción (`ALLOW→ALERT` 3, `ALLOW→BLOCK` 1: `mcp-proxy.anthropic.com` en la misma IP), 10 de explicación, 4 sin cambios; blacklist excluida del plan por conflicto con la excepción por SNI. Los 6 flujos DNS UDP/53: selector de nombre incompatible (4 ALLOW, 2 ALERT, 0 REVIEW); en los 10 flujos a `api.anthropic.com`, `overridden` muestra la blacklist y la regla ML perdedoras |
 
+**Correctivo E6 (2026-12-06), sobre `08fc74b`, sintético:**
+
+| Comprobación | Resultado real |
+|---|---|
+| Reproducción antes (CLI, almacén temporal, misma revisión guardada) | Caso A REVIEW/ALERT: `install_order ['bl-lab-dst']`, el `drop` listaba `wl-lab-8443` como excepción sin instalarla. Caso B `scope any`: `accept` con `agent=None` antes del `drop` |
+| Nuevos tests contra el motor de la base | 4 fallan (A ×2, B, control disjunto/deshabilitado); el control nominal pasa |
+| Después (§7 del prompt: init, import, validate, save, monitor, plan, simulate; todos exit 0) | Nominal: `[wl-lab-8443 accept, bl-lab-dst drop]`, ambos `lab-agent`. A: 8443 REVIEW/ALERT, 443 BLOCK con `translatable: false`, `bl-lab-dst` `monitor_only` con conflicto `wl-lab-8443`, `install_order []`. B: 8443 ALLOW, ambas `monitor_only`, sin condiciones. Disjunto: `[bl-otro-destino]`. Excepción deshabilitada: `[bl-otro-destino, bl-lab-dst]`. SNI con `events-sni-otro.json`: `install_order []`. `effective_state` `not_applied` en todos |
+| `pytest tests/unit/test_policy_*.py` | **53 passed** (6 nuevos) |
+| `make check` | Ruff y formato correctos, **253 passed**, 0 skipped |
+| CI | La del merge base (`08fc74b`) la reporta el revisor como verde; la del correctivo no existe hasta el push |
+
 ## 5. Problemas conocidos
 
 | # | Problema | Impacto | Estado |
@@ -205,4 +217,5 @@ declaran.
 | Documentation consistente con Git | **Cumplido** tras esta actualización |
 | E4: ventanas alineadas, parser endurecido, reconciliación, integridad, duplicados, QA, artefacto reproducible | **Cumplido, aprobado (D-033…D-036) e integrado** en `aeac639` |
 | E5: partición por sesión, comparación justa, D-036, proveedor no visto, bundle e inferencia verificados | **Cumplido e integrado** en `db94b0c` (PR #4) |
-| E6: motor común CLI/API, precedencia, evidencia ausente, D-039, traducibilidad de la revisión, simulación, revisiones resistentes a reinicio, fallo y concurrencia | **Cumplido** en local (247 tests, replay privado), D-041…D-046 incorporadas; pendiente de revisión y merge. Acreditación del ámbito y conectividad: E7 |
+| E6: motor común CLI/API, precedencia, evidencia ausente, D-039, traducibilidad de la revisión, simulación, revisiones resistentes a reinicio, fallo y concurrencia | **Cumplido e integrado** en `08fc74b` (PR #5) |
+| Correctivo E6: plan sin `drop` que alcance tráfico protegido por una regla previa no representable; excepciones con agente concreto y antes del `drop` | **Cumplido** en local (253 tests, regresiones fallan en la base); pendiente de revisión y merge |
