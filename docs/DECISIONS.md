@@ -935,6 +935,105 @@ cambian.
 
 ---
 
+## D-041 — Precedencia: el nivel manda sobre la prioridad
+
+**Fecha:** 2026-12-06. **Estado:** aceptada por el usuario (propuesta P-20 de E6).
+
+**Decisión:** niveles `whitelist` (ALLOW) → `blacklist` (BLOCK) → `deterministic` (BLOCK/ALERT/REVIEW)
+→ `ml` (ALERT/REVIEW) → ALLOW por defecto. Dentro de un nivel gana la menor `priority` y, a igual
+prioridad, el `id` ascendente. La prioridad nunca cruza niveles: una blacklist con prioridad 1 pierde
+frente a una whitelist coincidente con prioridad 100.
+
+**Consecuencias:** resultado reproducible aunque se reordene el fichero. Cada decisión lista en
+`overridden` las reglas que también coincidían y perdieron por precedencia (`lost_to`), para que la
+web muestre qué regla ganó en un solapamiento.
+
+---
+
+## D-042 — Evidencia ausente y condición explícita de REVIEW
+
+**Fecha:** 2026-12-06. **Estado:** aceptada por el usuario con la redacción que él mismo propuso
+(P-21 de E6 modificada), implementada con sus cuatro casos de aceptación.
+
+**Decisión:** cada selector es coincidente, incompatible o desconocido. Un selector incompatible
+descarta la regla. Un selector desconocido deja la regla como candidata si los demás son compatibles.
+Se examinan las candidatas que preceden a la decisión respaldada por la evidencia disponible. La
+decisión es `REVIEW` si resolver el dato ausente podría cambiar entre bloquear y dejar pasar, o si
+podría activar una regla explícita que exige `REVIEW`. Si la diferencia posible es solo entre ALLOW y
+ALERT, se conserva la decisión respaldada, incluida la alerta, y la regla candidata y el campo ausente
+quedan en `missing_evidence`. Con modelo ausente o incompatible se aplica D-039 y se continúa sin
+evaluar las reglas ML.
+
+**Concreción para dominios:** un selector de dominio es **incompatible** en un flujo que no puede
+llevar nombre (ICMP, o servicio Zeek sin SNI ni Host, p. ej. `dns`) y **desconocido** si falta en un
+flujo TLS/HTTP o de servicio no identificado.
+
+**Contexto:** el replay privado mostró consultas DNS UDP/53 enviadas a REVIEW por una whitelist de
+dominio frente a una alerta ML.
+
+---
+
+## D-043 — Ámbito histórico coherente con el punto de observación
+
+**Fecha:** 2026-12-06. **Estado:** aceptada por el usuario con precisión (P-22 de E6).
+
+**Decisión:** `historical` exige el manifiesto de la misma sesión con punto de observación
+(`veth_host`), namespace e IP registrados, y una fila coherente con ese perímetro (dirección
+`outbound` o `inbound`). Filas contradictorias o indeterminadas (`internal`, `external`, `unknown`)
+quedan `unknown` salvo evidencia independiente. Un manifiesto de otra sesión es un error. `historical`
+permite evaluar el replay; `declared` y `unknown` son evidencia ausente; `external` no coincide.
+Ningún evento acredita pertenencia actual ni puede declararse `verified`.
+
+**Consecuencias:** E7 comprobará en vivo la identidad del perímetro y la pertenencia al ámbito antes de
+aplicar.
+
+---
+
+## D-044 — Traducción parcial a nftables evaluada sobre la revisión completa
+
+**Fecha:** 2026-12-06. **Estado:** aceptada por el usuario con un criterio obligatorio para E7 (P-23).
+
+**Decisión:** el MVP traduce solo IP/CIDR de destino, protocolo, puerto y `direction: outbound` en el
+namespace del agente. Dominio, categoría, ML, `scope: any`, otras direcciones, ALERT y REVIEW son solo
+monitorización. Si un bloqueo traducible puede alcanzar tráfico protegido por una regla previa no
+representable (p. ej. whitelist por SNI), el bloqueo se excluye del plan aunque el replay no contenga
+ejemplos de la excepción. El plan expone `summary.translatable`, `summary.monitor_only` con el motivo y
+`not_required`.
+
+**Criterio obligatorio para E7:** instalar solo reglas `translatable`, en `install_order`. Un plan
+traducible significa «revisión traducible al filtro de red, pendiente de acreditar el ámbito en vivo»:
+no autoriza a aplicar. La UI distinguirá revisión guardada, plan instalado y conectividad verificada.
+
+---
+
+## D-045 — Almacén local de revisiones
+
+**Fecha:** 2026-12-06. **Estado:** aceptada por el usuario con ajuste para E8/E10 (P-24).
+
+**Decisión:** JSON, `flock` y escritura atómica; revisiones inmutables `rNNNN`; restauración lógica como
+revisión nueva. Ubicación: `--store`, si no `$AIGATE_POLICY_STORE` (ruta absoluta, independiente del
+directorio de arranque), si no `var/policy/` del checkout (valor de desarrollo). Guardar sin cambios es
+un resultado normal de la API (`created: false`, `outcome: unchanged`) y no crea revisión; la CLI lo
+señala con código de salida 2 e imprime igualmente el resultado.
+
+---
+
+## D-046 — Semántica de dominios y procedencia del nombre
+
+**Fecha:** 2026-12-06. **Estado:** aceptada por el usuario con semántica explícita (P-25).
+
+**Decisión:** coincidencia exacta por defecto. `*.example.com` cubre cualquier profundidad
+(`a.example.com`, `a.b.example.com`) y excluye `example.com`, respetando límites de etiqueta. Reglas y
+observaciones se normalizan igual: minúsculas, sin punto final; el `Host` HTTP además sin puerto; un
+literal IP no es nombre. TLS SNI y HTTP Host se conservan como evidencias distintas. Si discrepan, un
+selector que coincide con ambos coincide, con ninguno no coincide, y con solo uno queda desconocido
+(`domain (sni≠http_host)`). No se infiere dominio desde DNS ni desde la IP.
+
+**Contexto:** en datos reales una misma IP sirve `api.anthropic.com` y `mcp-proxy.anthropic.com`: IP y
+nombre observado son evidencias distintas.
+
+---
+
 ## Decisiones pendientes
 
 Estas decisiones **no** se han tomado y requieren revisión o aprobación:
@@ -990,3 +1089,9 @@ Estas decisiones **no** se han tomado y requieren revisión o aprobación:
 | D-038 | Sin filtro de flujos de enlace tras la sensibilidad de E5. |
 | D-039 | La predicción ML solo produce `ALERT`/`REVIEW`; nunca `BLOCK` ni `ALLOW` frente a reglas deterministas. |
 | D-040 | El grupo A de D-036 son solicitudes de router ICMPv6 (tipo 133), no anuncios. |
+| D-041 | Precedencia por nivel; dentro del nivel, `priority` y luego `id`; la prioridad no cruza niveles; `overridden` muestra las perdedoras. |
+| D-042 | Selectores coincidente/incompatible/desconocido; REVIEW solo si la duda cambia bloquear↔dejar pasar o puede activar una regla REVIEW; ALLOW↔ALERT conserva la decisión y registra la duda. |
+| D-043 | `historical` exige manifiesto de la misma sesión con punto de observación y perímetro, y fila coherente (`outbound`/`inbound`). |
+| D-044 | Traducción a nftables solo de destino, protocolo, puerto y salida; bloqueo en conflicto con excepción no representable excluido del plan; plan ≠ autorización. |
+| D-045 | Almacén JSON con `flock`; ruta `--store` / `$AIGATE_POLICY_STORE` / `var/policy`; guardar sin cambios = `unchanged` (CLI: código 2). |
+| D-046 | Dominio exacto o `*.base` a cualquier profundidad sin el apex; SNI y Host separados; discrepancia → desconocido. |

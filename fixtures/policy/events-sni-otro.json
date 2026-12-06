@@ -1,0 +1,26 @@
+{
+  "synthetic": "FIXTURE SINTÉTICO E6: no procede de capturas; IPs de documentación (RFC 5737)",
+  "events": [
+    {
+      "event_id": "syn-sni-otro",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy"
+      },
+      "ts": 1767225600.0,
+      "orig_h": "10.203.1.2",
+      "orig_p": 50012,
+      "resp_h": "198.51.100.20",
+      "resp_p": 443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: netns aigate-s01 con 10.203.1.2 registrado al capturar"
+      },
+      "service": "ssl",
+      "sni": "otro.example"
+    }
+  ]
+}

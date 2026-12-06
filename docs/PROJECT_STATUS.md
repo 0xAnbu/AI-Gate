@@ -1,11 +1,11 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio tras ejecutar la Entrega 5.
+> Estado real del repositorio tras ejecutar la Entrega 6.
 >
-> Verificación: 2026-12-05
+> Verificación: 2026-12-06
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
-> Rama `entrega-5-modelo-experimental-y-contrato-de-inferencia`, HEAD `aeac639` (merge de E4, PR #3).
-> Cambios de E5 **sin commitear** (lista en `docs/HANDOFF.md`).
+> Rama `entrega-6-motor-de-politicas`, HEAD `db94b0c` (merge de E5, PR #4).
+> Cambios de E6 **sin commitear** (lista en `docs/HANDOFF.md`).
 
 ---
 
@@ -32,8 +32,9 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 3 — Dataset y exploración | **Cerrada** salvo la muestra externa: 88 sesiones, manifiesto v2, procedencia exhaustiva, integridad verificada y cinco repeticiones por combinación |
 | 3.3 — ISCXVPN2016 | **Pendiente de decisión**; no entra hasta validar el pipeline con datos propios |
 | 4 — Feature engineering | **Integrada** en `aeac639` (PR #3): ventanas corregidas, entradas validadas, QA y artefacto reproducible con destinos protegidos |
-| 5 — Modelo | **Ejecutada, pendiente de revisión y merge**: protocolo por sesión, LR/RF/prior × pesos, D-036, proveedor no visto, bundle verificado e inferencia por CLI (`docs/MODEL_CARD.md`) |
-| 6–10 | Pendientes |
+| 5 — Modelo | **Integrada** en `db94b0c` (PR #4): protocolo por sesión, LR/RF/prior × pesos, D-036, proveedor no visto, bundle verificado e inferencia por CLI (`docs/MODEL_CARD.md`) |
+| 6 — Motor de políticas | **Ejecutada, pendiente de revisión y merge**: reglas con validación por campo, MONITOR, SIMULATE, plan de aplicabilidad para E7, revisiones con historial y restauración, CLI (`docs/POLICY.md`). Sin efectos de red |
+| 7–10 | Pendientes |
 
 ## 3. Estado por componente
 
@@ -76,6 +77,18 @@ evaluado una vez. Bundle privado `models/flow-classifier/` (joblib + metadata + 
 asignación) verificado (propietario/permisos, contrato, versiones, hashes, autocomprobación) antes de
 deserializar; `predict()` y CLI con errores distintos para modelo ausente, incompatible y entrada
 inválida.
+
+### 3.2c. Motor de políticas (E6)
+
+`src/aigate/policy/{rules,events,engine,store,api,__main__}.py`, `docs/POLICY.md`, fixtures sintéticos
+`fixtures/policy/`. Precedencia por nivel whitelist → blacklist → determinista → ML → ALLOW por defecto,
+con desempate por prioridad e `id` dentro del nivel y `overridden` (D-041); selectores
+coincidente/incompatible/desconocido y REVIEW solo si la duda cambia bloquear↔dejar pasar o puede
+activar una regla REVIEW (D-042); ámbito `historical` solo con manifiesto de la sesión y fila coherente
+con el perímetro (D-043); SNI y Host separados (D-046); scores E5 unidos por `event_id`
+(`session_id:flow_index:uid`) y comprobados por `uid`; traducibilidad de la revisión completa con
+exclusión de bloqueos en conflicto (D-044); almacén atómico con `flock`, ruta configurable y guardado
+sin cambios como `unchanged` (D-045).
 
 ### 3.3. Datos
 
@@ -128,6 +141,17 @@ inválida.
 | Determinismo | Segundo `make train` con la misma asignación: mismo `model_version` `7642d40f828abe3a` |
 | Privacidad | `git check-ignore` confirma `models/flow-classifier/*` ignorado |
 
+**Entrega 6 (2026-12-06):**
+
+| Comprobación | Resultado real |
+|---|---|
+| `make check` | Ruff y formato correctos, **247 passed** (47 de E6, sintéticos: `test_policy_{engine,ml_events,store}.py`) |
+| `pre-commit run --files` (cambiados y nuevos) / `git diff --check` | Hooks en verde (el autoformato de `ruff-format` sobre el bloque Python de `docs/MODEL_CARD.md` era preexistente en la base y queda incluido) / sin errores |
+| Recorrido CLI (`docs/POLICY.md` §8) | Procesos separados: 1/3 cambia de acción, 1/3 de explicación, 1/3 igual; plan `translatable` `[wl-lab-8443, bl-lab-dst]` (revisión traducible al filtro de red, pendiente de acreditar el ámbito en vivo); SNI `ALLOW/BLOCK/REVIEW` y `bl-shared-ip` excluido del plan; `restore` → `r0003`; guardado sin cambios → `created: false`, exit 2; `status` con `$AIGATE_POLICY_STORE` desde `/` |
+| CLI = API | `monitor`, `simulate`, `plan` en subproceso idénticos a `api.run_*` (test) |
+| Replay privado + modelo real | Sesión `20261201T100245Z-anthropic-claude-f1-r1`: 18 flujos, ámbito `historical` 18/18 (filas coherentes con `veth-h-s01`/`10.203.1.2`), ML `ok` 18/18 (`7642d40f828abe3a`), diferencia máxima de score 0,0 frente a `predict()` sobre el artefacto E4 y mismo orden de `uid` |
+| Simulación privada | `empty` → whitelist `api.anthropic.com` + blacklist `160.79.104.10/32` + ML ALERT ≥ 0,9: 4/18 cambian de acción (`ALLOW→ALERT` 3, `ALLOW→BLOCK` 1: `mcp-proxy.anthropic.com` en la misma IP), 10 de explicación, 4 sin cambios; blacklist excluida del plan por conflicto con la excepción por SNI. Los 6 flujos DNS UDP/53: selector de nombre incompatible (4 ALLOW, 2 ALERT, 0 REVIEW); en los 10 flujos a `api.anthropic.com`, `overridden` muestra la blacklist y la regla ML perdedoras |
+
 ## 5. Problemas conocidos
 
 | # | Problema | Impacto | Estado |
@@ -142,13 +166,15 @@ inválida.
 | 8 | Endurecimiento previo al merge de E4 | Integrado en `21fa1a1` y en `main` (`aeac639`) | Resuelto |
 | 10 | 21 flujos de enlace (ICMPv6 RS, ICMP inalcanzable) dentro de `X` | Ruido del enlace del laboratorio en ambas clases | Conservados sin filtro (D-036, D-038); tipo corregido (D-040) |
 | 11 | Desequilibrio 3,1× en filas y sesiones de 2 a 49 flujos | Sin ponderar, sesgo hacia sesiones grandes | Pesos por sesión en el modelo canónico (D-037) |
-| 9 | `net.ipv4.ip_forward = 1` en el host | Estado del laboratorio sin restaurar | Requiere `sudo` del usuario |
+| 9 | `net.ipv4.ip_forward = 1` en el host (E3–E5) | Estado del laboratorio sin restaurar | **Resuelto**: `sysctl -n net.ipv4.ip_forward` → 0 y sin namespaces activos, comprobado el 2026-12-06 |
 | 12 | FPR de test 29/88 por flujo; 21/46 en `CLIENT_RUNTIME_IDLE` | El score confunde clientes de IA en reposo con agentes trabajando | Valorado como deficiente; uso limitado a `ALERT`/`REVIEW` (D-039) |
 | 13 | Recall 0,17–0,60 ante un proveedor no visto | No generaliza fuera de los proveedores y tareas medidos | Documentado en la Model Card |
+| 14 | Una IP real (`160.79.104.10`) sirve `api.anthropic.com` y `mcp-proxy.anthropic.com` | Un bloqueo por IP con excepción por nombre no es aplicable fielmente con nftables | Se excluye del plan por conflicto (D-044) |
+| 15 | El ámbito `historical` procede del manifiesto y del perímetro registrado, no de identidad de proceso | Atribuye el tráfico coherente del namespace al agente; E6 no acredita pertenencia actual | E7 debe acreditar perímetro y pertenencia en vivo (D-043) |
 
 ## 6. Decisiones
 
-D-001…D-040 en `docs/DECISIONS.md`. Nuevas del cierre y la ampliación: D-022 manifiesto v2,
+D-001…D-046 en `docs/DECISIONS.md`. Nuevas del cierre y la ampliación: D-022 manifiesto v2,
 D-023 identidad de modelo frente a servicio de red, D-024 ruta dual de DeepSeek, D-025 frontera de
 features, D-026 unidad de aprendizaje, D-027 independencia por sesión, D-028 procedencia no
 predictiva, D-029 inventario único, D-030 controles por sesiones nuevas, D-031 `HUMAN_REFERENCE`
@@ -156,6 +182,10 @@ admite automatización decidida por el operador.
 
 E5 (aprobadas el 2026-12-06): D-037 pesos por sesión, D-038 D-036 sin filtrado, D-039 ML solo para
 `ALERT`/`REVIEW`, D-040 corrección RS/RA. Valoración del modelo en `MODEL_CARD.md` §12b.
+
+E6 (revisadas por el usuario el 2026-12-06): D-041 precedencia por nivel, D-042 condición de REVIEW,
+D-043 ámbito histórico coherente, D-044 traducción parcial y criterio para E7, D-045 almacén y ruta,
+D-046 dominios y procedencia SNI/Host.
 
 Pendientes: ISCXVPN2016, actividad que genera ruido base y `agent_client` en los controles que no lo
 declaran.
@@ -174,4 +204,5 @@ declaran.
 | Quality: Ruff, formato, pytest, `make check` | **Cumplido** (107 tests) |
 | Documentation consistente con Git | **Cumplido** tras esta actualización |
 | E4: ventanas alineadas, parser endurecido, reconciliación, integridad, duplicados, QA, artefacto reproducible | **Cumplido, aprobado (D-033…D-036) e integrado** en `aeac639` |
-| E5: partición por sesión, comparación justa, D-036, proveedor no visto, bundle e inferencia verificados | **Cumplido** en local (200 tests, entrenamiento real); pendiente de revisión y merge |
+| E5: partición por sesión, comparación justa, D-036, proveedor no visto, bundle e inferencia verificados | **Cumplido e integrado** en `db94b0c` (PR #4) |
+| E6: motor común CLI/API, precedencia, evidencia ausente, D-039, traducibilidad de la revisión, simulación, revisiones resistentes a reinicio, fallo y concurrencia | **Cumplido** en local (247 tests, replay privado), D-041…D-046 incorporadas; pendiente de revisión y merge. Acreditación del ámbito y conectividad: E7 |

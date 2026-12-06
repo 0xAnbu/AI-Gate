@@ -4,9 +4,9 @@
 
 > Documento persistente de contexto. Debe permitir retomar el proyecto sin depender del historial de conversaciones.
 >
-> Última actualización: 2026-12-05
-> Entrega en curso: 5 — Modelo experimental y contrato de inferencia (pendiente de revisión).
-> Estado: Entrega 4 integrada (PR #3, `aeac639`): 98 manifiestos v2, 88 sesiones (60/28), 1.341 flujos y artefacto privado `data/processed/features/` reproducible (`make features`). Entrega 5 ejecutada y pendiente de revisión: protocolo por sesión, RF con pesos por sesión elegido en desarrollo, test congelado (FPR 29/88, FNR 5/271), D-036, proveedor no visto y bundle privado `models/flow-classifier/` con inferencia verificada (`make train`, `docs/MODEL_CARD.md`). ISCXVPN2016 (3.3) sigue pendiente de decisión.
+> Última actualización: 2026-12-06
+> Entrega en curso: 6 — Motor de políticas, simulación y revisiones (ejecutada, pendiente de revisión).
+> Estado: Entrega 5 integrada (PR #4, `db94b0c`): RF con pesos por sesión, test congelado (FPR 29/88, FNR 5/271), bundle privado `models/flow-classifier/` e inferencia verificada (`docs/MODEL_CARD.md`). Entrega 6 ejecutada en la rama `entrega-6-motor-de-politicas`: motor común de CLI y futura consola (`src/aigate/policy/`, `python -m aigate.policy`, `docs/POLICY.md`) con validación por campo, precedencia, evidencia ausente → REVIEW, ML solo ALERT/REVIEW (D-039), simulación entre revisiones, plan de aplicabilidad para E7 y almacén de revisiones atómico con conflictos. Sin efectos de red. ISCXVPN2016 (3.3) sigue pendiente de decisión.
 
 ---
 
@@ -83,7 +83,7 @@ AGENTE / HUMANO / AUTOMATIZACIÓN
 | `capture/` | Captura PCAP/PCAPNG, simulación desde PCAP y orquestación de Zeek. | `manifest.py` y `manifest-v1.schema.json` implementados con 12 tests; la captura real se hizo con `capture_session.sh` y Zeek 9.0.1 sobre 52 sesiones. |
 | `features/` | Parseo de registros Zeek, agregación temporal y cálculo de variables. | Implementado: contrato de 11 features (`schema.py`), parser endurecido (`zeek.py`), ventanas cerradas de 60 s alineadas (`windows.py`), dirección como QA (`direction.py`), `X`/`y`/`groups` (`dataset.py`), QA (`quality.py`) y artefacto atómico releíble (`export.py`, `make features`). Ver `docs/FEATURES.md`. |
 | `models/` | Entrenamiento, evaluación, carga y serialización de modelos. | Implementado (E5): protocolo y métricas (`evaluation.py`), entrenamiento y publicación atómica del bundle (`train.py`, `make train`), carga verificada y predicción con CLI (`inference.py`). Ver `docs/MODEL_CARD.md`. |
-| `policy/` | Whitelist, blacklist, reglas deterministas, umbrales y decisiones explicables. | Paquete importable con `__init__.py`; sin implementación. |
+| `policy/` | Whitelist, blacklist, reglas deterministas, umbrales y decisiones explicables. | Implementado (E6): `rules.py` (contrato y validación), `events.py` (eventos, replay Zeek, SNI/Host separados, scores E5 por `event_id`), `engine.py` (MONITOR, SIMULATE, traducibilidad para E7), `store.py` (borrador, revisiones, historial, restauración), `api.py` y CLI `python -m aigate.policy`. Decisiones D-041…D-046. Ver `docs/POLICY.md`. |
 | `enforcement/` | Traducción de decisiones a nftables y gestión de namespaces. | Paquete importable con `__init__.py`; sin implementación. |
 | `config/` | Configuración YAML del gateway y de las políticas. | Directorio vacío. |
 | `data/` | Capturas originales, datos derivados, datasets externos, datos intermedios, manifiestos y workspaces de sesión. | 40 capturas propias y 8 de control en `raw/`, 52 sesiones con logs Zeek en `processed/`, 44 manifiestos v1 en `manifests/`; `external/` e `interim/` vacíos. |
@@ -260,6 +260,7 @@ La recogida del 2026-12-01 añade `DATASET_CARD.md` con datos reales y D-021. La
 - `docs/DATA_CAPTURE.md` — diseño experimental del dataset (Entrega 3): clientes, costes, aislamiento, captura, escenarios, etiquetado, manifiestos y riesgos.
 - `docs/DATA_PROCESS.md` — pasos reproducibles desde las capturas aceptadas hasta el artefacto de features (cierre de E3 y Entrega 4) y el modelo (Entrega 5, §12): `sanitize_dataset.py`, `make features`, `make train`, inferencia y verificación.
 - `docs/MODEL_CARD.md` — modelo de E5: protocolo, métricas, D-036, proveedor no visto, limitaciones y contrato para E6.
+- `docs/POLICY.md` — motor de políticas de E6: reglas, precedencia, evidencia y ámbito, aplicabilidad para E7, simulación, revisiones y CLI.
 - `docs/HANDOFF.md` — reanudación y recuperación del entorno.
 - `README.md` — presentación, estructura, instalación y estado.
 - `context/MASTER-PROMPT.md` — prompt maestro del proyecto.
