@@ -320,80 +320,167 @@ data/manifests/v2/<session_id>.yaml --agent lab-agent [--model models/flow-class
 - Las condiciones de `translatable` son el contrato que E7 traduce (§10); el motor de E6 no genera nft.
 - El almacén es local y de un único host; `flock` no protege sistemas de ficheros de red.
 
-## 10. Aplicación en el namespace del agente (E7)
+## 10. Aplicación en el namespace del agente (E7 + correctivo E7.1)
 
-Código en `src/aigate/enforcement/`. Propuestas P-26…P-31 (`docs/DECISIONS.md`), pendientes de
-aprobación. MONITOR, SIMULATE y guardar un borrador siguen sin efectos de red; solo `apply`,
-`rollback` y `cleanup` del helper tocan nftables, y solo dentro del namespace autorizado.
+Código en `src/aigate/enforcement/`. Propuestas P-26…P-31 (E7) y P-32…P-34 (E7.1) en
+`docs/DECISIONS.md`, **pendientes de aprobación**. MONITOR, SIMULATE y guardar un borrador siguen sin
+efectos de red; solo `apply`, `rollback`, `cleanup`, `rebind` y la reconciliación del helper tocan
+nftables, y solo dentro del namespace autorizado y fijado para esa petición.
 
 ### 10.1. Piezas
 
 | Pieza | Privilegio | Responsabilidad |
 |---|---|---|
-| `client.py` (`EnforcementClient`, `SudoTransport`, `LocalTransport`, `agent_process`, `expected_effective`) | usuario | Fachada de E8. Construye la petición desde una revisión **guardada** y su plan E6; rechaza `draft`/`empty` y planes no representables antes de llamar al helper |
+| `client.py` (`EnforcementClient`, `SudoTransport`, `LocalTransport`, `EnforcementUnavailable`, `agent_process`, `expected_effective`) | usuario | Fachada de E8. Construye la petición desde una revisión **guardada** y su plan E6; rechaza `draft`/`empty` y planes no representables antes de llamar al helper |
 | `nft.py` | ambos (stdlib) | Valida entradas tipadas, calcula `plan_digest`, renderiza la transacción y verifica la tabla leída con `nft -j` |
-| `scope.py` | root (stdlib) | Acredita namespace y proceso del agente (§10.3) |
-| `helper.py` (`Enforcer`, `main`) | root (stdlib) | Valida cliente y petición, serializa, aplica, verifica, registra y reconcilia |
+| `scope.py` | root (stdlib) | Abre y fija el namespace; acredita el proceso del agente (§10.3) |
+| `helper.py` (`Enforcer`, `main`, `HELPER_VERSION`) | root (stdlib) | Valida cliente y petición, serializa por agente, vincula el namespace, reconcilia, aplica, verifica y registra |
 | `demo.py` | usuario | Recorrido E7 completo sobre la fachada (lo usan `scripts/e7_demo.py` y el laboratorio sin sudo) |
-| `scripts/enforcer_install.sh` | sudo, una vez | Copia de root en `/usr/local/lib/aigate-enforcer`, `/usr/local/libexec/aigate-enforcer`, `/etc/aigate/enforcer.json`, regla sudoers sin argumentos, huellas |
-| `scripts/e7_lab.sh` | sudo | Namespace `aigate-e7`, veth local, tabla ajena `inet lab_foreign` y FIXTURE del agente como usuario |
+| `scripts/enforcer_install.sh` | sudo, una vez | Copia de root, configuración, regla sudoers sin argumentos, huellas y `enforcer.version`; `check` compara instalada ↔ checkout |
+| `scripts/e7_lab.sh` | sudo | Namespace `aigate-e7`, veth local, tabla ajena testigo `inet lab_foreign` y FIXTURE del agente como usuario; root no escribe en `/run/user/<uid>` |
 
 ### 10.2. Protocolo (una petición JSON por stdin, una respuesta por stdout)
 
 | `op` | Campos | Efecto |
 |---|---|---|
-| `status` | — | Lee el kernel: revisión efectiva registrada, cabecera y contadores de la tabla propia, `consistent`, `history`, `pending`, huella de las reglas ajenas del namespace |
-| `preview` | `revision`, `agent_process` | Acredita el ámbito, valida la transacción con `nft -c` y devuelve `changes` (`install`/`remove`/`keep`), `excluded` con motivo y `already_effective`. No muta |
-| `apply` | `revision`, `agent_process`, `expected_effective` | Sustituye atómicamente la tabla propia por la revisión pedida |
+| `status` | (`agent_process` opcional) | Lee el kernel del namespace fijado. Puede **reconciliar** una operación pendiente (única escritura posible). Con `agent_process`, además acredita el ámbito |
+| `preview` | `revision`, `agent_process` | Acredita el ámbito, valida con `nft -c` y devuelve `changes` (`install`/`remove`/`keep`), `excluded` con motivo y `already_effective`. No muta (salvo reconciliación previa). Con una recuperación bloqueante: `blocked_by_recovery` |
+| `apply` | `revision`, `agent_process`, `expected_effective` | Acredita **siempre** el ámbito (también si la revisión ya es efectiva) y sustituye atómicamente la tabla propia |
 | `rollback` | `agent_process`, `expected_effective` | Reinstala la revisión efectiva anterior (cima del historial del helper; `null` = sin tabla) |
 | `cleanup` | `expected_effective` | Borra solo la tabla propia; repetirlo devuelve `already_clean` |
+| `rebind` | `agent_process`, `expected_effective` | Solo con recuperación `netns_changed` o `legacy_unbound`: adopta el namespace actual (§10.7) |
 
-Todas llevan `agent` (definido en la configuración de root) y `request_id` (idempotencia).
-`revision = {id: "rNNNN", digest, plan_digest, entries[], excluded[]}`; cada entrada es
-`{rule_id, verdict: accept|drop, agent, dst_net[], protocol[], dst_port[], exceptions[]}` en
-`install_order`. `agent_process = {pid, starttime}`. `expected_effective = {revision, digest}` o
-`null`. Respuesta: `ok`, `result` (`applied`, `already_effective`, `rolled_back`, `cleaned`,
-`already_clean`, `preview`, `status`, `rejected`, `failed_restored`, `failed_unverified`), `op_id`,
-`at`, `requested`, `effective_before`, `effective` (después), `changes`, `excluded`, `scope`
-(evidencia acreditada), `installed` (contadores por regla), `verification`, `preservation`
-(huellas del ruleset del host y de las reglas ajenas antes/después), `error {code, message}`,
-`replayed`, `reconciled`.
+Todas llevan `agent` (de la configuración de root) y `request_id`. `revision = {id, digest,
+plan_digest, entries[], excluded[]}`; cada entrada es `{rule_id, verdict: accept|drop, agent,
+dst_net[], protocol[], dst_port[], exceptions[]}` en `install_order`. `agent_process = {pid,
+starttime}`. `expected_effective` es el **token** de §10.5, copiado tal cual de `current.token`.
 
-### 10.3. «Solo mi agente»: alcance real
+Respuesta: `ok`, `result` (`status`, `preview`, `applied`, `already_effective`, `rolled_back`,
+`cleaned`, `already_clean`, `rebound`, `rejected`, `failed`, `failed_restored`, `failed_unverified`),
+`op_id`, `at`, `helper_version`, `namespace {netns_id, host_netns_id, not_host}`,
+`kernel_consistent` (`true`/`false`/`null` si no se pudo leer), `scope_verified`,
+`connection_verified` (**siempre `false`**: el helper verifica reglas, no conexiones), `scope`,
+`changes`, `excluded`, `installed`, `verification`, `preservation` (huellas del host y de lo ajeno),
+`reconciled`, `replayed`, `historical`, `error {code, message, action}` y el bloque **`current`**:
+`{token, effective, generation, binding, pending, recovery {code, detail, action}, history}`.
 
-- El filtro vive en la tabla `inet aigate_policy` del namespace `aigate-e7` y solo actúa sobre
-  conexiones **nuevas** que **salen por `veth-n-e7`**. Loopback y tráfico interno del namespace no
-  pasan por las reglas; el namespace del host y sus reglas no se tocan.
-- Afecta a **todos los procesos del namespace**: el agente, sus descendientes y cualquier otro proceso
-  que el operador haya lanzado allí. La respuesta los enumera (`scope.sharing_filter`, descendientes
-  marcados). Un navegador o proxy fuera del namespace queda fuera del filtro.
-- El helper acredita antes de mutar: namespace configurado abierto y fijado por descriptor, distinto
-  del host; proceso por `pid` + `starttime` (fijado con `pidfd`), uid esperado y mismo namespace.
-  Tras aplicar comprueba que proceso y namespace siguen siendo los mismos; si no, restaura la revisión
-  anterior y devuelve `failed_restored`. La procedencia del ámbito pasa a ser `verified`, con fecha.
+### 10.3. «Solo mi agente»: alcance e identidad del namespace
+
+- El filtro vive en `inet aigate_policy` del namespace del agente y solo actúa sobre conexiones
+  **nuevas** que **salen por `veth-n-e7`**. Loopback y tráfico interno no pasan por las reglas.
+- Afecta a **todos los procesos del namespace** (agente, descendientes y cualquier otro); la respuesta
+  los enumera en `scope`.
+- **Una fijación por petición:** el helper abre `netns_path` una vez (`NsPin`: descriptor +
+  `dev:ino`), rechaza el namespace del host en **todas** las operaciones (`scope_host_netns`, también
+  `status` y la reconciliación) y ejecuta cada `nft` con `setns` sobre ese descriptor. La acreditación
+  del proceso debe referirse a ese mismo namespace (`scope_netns_changed` si no).
+- **Vínculo persistente:** el estado guarda `binding.netns_id` (namespace donde se instaló la última
+  transición) y cada `pending` lleva su `netns_id`. Si la ruta apunta ahora a otro namespace (laboratorio
+  recreado, sustitución), el helper **no** restaura ni borra nada allí: marca `recovery.code =
+  netns_changed` y bloquea las mutaciones hasta un `rebind` explícito.
+- Tras aplicar comprueba proceso y namespace; si cambiaron, restaura la revisión anterior en el
+  namespace fijado y devuelve `failed_restored`.
 
 ### 10.4. Tres estados distintos
 
 | Estado | Dónde se ve | Qué significa |
 |---|---|---|
 | Decisión BLOCK | MONITOR (`action`) | La política deniega ese tráfico (E6) |
-| Regla instalada | `apply`/`status`: `verification.verified`, `kernel.header`, `installed` | La tabla del kernel coincide regla a regla con el plan de esa revisión |
-| Conexión nueva denegada y verificada | `scripts/e7_demo.py`: sonda con `timeout` **y** contador del `drop` creciendo **y** control externo alcanzando la misma IP y puerto | El fallo se atribuye al filtro, no a la red ni al servicio |
+| Regla instalada | `kernel_consistent`, `current.effective`, `kernel.header`, `installed` | La tabla del kernel coincide regla a regla con el plan de esa revisión |
+| Conexión nueva denegada y verificada | `scripts/e7_demo.py`: sonda con `timeout` **y** contador del `drop` creciendo **y** control externo alcanzando la misma IP y puerto | El fallo se atribuye al filtro. El helper nunca lo afirma (`connection_verified: false`) |
 
-### 10.5. Sustituir una revisión
+### 10.5. Concurrencia: token de generación (E7.1)
 
-`apply` de otra revisión reemplaza la tabla completa en una transacción: lo que no figure en el plan
-nuevo deja de operar en el mismo instante en que entra lo nuevo. `preview.changes.remove` dice qué se
-retira. Una revisión cuyo plan excluye un `drop` anterior (p. ej. por conflicto con una regla REVIEW o
-SNI) deja la tabla sin ese `drop`; la nueva revisión solo se declara efectiva tras verificar el kernel.
-Si la verificación falla se reinstala la anterior y esta sigue figurando como efectiva.
+`current.token = {epoch, generation, revision, digest}`. `epoch` identifica el fichero de estado;
+`generation` sube **exactamente una vez** por transición confirmada (apply, rollback o cleanup con
+éxito, reconciliación que confirma una operación pendiente, rebind) y **no** sube con
+`already_effective`, `already_clean`, rechazos ni fallos restaurados. `apply`, `rollback`, `cleanup` y
+`rebind` exigen el token completo vigente; cualquier diferencia (incluida la falta de `generation` o
+un token del formato de E7) → `stale_request`. Así, un token de «r1» anterior a A→B→A o el de «sin
+revisión» anterior a un apply + cleanup quedan obsoletos aunque el contenido coincida.
 
-### 10.6. Recuperación
+### 10.6. Idempotencia y resultados históricos
+
+- Cada `request_id` mutante queda ligado a la **huella** de la petición (operación, agente, revisión,
+  proceso y token; no el propio id). Se registra como `accepted` junto con `pending` **antes** de tocar
+  el kernel y pasa a `done` con su respuesta.
+- Mismo id + misma huella → la respuesta registrada con `replayed: true, historical: true`, más el
+  bloque `current` del momento. **El resultado histórico no es el estado actual**: E8 muestra
+  `current`.
+- Mismo id + contenido distinto → `request_id_conflict` (nunca se ignora en silencio la segunda).
+- Si la reconciliación demuestra que una operación pendiente no tuvo efecto, su id se libera y un
+  reintento idéntico se ejecuta de nuevo.
+- Ventana: últimas 500 peticiones mutantes (las `accepted` no se descartan); diario 200 eventos;
+  historial de rollback 20 revisiones.
+
+### 10.7. Recuperación segura
+
+Al recibir cualquier petición, con el namespace ya fijado y validado:
+
+| Situación | Qué hace el helper | Efecto de red |
+|---|---|---|
+| `pending` y mismo namespace; kernel = operación nueva | La confirma (`generation`+1, id `done`) | Ninguno |
+| `pending` y mismo namespace; kernel = anterior | La descarta y libera el id | Ninguno |
+| `pending` y mismo namespace; tabla propia con otro contenido o ausente | Restaura la última revisión buena y lo verifica | Sí, solo en la tabla propia |
+| Tabla `inet aigate_policy` sin comentario de propiedad | **No la toca**: `recovery = foreign_table`; mutaciones rechazadas; se reevalúa en cada petición | Ninguno |
+| `pending` o vínculo de otro namespace | **No escribe**: `recovery = netns_changed` | Ninguno |
+| Restauración no verificable | `failed_unverified`, `recovery = restore_unverified`, `kernel_consistent: false`; no bloquea: un apply/cleanup posterior lo resuelve | Intentado |
+| Estado de E7 (formato 1) | Se migra sin perder efectiva, historial ni diario; con tabla propia cuya cabecera coincide → vínculo `kernel_header`; con `pending` o sin evidencia → `legacy_unbound` | Ninguno |
+
+`rebind` (solo `netns_changed`/`legacy_unbound`): acredita al agente **en el namespace actual**, borra
+allí únicamente una tabla propia si existiera, abandona el `pending`, pasa la efectiva al historial,
+deja `effective = null`, `generation`+1 y vincula el namespace (`binding.source = rebind`). No
+instala nada: aplicar la revisión deseada es una acción posterior del operador. Lo que quedara en el
+namespace antiguo se informa (`kernel_consistent: false`) si la ruta vuelve a él y se retira con
+`cleanup`.
 
 | Operación | Qué hace | Efecto de red |
 |---|---|---|
 | `PolicyStore.restore(rev)` | Publica una revisión **guardada** nueva con las reglas de `rev` (E6) | Ninguno |
 | `rollback` | Reinstala la revisión **efectiva** anterior que guarda el helper | Sí, verificado |
 | `cleanup` | Borra la tabla propia; las reglas ajenas y el host quedan intactos | Sí, verificado |
-| Reconciliación | Al recibir cualquier petición con un `pending` de un fallo previo: kernel = operación nueva → se registra; = anterior → se descarta; otro → se restaura la última buena | Solo si hay que restaurar |
-| Manual (último recurso) | `sudo ip netns exec aigate-e7 nft delete table inet aigate_policy` y `sudo scripts/e7_lab.sh down` | Borra objetos propios |
+| Manual (último recurso) | Solo si `nft list table inet aigate_policy` muestra un comentario `aigate-enforcer agent=lab-agent …`: borrar esa tabla; después `sudo scripts/e7_lab.sh down` | Borra objetos propios |
+
+### 10.8. Errores y acción recomendada
+
+Cada `error` y cada `recovery` llevan `action` (texto para el operador).
+
+| `error.code` | E8 debe |
+|---|---|
+| `stale_request` | Refrescar `status`, mostrar el cambio y pedir de nuevo la confirmación (nuevo `request_id`) |
+| `request_id_conflict` | Error de programación de E8: generar un id nuevo para la acción distinta |
+| `recovery_required` | Mostrar `current.recovery` y su `action`; ofrecer `rebind` solo si el código lo admite |
+| `foreign_table` | Pedir al operador que retire o renombre la tabla ajena fuera de AIGate |
+| `scope_*` | El agente no está donde se cree: refrescar su pid/starttime; `scope_host_netns` es un error de configuración |
+| `no_history`, `rebind_not_needed` | Informar; no reintentar |
+| `plan_*`, `invalid_revision`, `plan_digest_mismatch` | No aplicable: la revisión debe corregirse en E6 |
+| `nft_error`, `verification_failed` | Mostrar el mensaje; la revisión anterior sigue efectiva; consultar `status` |
+| `unauthorized`, `unknown_agent`, `invalid_request`, `untrusted_config` | Error de instalación/configuración |
+
+Fallos del transporte (`EnforcementUnavailable.code`): `helper_missing`, `sudo_denied`,
+`transport_timeout`, `invalid_response`. E8 debe seguir ofreciendo MONITOR y SIMULATE sin helper.
+Tras `transport_timeout` el resultado es desconocido: reenviar **la misma** petición (mismo id y
+token) devuelve el resultado registrado o la ejecuta una vez.
+
+### 10.9. Flujo de E8 (referencia)
+
+```python
+client = EnforcementClient(PolicyStore(), "lab-agent", SudoTransport())
+```
+
+1. `status = client.status(process)`; mostrar `current` (efectiva, generación, recuperación) y `kernel_consistent`.
+2. Si `current.recovery` existe: mostrar su `action` y detenerse (o `rebind` si procede).
+3. El operador elige una revisión **guardada** `rNNNN`.
+4. `preview = client.preview(ref, process)`; mostrar `changes`, `excluded` y `scope`.
+5. Guardar `token = expected_effective(status)` **tal como se mostró**; no recalcularlo tras confirmar.
+6. El operador confirma.
+7. `request = client.prepare_apply(ref, token, process, request_id)` con un id nuevo por confirmación; persistirla.
+8. `result = client.send(request)`.
+9. Ante `transport_timeout` o un rerun de Streamlit: reenviar `request` sin cambios (paso 8).
+10. `stale_request` → volver a 1 con la nueva información; nunca reenviar con un token recalculado sin nueva confirmación.
+11. Mostrar `result` y, por separado, `current` (si `replayed`, el resultado es histórico).
+12. Regla instalada ≠ conexión denegada: la verificación de conectividad es aparte (§10.4).
+13. `rollback`/`cleanup` siguen el mismo patrón (token mostrado + id por confirmación).
+
+Compatibilidad: `expected_effective(response)` devuelve ahora `response["current"]["token"]`
+(cambio incompatible con el cliente de E7, intencionado: los tokens `{revision, digest}` se rechazan).

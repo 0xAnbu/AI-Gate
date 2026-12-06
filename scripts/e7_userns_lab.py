@@ -16,10 +16,12 @@ Qué **no** prueba: la frontera ``sudo``/sudoers, la configuración propiedad de
 namespace real del host ni el firewall del host real. Eso es la validación privilegiada
 (``scripts/e7_lab.sh`` + ``scripts/enforcer_install.sh`` + ``scripts/e7_demo.py``).
 
-Además del recorrido común (:mod:`aigate.enforcement.demo`), ejecuta escenarios que solo
-pueden prepararse con control de la configuración: namespace del host, namespace
-sustituido entre validar y aplicar, fallo entre kernel y registro, kernel desconocido,
-tabla ``aigate_policy`` ajena y uid no autorizado.
+Además del recorrido común (:mod:`aigate.enforcement.demo`), ejecuta escenarios adversos que
+solo pueden prepararse controlando la configuración o inyectando fallos (correctivo E7.1):
+fallo entre kernel y registro con reintento, tabla propia alterada, restauración que no se
+verifica, tabla ajena durante la recuperación y durante operaciones ordinarias, namespace
+sustituido entre validar y aplicar, operación pendiente con namespace recreado y ``rebind``,
+namespace del host (también con pendiente), uid no autorizado y estado persistido de E7.
 """
 
 from __future__ import annotations
@@ -44,7 +46,12 @@ from aigate.enforcement.client import (  # noqa: E402
     agent_process,
     expected_effective,
 )
-from aigate.enforcement.helper import Enforcer, NftRunner, SimulatedCrash  # noqa: E402
+from aigate.enforcement.helper import (  # noqa: E402
+    HELPER_VERSION,
+    Enforcer,
+    NftRunner,
+    SimulatedCrash,
+)
 from aigate.policy.store import PolicyStore  # noqa: E402
 
 NS_IFACE, HOST_IFACE = "veth-n-e7", "veth-h-e7"
@@ -167,9 +174,19 @@ def own_table(holder: int) -> str:
         return ""
 
 
+class NoopWritesRunner(NftRunner):
+    """Fault injection: after ``broken = True``, ``nft -f`` pretends success and does nothing."""
+
+    broken = False
+
+    def run(self, netns_fd, args, script=None):
+        if self.broken and args[:1] == ["-f"]:
+            return ""
+        return super().run(netns_fd, args, script)
+
+
 def scenarios(lab: dict, tmp: Path) -> dict:
-    config, holder = lab["config"], lab["holder"].pid
-    runner = NftRunner(config["nft_path"])
+    base_cfg, holder = lab["config"], lab["holder"].pid
     info = json.loads((lab["run_dir"] / "agent.json").read_text())
     process = agent_process(info["pid"])
     store = PolicyStore(tmp / "store2")
@@ -177,107 +194,309 @@ def scenarios(lab: dict, tmp: Path) -> dict:
     rules = demo.revision_rules(demo.LabConfig())
     r1 = store.save_rules(rules["nominal"], "nominal", expected_head=None).id
     r2 = store.save_rules(rules["conflict"], "conflicto", expected_head=r1).id
+    netns_path = Path(base_cfg["agents"]["lab-agent"]["netns_path"])
     out: dict = {}
 
-    def client(hooks=None, cfg=config, uid=None) -> EnforcementClient:
+    def cfg(name: str, **agent: str) -> dict:
+        copy = json.loads(json.dumps(base_cfg))
+        copy["state_dir"] = str(tmp / f"state-{name}")
+        copy["agents"]["lab-agent"] |= agent
+        return copy
+
+    def client(conf, hooks=None, uid=None, runner=None) -> EnforcementClient:
         uid = os.getuid() if uid is None else uid
+        runner = runner or NftRunner(conf["nft_path"])
         return EnforcementClient(
-            store, "lab-agent", LocalTransport(Enforcer(cfg, runner, hooks=hooks), uid)
+            store, "lab-agent", LocalTransport(Enforcer(conf, runner, hooks=hooks), uid)
         )
 
-    def crash():
-        raise SimulatedCrash("after_kernel")
+    def crash_after(action=None, point: str = "after_kernel"):
+        def hook():
+            if action:
+                action()
+            raise SimulatedCrash(point)
 
-    # 1. Fallo entre la operación de kernel y su registro; reapertura y reintento.
+        return {point: hook}
+
+    def reset_kernel(pid: int = holder) -> None:
+        if own_table(pid):
+            ns(pid, "nft", "delete", "table", "inet", "aigate_policy")
+
+    def intruder() -> None:
+        ns(holder, "nft", "add", "rule", "inet", "aigate_policy", "egress", "counter")
+
+    def foreign_table(pid: int = holder) -> None:
+        reset_kernel(pid)
+        ns(pid, "nft", "add", "table", "inet", "aigate_policy", '{ comment "OTRA" ; }')
+
+    # T09/T14/T17 — fallo entre kernel y registro; reapertura; reintento idéntico; histórico.
+    c1 = cfg("crash")
+    request = client(c1).prepare_apply(
+        r1, expected_effective(client(c1).status()), process, "crash-req"
+    )
     try:
-        client({"after_kernel": crash}).apply(r1, None, process, "crash-req")
-        out["crash_raised"] = False
+        client(c1, crash_after()).send(request)
+        raised = False
     except SimulatedCrash:
-        out["crash_raised"] = True
-    reopened = client().status()
-    retry = client().apply(r1, None, process, "crash-req")
-    out["crash_between_kernel_and_record"] = {
-        "reconciled": reopened["reconciled"],
-        "consistent_after_reopen": reopened["consistent"],
-        "effective_after_reopen": reopened["effective"] and reopened["effective"]["revision"],
+        raised = True
+    reopened = client(c1).status()
+    retry = client(c1).send(request)
+    later = client(c1).apply(r2, expected_effective(reopened), process)
+    historical = client(c1).send(request)
+    out["T09_crash_between_kernel_and_record"] = {
+        "crash_raised": raised,
+        "reconciled_applied": (reopened["reconciled"] or {}).get("applied"),
+        "kernel_consistent_after_reopen": reopened["kernel_consistent"],
+        "generation_after_reopen": reopened["current"]["generation"],
         "retry_replayed": retry.get("replayed"),
-        "retry_result": retry.get("result"),
-        "history": client().status()["history"],
+        "retry_generation": retry["current"]["generation"],
+        "T17_historical_result": historical.get("result"),
+        "T17_historical_flag": historical.get("historical"),
+        "T17_current_effective": historical["current"]["effective"]["revision"],
+        "later_result": later.get("result"),
     }
+    reset_kernel()
 
-    # 2. Kernel desconocido tras el fallo (ni la revisión nueva ni la anterior): se restaura
-    #    la última revisión buena.
-    def tamper_and_crash():
-        ns(
-            holder,
-            "nft",
-            "add",
-            "rule",
-            "inet",
-            "aigate_policy",
-            "egress",
-            "counter",
-            "comment",
-            '"intruso"',
-        )
-        raise SimulatedCrash("after_kernel")
-
-    current = client().status()
+    # Fallo justo después de confirmar: el request_id ya quedó ligado a su resultado en la
+    # misma escritura, así que el reintento idéntico es histórico (no stale ni doble cambio).
+    c1b = cfg("crash-commit")
+    request = client(c1b).prepare_apply(
+        r1, expected_effective(client(c1b).status()), process, "commit-req"
+    )
     try:
-        client({"after_kernel": tamper_and_crash}).apply(
-            r2, expected_effective(current), process, "tamper-req"
-        )
+        client(c1b, crash_after(point="after_commit")).send(request)
     except SimulatedCrash:
         pass
-    after = client().status()
-    out["unknown_kernel_restores_last_good"] = {
-        "reconciled": after["reconciled"],
-        "effective": after["effective"] and after["effective"]["revision"],
-        "consistent": after["consistent"],
-        "intruder_removed": "intruso" not in own_table(holder),
+    retried = client(c1b).send(request)
+    out["crash_after_commit"] = {
+        "retry_replayed": retried.get("replayed"),
+        "retry_result": retried.get("result"),
+        "generation": retried["current"]["generation"],
     }
+    reset_kernel()
 
-    # 3. Namespace sustituido entre validar y aplicar.
+    # T10 — tabla propia alterada durante un fallo: se restaura la última buena.
+    c2 = cfg("tamper")
+    first = client(c2).apply(r1, expected_effective(client(c2).status()), process)
+    try:
+        client(c2, crash_after(intruder)).apply(r2, expected_effective(first), process)
+    except SimulatedCrash:
+        pass
+    after = client(c2).status()
+    out["T10_owned_table_unexpected"] = {
+        "outcome": (after["reconciled"] or {}).get("outcome"),
+        "effective": after["current"]["effective"]["revision"],
+        "kernel_consistent": after["kernel_consistent"],
+        "intruder_removed": after["kernel_consistent"],
+        "generation_unchanged": after["current"]["generation"] == first["current"]["generation"],
+    }
+    reset_kernel()
+
+    # T11 — la restauración no se verifica: estado explícito, sin éxito falso.
+    c3 = cfg("noop")
+    broken = NoopWritesRunner(c3["nft_path"])
+    first = client(c3, runner=broken).apply(r1, expected_effective(client(c3).status()), process)
+
+    def break_writes() -> None:
+        intruder()
+        broken.broken = True
+
+    failed = client(c3, {"after_kernel": break_writes}, runner=broken).apply(
+        r2, expected_effective(first), process
+    )
+    status3 = client(c3, runner=broken).status()
+    # M1: con restore_unverified abierto, la ruta pasa a otro namespace → nada se escribe allí.
+    elsewhere = new_netns()
+    sh("umount", "-l", str(netns_path))
+    bind(netns_path, elsewhere.pid)
+    status_elsewhere = client(c3, runner=broken).status()
+    cleanup_elsewhere = client(c3, runner=broken).cleanup(expected_effective(status_elsewhere))
+    elsewhere_empty = own_table(elsewhere.pid) == ""
+    sh("umount", "-l", str(netns_path))
+    bind(netns_path, holder)
+    elsewhere.kill()
+    status_back = client(c3, runner=broken).status()
+    broken.broken = False
+    repaired = client(c3, runner=broken).apply(r1, expected_effective(status3), process)
+    out["T11_restore_unverified"] = {
+        "result": failed.get("result"),
+        "ok": failed.get("ok"),
+        "recovery": (status3["current"]["recovery"] or {}).get("code"),
+        "kernel_consistent": status3["kernel_consistent"],
+        "repaired_by_apply": repaired.get("result"),
+        "recovery_after_repair": repaired["current"]["recovery"],
+        "M1_other_netns_recovery": (status_elsewhere["current"]["recovery"] or {}).get("code"),
+        "M1_other_netns_cleanup": (cleanup_elsewhere.get("error") or {}).get("code"),
+        "M1_other_netns_untouched": elsewhere_empty,
+        "recovery_when_netns_back": (status_back["current"]["recovery"] or {}).get("code"),
+    }
+    reset_kernel()
+
+    # T06 — tabla ajena aparece durante una operación pendiente: la recuperación no la toca.
+    c4 = cfg("foreign-recovery")
+    first = client(c4).apply(r1, expected_effective(client(c4).status()), process)
+    try:
+        client(c4, crash_after(foreign_table)).apply(r2, expected_effective(first), process)
+    except SimulatedCrash:
+        pass
+    listing = own_table(holder)
+    status4 = client(c4).status()
+    blocked = client(c4).apply(r1, expected_effective(status4), process)
+    cleanup = client(c4).cleanup(expected_effective(status4))
+    untouched = own_table(holder) == listing
+    reset_kernel()  # el operador retira la tabla ajena fuera de AIGate
+    resumed = client(c4).status()
+    out["T06_foreign_table_during_recovery"] = {
+        "recovery": (status4["current"]["recovery"] or {}).get("code"),
+        "apply": (blocked.get("error") or {}).get("code"),
+        "cleanup": (cleanup.get("error") or {}).get("code"),
+        "foreign_untouched": untouched,
+        "resumed_outcome": (resumed["reconciled"] or {}).get("outcome"),
+        "resumed_consistent": resumed["kernel_consistent"],
+        "resumed_effective": resumed["current"]["effective"]["revision"],
+    }
+    client(c4).cleanup(expected_effective(resumed))
+
+    # T05 — tabla ajena en operaciones ordinarias: status, preview, apply y cleanup.
+    c5 = cfg("foreign-ordinary")
+    foreign_table()
+    listing = own_table(holder)
+    token5 = expected_effective(client(c5).status())
+    out["T05_foreign_table_ordinary"] = {
+        "status_owned": client(c5).status()["kernel"]["owned"],
+        "preview": (client(c5).preview(r1, process).get("error") or {}).get("code"),
+        "apply": (client(c5).apply(r1, token5, process).get("error") or {}).get("code"),
+        "cleanup": (client(c5).cleanup(token5).get("error") or {}).get("code"),
+        "untouched": own_table(holder) == listing,
+    }
+    reset_kernel()
+
+    # Namespace sustituido entre validar y aplicar.
+    c6 = cfg("swap-during")
+    first = client(c6).apply(r1, expected_effective(client(c6).status()), process)
     other = new_netns()
-    netns_path = Path(config["agents"]["lab-agent"]["netns_path"])
 
-    def substitute():
+    def substitute() -> None:
         sh("umount", "-l", str(netns_path))  # como «ip netns del» con descriptores abiertos
         bind(netns_path, other.pid)
 
     before_kernel = own_table(holder)
-    swapped = client({"after_kernel": substitute}).apply(r2, expected_effective(after), process)
+    swapped = client(c6, {"after_kernel": substitute}).apply(r2, expected_effective(first), process)
     sh("umount", "-l", str(netns_path))
     bind(netns_path, holder)
-    out["netns_substituted"] = {
+    out["netns_substituted_during_apply"] = {
         "result": swapped.get("result"),
-        "error": swapped.get("error"),
-        "effective": client().status()["effective"]["revision"],
+        "effective": client(c6).status()["current"]["effective"]["revision"],
         "kernel_restored": own_table(holder) == before_kernel,
+        "nothing_in_other_netns": own_table(other.pid) == "",
     }
     other.kill()
+    reset_kernel()
 
-    # 4. Namespace configurado = namespace del host.
-    host_cfg = json.loads(json.dumps(config))
-    host_cfg["agents"]["lab-agent"]["netns_path"] = config["host_netns_path"]
-    host_cfg["state_dir"] = str(tmp / "state-host")
-    rejected = client(cfg=host_cfg).apply(r1, None, process)
-    out["host_netns_rejected"] = rejected.get("error")
+    # T07/T29 — pendiente y laboratorio recreado: nada se recupera en el namespace nuevo;
+    # rebind explícito con el agente acreditado allí; luego aplicación voluntaria.
+    c7 = cfg("recreated")
+    first = client(c7).apply(r1, expected_effective(client(c7).status()), process)
+    recreated = new_netns()
 
-    # 5. Uid no autorizado.
-    out["unauthorized_uid"] = client(uid=os.getuid() + 4242).status().get("error")
+    def recreate() -> None:
+        sh("umount", "-l", str(netns_path))
+        bind(netns_path, recreated.pid)
 
-    # 6. Tabla aigate_policy de propiedad incierta.
-    clean = client().cleanup(expected_effective(client().status()))
-    ns(holder, "nft", "add", "table", "inet", "aigate_policy")
-    listing = own_table(holder)
-    foreign_owned = client().apply(r1, None, process)
-    out["uncertain_table"] = {
-        "cleanup_before": clean.get("result"),
-        "error": foreign_owned.get("error"),
-        "untouched": own_table(holder) == listing,
+    try:
+        client(c7, crash_after(recreate)).apply(r2, expected_effective(first), process)
+    except SimulatedCrash:
+        pass
+    status7 = client(c7).status()
+    new_after_reopen = own_table(recreated.pid)
+    blocked = client(c7).apply(r1, expected_effective(status7), process)
+    new_agent = subprocess.Popen(["nsenter", "-t", str(recreated.pid), "-n", "--", "sleep", "600"])
+    time.sleep(0.2)
+    new_process = agent_process(new_agent.pid)
+    rebound = client(c7).rebind(expected_effective(status7), new_process)
+    empty_after_rebind = own_table(recreated.pid) == ""
+    applied_new = client(c7).apply(r1, expected_effective(rebound), new_process)
+    in_new = "aigate-enforcer" in own_table(recreated.pid)
+    cleaned_new = client(c7).cleanup(expected_effective(applied_new))
+    sh("umount", "-l", str(netns_path))
+    bind(netns_path, holder)
+    back = client(c7).status()
+    stray_cleanup = client(c7).cleanup(expected_effective(back))
+    out["T07_T29_recreated_namespace"] = {
+        "recovery": (status7["current"]["recovery"] or {}).get("code"),
+        "nothing_restored_in_new_netns": new_after_reopen == "",
+        "apply_blocked": (blocked.get("error") or {}).get("code"),
+        "rebind": rebound.get("result"),
+        "generation_after_rebind": rebound["current"]["generation"],
+        "new_netns_empty_after_rebind": empty_after_rebind,
+        "voluntary_apply_new": applied_new.get("result"),
+        "installed_in_new_netns": in_new,
+        "cleanup_new": cleaned_new.get("result"),
+        "original_netns_stray_table_reported": back["kernel_consistent"] is False,
+        "original_netns_stray_cleaned": stray_cleanup.get("result"),
     }
-    ns(holder, "nft", "delete", "table", "inet", "aigate_policy")
+    new_agent.kill()
+    recreated.kill()
+    reset_kernel()
+
+    # T08 — namespace configurado = host, incluso con una operación pendiente registrada.
+    c8 = cfg("host", netns_path=base_cfg["host_netns_path"])
+    Path(c8["state_dir"]).mkdir()
+    state = {
+        "format": 1,
+        "effective": None,
+        "history": [],
+        "journal": [],
+        "pending": {
+            "op_id": "x",
+            "request_id": "y",
+            "kind": "cleanup",
+            "target": None,
+            "previous": None,
+        },
+    }
+    Path(c8["state_dir"], "lab-agent.json").write_text(json.dumps(state))
+    host_before = host_listing()
+    out["T08_host_netns"] = {
+        "status": (client(c8).status().get("error") or {}).get("code"),
+        "cleanup": (client(c8).cleanup(None).get("error") or {}).get("code"),
+        "host_unchanged": host_listing() == host_before,
+    }
+
+    # uid no autorizado.
+    out["unauthorized_uid"] = (
+        client(cfg("uid"), uid=os.getuid() + 4242).status().get("error") or {}
+    ).get("code")
+
+    # T25 — estado persistido por E7 (formato 1).
+    c9 = cfg("legacy")
+    applied = client(c9).apply(r1, expected_effective(client(c9).status()), process)
+    state_file = Path(c9["state_dir"], "lab-agent.json")
+    v2 = json.loads(state_file.read_text())
+    v1 = {k: v2[k] for k in ("effective", "history", "pending")} | {"format": 1, "journal": []}
+    state_file.write_text(json.dumps(v1))
+    migrated = client(c9).status()
+    applied_after = client(c9).apply(r2, expected_effective(migrated), process)
+    v1["pending"] = {
+        "op_id": "old",
+        "request_id": "old-req",
+        "kind": "apply",
+        "target": v1["effective"],
+        "previous": None,
+    }
+    state_file.write_text(json.dumps(v1))
+    unbound = client(c9).status()
+    rebound = client(c9).rebind(expected_effective(unbound), process)
+    out["T25_legacy_state"] = {
+        "first_apply": applied.get("result"),
+        "migrated_binding_source": (migrated["current"]["binding"] or {}).get("source"),
+        "migrated_consistent": migrated["kernel_consistent"],
+        "apply_after_migration": applied_after.get("result"),
+        "legacy_pending_recovery": (unbound["current"]["recovery"] or {}).get("code"),
+        "rebind": rebound.get("result"),
+        "history_kept": rebound["current"]["history"],
+    }
+    reset_kernel()
     return out
 
 
@@ -306,6 +525,7 @@ def main() -> int:
             "environment": "namespace de usuario (unshare -rnm), kernel y nft reales, sin sudo",
             "nft": sh("nft", "--version").strip(),
             "kernel": os.uname().release,
+            "helper_version": HELPER_VERSION,
             "walkthrough": walkthrough,
             "scenarios": extra,
             "foreign_table_preserved": foreign_listing(lab["holder"].pid) == foreign_before,

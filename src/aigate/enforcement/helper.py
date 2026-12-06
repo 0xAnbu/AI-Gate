@@ -6,18 +6,20 @@ stdin, respuesta JSON por stdout). Solo usa la biblioteca estándar.
 
 Superficie aceptada (nada más):
 
-* ``op``: ``status`` | ``preview`` | ``apply`` | ``rollback`` | ``cleanup``;
+* ``op``: ``status`` | ``preview`` | ``apply`` | ``rollback`` | ``cleanup`` | ``rebind``;
 * ``agent``: nombre definido en ``/etc/aigate/enforcer.json`` (root). El namespace, la
   interfaz del perímetro, el uid del agente, el binario nft y el directorio de estado
   salen **solo** de esa configuración, nunca de la petición;
 * ``revision``: id, huellas y entradas tipadas del plan E6 (sin texto nft);
 * ``agent_process``: ``{pid, starttime}`` que se acredita contra el kernel;
-* ``expected_effective`` y ``request_id`` para concurrencia e idempotencia.
+* ``expected_effective`` (token ``{epoch, generation, revision, digest}``) y ``request_id``.
 
-Garantías: identidad del cliente por ``SUDO_UID``; mutaciones serializadas con ``flock``;
-transacción nft completa validada (``nft -c``) antes de instalar; sustitución atómica de
-la tabla propia ``inet aigate_policy``; verificación de los objetos efectivos y del ámbito
-tras aplicar; registro ``pending`` antes del kernel y reconciliación al reabrir.
+Invariante común (E7.1): toda operación, también ``status`` y la recuperación automática,
+empieza fijando el namespace configurado por descriptor y rechazando el del host; ninguna
+escritura en nftables ocurre si ese namespace no es el **vinculado** al estado persistido
+(o no hay nada vinculado) ni si existe una ``inet aigate_policy`` sin marca de propiedad.
+La generación cambia en cada transición confirmada (protección ABA) y cada ``request_id``
+queda ligado a la huella de su petición.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
@@ -42,21 +45,43 @@ from . import nft
 from .scope import PinnedScope, ScopeError, accredit, open_netns, recheck
 
 CONFIG_PATH: Final = "/etc/aigate/enforcer.json"
+STATE_FORMAT: Final = 2
 MAX_REQUEST: Final = 1 << 20
 HISTORY_LIMIT: Final = 20
 JOURNAL_LIMIT: Final = 200
-OPS: Final = ("status", "preview", "apply", "rollback", "cleanup")
+REQUESTS_LIMIT: Final = 500
+OPS: Final = ("status", "preview", "apply", "rollback", "cleanup", "rebind")
+MUTATING: Final = frozenset({"apply", "rollback", "cleanup", "rebind"})
+#: Recuperaciones que impiden mutar hasta resolverse (``restore_unverified`` no: un apply o
+#: cleanup sobre la tabla propia es precisamente cómo se resuelve).
+BLOCKING_RECOVERY: Final = frozenset({"netns_changed", "legacy_unbound", "foreign_table"})
 _TOKEN_RE: Final = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
 _REV_RE: Final = re.compile(r"^r\d{4,}$")
 _DIGEST_RE: Final = re.compile(r"^[0-9a-f]{16}$")
+_BASE: Final = frozenset({"op", "agent", "request_id"})
 _KEYS: Final[dict[str, frozenset[str]]] = {
-    "status": frozenset({"op", "agent", "request_id"}),
-    "preview": frozenset({"op", "agent", "request_id", "revision", "agent_process"}),
-    "apply": frozenset(
-        {"op", "agent", "request_id", "revision", "agent_process", "expected_effective"}
-    ),
-    "rollback": frozenset({"op", "agent", "request_id", "agent_process", "expected_effective"}),
-    "cleanup": frozenset({"op", "agent", "request_id", "expected_effective"}),
+    "status": _BASE | {"agent_process"},
+    "preview": _BASE | {"revision", "agent_process"},
+    "apply": _BASE | {"revision", "agent_process", "expected_effective"},
+    "rollback": _BASE | {"agent_process", "expected_effective"},
+    "cleanup": _BASE | {"expected_effective"},
+    "rebind": _BASE | {"agent_process", "expected_effective"},
+}
+#: Acción recomendada por código; E8 la muestra al operador.
+ACTIONS: Final[dict[str, str]] = {
+    "stale_request": "refrescar el estado, revisar los cambios y confirmar de nuevo",
+    "request_id_conflict": "generar un request_id nuevo para una petición distinta",
+    "recovery_required": "consultar status.current.recovery y seguir su acción",
+    "netns_changed": "si el laboratorio se recreó, acreditar el agente en el nuevo namespace y "
+    "ejecutar rebind; después aplicar la revisión deseada",
+    "legacy_unbound": "acreditar el agente y ejecutar rebind (estado previo a E7.1 sin namespace)",
+    "foreign_table": "inet aigate_policy no es de AIGate: retirarla o renombrarla fuera de AIGate",
+    "restore_unverified": "aplicar una revisión o cleanup y comprobar status.kernel_consistent",
+    "no_history": "no hay revisión efectiva anterior; aplicar una revisión guardada",
+    "rebind_not_needed": "el namespace ya es el vinculado; usar apply/rollback/cleanup",
+    "nft_error": "revisar el mensaje de nft; el estado efectivo anterior se conserva",
+    "verification_failed": "consultar status; la revisión anterior sigue siendo la efectiva",
+    "internal_error": "resultado sin confirmar; consultar status (reconcilia) antes de reintentar",
 }
 
 
@@ -79,6 +104,20 @@ class SimulatedCrash(RuntimeError):
 def now_iso(clock: Callable[[], float] = time.time) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(clock()))
 
+
+CODE_MODULES: Final = ("nft.py", "scope.py", "helper.py")
+
+
+def code_version(directory: Path | None = None) -> str:
+    """Fingerprint of the privileged modules; installed copy vs. checkout under test."""
+    base = Path(__file__).resolve().parent if directory is None else directory
+    digest = hashlib.sha256()
+    for name in CODE_MODULES:
+        digest.update(name.encode() + b"\0" + (base / name).read_bytes())
+    return digest.hexdigest()[:16]
+
+
+HELPER_VERSION: Final = code_version()
 
 # --- Configuración -----------------------------------------------------------------------
 
@@ -137,17 +176,21 @@ class NftRunner:
             if netns_fd is not None:
                 os.setns(netns_fd, os.CLONE_NEWNET)
 
-        result = subprocess.run(
-            [self.nft_path, *args],
-            input=script,
-            capture_output=True,
-            text=True,
-            timeout=15,
-            env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"},
-            preexec_fn=enter,
-            pass_fds=() if netns_fd is None else (netns_fd,),
-            check=False,
-        )
+        try:
+            result = subprocess.run(
+                [self.nft_path, *args],
+                input=script,
+                capture_output=True,
+                text=True,
+                timeout=15,
+                env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"},
+                preexec_fn=enter,
+                pass_fds=() if netns_fd is None else (netns_fd,),
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            # binario ausente, setns denegado o timeout: error explícito, nunca éxito
+            raise NftError(f"no se pudo ejecutar nft: {error}") from error
         if result.returncode != 0:
             raise NftError(result.stderr.strip() or f"nft salió con {result.returncode}")
         return result.stdout
@@ -197,8 +240,43 @@ def _atomic_write(path: Path, value: Any) -> None:
         raise
 
 
-def _empty_state() -> dict[str, Any]:
-    return {"format": 1, "effective": None, "history": [], "pending": None, "journal": []}
+def new_state() -> dict[str, Any]:
+    return {
+        "format": STATE_FORMAT,
+        "epoch": uuid.uuid4().hex[:16],
+        "generation": 0,
+        "effective": None,
+        "binding": None,
+        "history": [],
+        "pending": None,
+        "recovery": None,
+        "requests": {},
+        "journal": [],
+    }
+
+
+def migrate_state(raw: dict[str, Any]) -> dict[str, Any]:
+    """Read format 1 (E7) or 2 (E7.1). Format 1 never recorded a namespace: no binding.
+
+    Nada se descarta: efectiva, historial, pendiente y diario se conservan. Los
+    ``request_id`` antiguos no tenían huella: cualquier reutilización será conflicto.
+    """
+    if raw.get("format") == STATE_FORMAT:
+        return raw
+    if raw.get("format") != 1:
+        raise Rejected("invalid_state", f"formato de estado desconocido {raw.get('format')!r}")
+    state = new_state()
+    state["effective"] = raw.get("effective")
+    state["pending"] = raw.get("pending")
+    state["history"] = list(raw.get("history") or [])
+    state["journal"] = list(raw.get("journal") or [])
+    state["requests"] = {
+        item["request_id"]: {"fingerprint": None, "op": None, "state": "legacy", "at": None}
+        for item in state["journal"]
+        if not str(item.get("request_id", "")).startswith("reconcile:")
+    }
+    state["migrated_from"] = 1
+    return state
 
 
 def _brief(installed: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -207,6 +285,54 @@ def _brief(installed: dict[str, Any] | None) -> dict[str, Any] | None:
     return {k: installed[k] for k in ("revision", "digest", "plan", "op_id", "installed_at")} | {
         "rules": [e["rule_id"] for e in installed["entries"]]
     }
+
+
+def token(state: dict[str, Any]) -> dict[str, Any]:
+    """Concurrency token of the current effective state (incluye «sin revisión»)."""
+    effective = state["effective"]
+    return {
+        "epoch": state["epoch"],
+        "generation": state["generation"],
+        "revision": None if effective is None else effective["revision"],
+        "digest": None if effective is None else effective["digest"],
+    }
+
+
+def fingerprint(request: dict[str, Any]) -> str:
+    """Canonical fingerprint of everything that determines an operation (not request_id)."""
+    relevant = {k: request.get(k) for k in sorted(_KEYS[request["op"]] - {"request_id"})}
+    return hashlib.sha256(nft.canonical(relevant)).hexdigest()[:32]
+
+
+def _rejection(code: str, message: str) -> dict[str, Any]:
+    return {"code": code, "message": message, "action": ACTIONS.get(code.removeprefix("scope_"))}
+
+
+@dataclass
+class NsPin:
+    """The configured namespace, opened once per request and used for every nft call."""
+
+    fd: int
+    id: str
+    host_id: str
+
+    def evidence(self) -> dict[str, Any]:
+        return {
+            "netns_id": self.id,
+            "host_netns_id": self.host_id,
+            "not_host": self.id != self.host_id,
+        }
+
+
+@dataclass
+class Ctx:
+    op: str
+    op_id: str
+    agent: str
+    cfg: dict[str, Any]
+    state: dict[str, Any]
+    pin: NsPin
+    fingerprint: str | None
 
 
 class Enforcer:
@@ -250,13 +376,20 @@ class Enforcer:
     def _load(self, agent: str) -> dict[str, Any]:
         path = self._state_path(agent)
         if not path.exists():
-            return _empty_state()
-        return json.loads(path.read_text(encoding="utf-8"))
+            return new_state()
+        return migrate_state(json.loads(path.read_text(encoding="utf-8")))
 
     def _save(self, agent: str, state: dict[str, Any]) -> None:
         state["journal"] = state["journal"][-JOURNAL_LIMIT:]
         state["history"] = state["history"][-HISTORY_LIMIT:]
+        requests = state["requests"]
+        for key in list(requests)[: max(0, len(requests) - REQUESTS_LIMIT)]:
+            if requests[key]["state"] != "accepted":
+                del requests[key]
         _atomic_write(self._state_path(agent), state)
+
+    def _log(self, state: dict[str, Any], event: str, **data: Any) -> None:
+        state["journal"].append({"request_id": f"event:{event}", "at": now_iso(self.clock)} | data)
 
     # -- validación de la petición --
 
@@ -272,11 +405,13 @@ class Enforcer:
         if unknown:
             raise Rejected("invalid_request", f"campos no admitidos para {op}: {sorted(unknown)}")
         agent = request.get("agent")
-        if agent not in self.config["agents"]:
+        if not isinstance(agent, str) or agent not in self.config["agents"]:
             raise Rejected("unknown_agent", f"agente {agent!r} no autorizado en la configuración")
         request_id = request.get("request_id")
         if not isinstance(request_id, str) or not _TOKEN_RE.match(request_id):
             raise Rejected("invalid_request", "request_id obligatorio [A-Za-z0-9._:-]{1,80}")
+        if op in MUTATING and "expected_effective" not in request:
+            raise Rejected("invalid_request", "expected_effective obligatorio (token de status)")
         return op, agent, self.config["agents"][agent]
 
     def _target(
@@ -326,22 +461,111 @@ class Enforcer:
 
     @staticmethod
     def _check_expected(request: dict[str, Any], state: dict[str, Any]) -> None:
-        if "expected_effective" not in request:
-            raise Rejected(
-                "invalid_request", "expected_effective obligatorio (null si no hay ninguna)"
-            )
-        expected = request["expected_effective"]
-        current = state["effective"]
-        current_key = (
-            None
-            if current is None
-            else {"revision": current["revision"], "digest": current["digest"]}
-        )
-        if expected != current_key:
+        current = token(state)
+        if request["expected_effective"] != current:
             raise Rejected(
                 "stale_request",
-                f"la revisión efectiva es {current_key}, la petición esperaba {expected}",
+                f"el estado efectivo es {current}, la petición esperaba "
+                f"{request['expected_effective']}",
             )
+
+    # -- namespace, vinculación y propiedad --
+
+    def _pin(self, agent_cfg: dict[str, Any]) -> NsPin:
+        """Open the configured namespace and refuse the host's (every op, recovery included)."""
+        fd, netns_id = open_netns(agent_cfg["netns_path"])
+        try:
+            info = os.stat(self.config["host_netns_path"])
+        except OSError as error:
+            os.close(fd)
+            raise ScopeError("host_unreadable", f"no se identifica el host: {error}") from error
+        host_id = (info.st_dev, info.st_ino)
+        if netns_id == host_id:
+            os.close(fd)
+            raise ScopeError("host_netns", "el namespace configurado es el del host: rechazado")
+        return NsPin(fd, f"{netns_id[0]}:{netns_id[1]}", f"{host_id[0]}:{host_id[1]}")
+
+    def _owned_or_absent(self, fd: int, agent: str) -> nft.TableState:
+        table = self.runner.table(fd)
+        if table.exists and (not table.owned or table.header.get("agent") != agent):
+            raise Rejected(
+                "foreign_table",
+                f"existe {nft.TABLE_FAMILY} {nft.TABLE_NAME} de propiedad incierta "
+                f"({table.comment!r}); no se toca",
+            )
+        return table
+
+    def _set_recovery(self, state: dict[str, Any], code: str, detail: str, **data: Any) -> None:
+        state["recovery"] = {"code": code, "since": now_iso(self.clock), "detail": detail} | data
+        self._log(state, f"recovery:{code}", detail=detail, **data)
+
+    def _check_binding(self, ctx: Ctx) -> None:
+        """Decide whether the pinned namespace is the one the persisted state refers to."""
+        state, pin = ctx.state, ctx.pin
+        binding, recovery = state["binding"], state["recovery"]
+        # Una restauración no verificada puede haber dejado objetos propios en el kernel: el
+        # namespace sigue vinculado aunque no haya efectiva ni pendiente.
+        holds_state = (
+            state["effective"] is not None
+            or state["pending"] is not None
+            or (recovery is not None and recovery["code"] == "restore_unverified")
+        )
+        if (
+            recovery
+            and recovery["code"] == "netns_changed"
+            and recovery.get("bound_netns_id") == pin.id
+        ):
+            # el namespace vinculado volvió a estar en la ruta: se recupera lo que hubiera antes
+            state["recovery"] = recovery.get("prior")
+            self._log(state, "netns_restored", netns_id=pin.id)
+        elif recovery and recovery["code"] == "foreign_table":
+            state["recovery"] = None  # se reevalúa: la reconciliación la vuelve a fijar si sigue
+        elif (
+            recovery
+            and recovery["code"] == "restore_unverified"
+            and state["pending"] is None
+            and (binding is None or binding["netns_id"] == pin.id)
+        ):
+            if self._kernel_matches(ctx, state["effective"])[0]:
+                state["recovery"] = None
+                self._log(state, "restore_verified_later")
+        if state["recovery"] and state["recovery"]["code"] in BLOCKING_RECOVERY:
+            return  # restore_unverified no bloquea, pero sí pasa por la comparación de vínculo
+        if binding is None:
+            pending = state["pending"]
+            if pending is not None and "netns_id" in pending:
+                return  # primera operación con fallo: la reconciliación compara su namespace
+            if not holds_state:
+                return
+            matches, _, _ = self._kernel_matches(ctx, state["effective"])
+            if state["pending"] is None and state["effective"] is not None and matches:
+                state["binding"] = {
+                    "netns_id": pin.id,
+                    "since": now_iso(self.clock),
+                    "source": "kernel_header",
+                }
+                self._log(state, "bound_from_kernel", netns_id=pin.id)
+            else:
+                self._set_recovery(
+                    state,
+                    "legacy_unbound",
+                    "estado sin namespace registrado y sin evidencia inequívoca en el kernel",
+                    current_netns_id=pin.id,
+                )
+        elif binding["netns_id"] != pin.id:
+            if not holds_state:
+                state["binding"] = None  # nada instalado: se vinculará al aplicar
+                self._log(state, "unbound_empty", previous=binding["netns_id"], current=pin.id)
+            else:
+                self._set_recovery(
+                    state,
+                    "netns_changed",
+                    "la ruta configurada apunta a otro namespace; no se recupera ni se aplica "
+                    "nada en él sin rebind",
+                    bound_netns_id=binding["netns_id"],
+                    current_netns_id=pin.id,
+                    prior=recovery,
+                )
 
     # -- kernel --
 
@@ -354,56 +578,74 @@ class Enforcer:
         return [] if installed is None else nft.parse_entries(installed["entries"], agent)
 
     def _kernel_matches(
-        self, netns_fd: int, agent: str, agent_cfg: dict[str, Any], installed: dict[str, Any] | None
+        self, ctx: Ctx, installed: dict[str, Any] | None
     ) -> tuple[bool, nft.TableState, list[str]]:
-        table = self.runner.table(netns_fd)
+        table = self.runner.table(ctx.pin.fd)
         if installed is None:
-            return (
-                (not table.exists),
-                table,
-                ([] if not table.exists else ["tabla presente sin revisión efectiva"]),
-            )
+            problems = [] if not table.exists else ["tabla presente sin revisión efectiva"]
+            return not table.exists, table, problems
         problems = nft.verify(
             table,
-            self._entries(installed, agent),
-            agent_cfg["perimeter_iface"],
-            self._header(agent, installed),
+            self._entries(installed, ctx.agent),
+            ctx.cfg["perimeter_iface"],
+            self._header(ctx.agent, installed),
         )
         return not problems, table, problems
 
-    def _install(
-        self, netns_fd: int, agent: str, agent_cfg: dict[str, Any], installed: dict[str, Any] | None
-    ) -> None:
-        """Validate then atomically replace (or delete) the own table."""
+    def _install(self, ctx: Ctx, installed: dict[str, Any] | None) -> None:
+        """The only kernel writer: ownership re-checked, then validate and replace/delete."""
+        self._owned_or_absent(ctx.pin.fd, ctx.agent)
         if installed is None:
             script = nft.render_delete()
         else:
             script = nft.render(
-                self._entries(installed, agent),
-                agent_cfg["perimeter_iface"],
-                self._header(agent, installed),
+                self._entries(installed, ctx.agent),
+                ctx.cfg["perimeter_iface"],
+                self._header(ctx.agent, installed),
             )
-        self.runner.run(netns_fd, ["-c", "-f", "-"], script)
-        self.runner.run(netns_fd, ["-f", "-"], script)
-
-    def _guard_ownership(self, table: nft.TableState, agent: str) -> None:
-        if table.exists and (not table.owned or table.header.get("agent") != agent):
-            raise Rejected(
-                "foreign_table",
-                f"existe {nft.TABLE_FAMILY} {nft.TABLE_NAME} de propiedad incierta "
-                f"({table.comment!r}); no se toca",
-            )
+        self.runner.run(ctx.pin.fd, ["-c", "-f", "-"], script)
+        self.runner.run(ctx.pin.fd, ["-f", "-"], script)
 
     # -- reconciliación --
 
-    def _reconcile(
-        self, agent: str, agent_cfg: dict[str, Any], state: dict[str, Any], netns_fd: int
-    ) -> dict[str, Any] | None:
-        pending = state.get("pending")
-        if not pending:
+    @staticmethod
+    def _resolve_request(state: dict[str, Any], request_id: str, response: dict | None) -> None:
+        entry = state["requests"].get(request_id)
+        if entry is None:
+            return
+        if response is None:
+            del state["requests"][request_id]  # sin efecto: el reintento idéntico se ejecuta
+        else:
+            entry |= {"state": "done", "response": response}
+
+    def _reconcile(self, ctx: Ctx) -> dict[str, Any] | None:
+        state = ctx.state
+        pending = state["pending"]
+        if not pending or state["recovery"]:
             return None
+        if pending.get("netns_id") != ctx.pin.id:
+            self._set_recovery(
+                state,
+                "netns_changed",
+                "la operación pendiente se hizo en otro namespace; no se recupera aquí",
+                bound_netns_id=pending.get("netns_id"),
+                current_netns_id=ctx.pin.id,
+            )
+            return {
+                "op_id": pending["op_id"],
+                "outcome": "bloqueada: otro namespace",
+                "applied": None,
+            }
         target, previous = pending["target"], pending["previous"]
-        ok_target, table, _ = self._kernel_matches(netns_fd, agent, agent_cfg, target)
+        ok_target, table, _ = self._kernel_matches(ctx, target)
+        if table.exists and (not table.owned or table.header.get("agent") != ctx.agent):
+            self._set_recovery(
+                state,
+                "foreign_table",
+                f"tabla de propiedad incierta ({table.comment!r}) durante la recuperación",
+                pending_op_id=pending["op_id"],
+            )
+            return {"op_id": pending["op_id"], "outcome": "bloqueada: tabla ajena", "applied": None}
         if ok_target:
             outcome = "kernel con la operación pendiente: se registra como efectiva"
             if pending["kind"] == "rollback":
@@ -411,18 +653,24 @@ class Enforcer:
             else:
                 state["history"].append(previous)
             state["effective"] = target
+            state["generation"] = pending["generation_before"] + 1
+            state["binding"] = {
+                "netns_id": ctx.pin.id,
+                "since": now_iso(self.clock),
+                "op_id": pending["op_id"],
+            }
         else:
-            ok_previous, _, _ = self._kernel_matches(netns_fd, agent, agent_cfg, previous)
+            ok_previous, _, _ = self._kernel_matches(ctx, previous)
             if ok_previous:
                 outcome = "kernel con la revisión anterior: la operación pendiente no se aplicó"
             else:
-                self._install(netns_fd, agent, agent_cfg, previous)
-                restored, _, problems = self._kernel_matches(netns_fd, agent, agent_cfg, previous)
-                if not restored:
-                    state["effective_unverified"] = True
-                    outcome = f"estado del kernel no verificable tras restaurar: {problems}"
-                else:
+                self._install(ctx, previous)
+                restored, _, problems = self._kernel_matches(ctx, previous)
+                if restored:
                     outcome = "kernel desconocido: restaurada la última revisión buena"
+                else:
+                    outcome = "restauración no verificable"
+                    self._set_recovery(state, "restore_unverified", f"{problems}")
             state["effective"] = previous
         record = {
             "op_id": pending["op_id"],
@@ -433,94 +681,166 @@ class Enforcer:
             "kernel_header": table.header,
         }
         state["pending"] = None
-        state["journal"].append({"request_id": f"reconcile:{pending['op_id']}", "response": record})
-        if ok_target:
-            # Un reintento con el mismo request_id tras perder la respuesta no repite el cambio.
-            result = {"apply": "applied", "rollback": "rolled_back", "cleanup": "cleaned"}
-            state["journal"].append(
-                {
-                    "request_id": pending["request_id"],
-                    "response": {
-                        "ok": True,
-                        "op": pending["kind"],
-                        "op_id": pending["op_id"],
-                        "request_id": pending["request_id"],
-                        "result": result[pending["kind"]],
-                        "error": None,
-                        "reconciled": record,
-                        "effective": _brief(target),
-                    },
-                }
-            )
-        self._save(agent, state)
+        self._log(state, "reconcile", **record)
+        result = {"apply": "applied", "rollback": "rolled_back", "cleanup": "cleaned"}
+        self._resolve_request(
+            state,
+            pending["request_id"],
+            {
+                "ok": True,
+                "op": pending["kind"],
+                "op_id": pending["op_id"],
+                "request_id": pending["request_id"],
+                "result": result[pending["kind"]],
+                "error": None,
+                "reconciled": record,
+                "after": {"effective": _brief(target), "generation": state["generation"]},
+            }
+            if ok_target
+            else None,
+        )
         return record
 
     # -- operaciones --
 
+    def _current(self, state: dict[str, Any]) -> dict[str, Any]:
+        recovery = state["recovery"]
+        pending = state["pending"]
+        return {
+            "token": token(state),
+            "effective": _brief(state["effective"]),
+            "generation": state["generation"],
+            "binding": state["binding"],
+            "pending": None
+            if pending is None
+            else {k: pending[k] for k in ("op_id", "request_id", "kind")},
+            "recovery": None
+            if recovery is None
+            else recovery | {"action": ACTIONS.get(recovery["code"])},
+            "history": [None if h is None else h["revision"] for h in state["history"]],
+        }
+
+    def _dispatch(self, request: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+        state = ctx.state
+        self._check_binding(ctx)
+        reconciled = self._reconcile(ctx)
+        self._save(ctx.agent, state)
+        extra = {"reconciled": reconciled, "namespace": ctx.pin.evidence(), "replayed": False}
+        if ctx.op in MUTATING:
+            ctx.fingerprint = fingerprint(request)
+            entry = state["requests"].get(request["request_id"])
+            if entry is not None and entry["fingerprint"] != ctx.fingerprint:
+                raise Rejected(
+                    "request_id_conflict", "el request_id ya se usó para una petición distinta"
+                )
+            if entry is not None and entry["state"] == "done":
+                return entry["response"] | extra | {"replayed": True, "historical": True}
+            recovery = state["recovery"]
+            if recovery and recovery["code"] in BLOCKING_RECOVERY and ctx.op != "rebind":
+                raise Rejected(
+                    "recovery_required",
+                    f"recuperación pendiente ({recovery['code']}): {recovery['detail']}",
+                )
+        return extra | getattr(self, f"_op_{ctx.op}")(request, ctx)
+
     def handle(self, request: Any, caller_uid: int) -> dict[str, Any]:
         op_id = uuid.uuid4().hex[:16]
-        base = {"ok": False, "op": None, "op_id": op_id, "at": now_iso(self.clock), "error": None}
+        base = {
+            "ok": False,
+            "op": None,
+            "op_id": op_id,
+            "at": now_iso(self.clock),
+            "error": None,
+            "helper_version": HELPER_VERSION,
+        }
         try:
             op, agent, agent_cfg = self._validate(request, caller_uid)
         except Rejected as error:
-            return base | {
-                "result": "rejected",
-                "error": {"code": error.code, "message": str(error)},
-            }
-        base |= {"op": op, "agent": agent, "request_id": request["request_id"]}
+            return base | {"result": "rejected", "error": _rejection(error.code, str(error))}
+        base |= {
+            "op": op,
+            "agent": agent,
+            "request_id": request["request_id"],
+            "kernel_consistent": None,
+            "scope_verified": False,
+            "connection_verified": False,
+        }
         with self._locked(agent):
-            state = self._load(agent)
-            netns_fd = None
-            reconciled = None
             try:
-                netns_fd, _ = open_netns(agent_cfg["netns_path"])
-                reconciled = self._reconcile(agent, agent_cfg, state, netns_fd)
-                if op in ("apply", "rollback", "cleanup"):
-                    for item in state["journal"]:
-                        if item["request_id"] == request["request_id"]:
-                            return item["response"] | {
-                                "replayed": True,
-                                "effective_now": _brief(state["effective"]),
-                            }
-                response = getattr(self, f"_op_{op}")(
-                    request, agent, agent_cfg, state, netns_fd, op_id
-                )
-                response = base | {"ok": True, "error": None} | response
+                state = self._load(agent)
+                pin = self._pin(agent_cfg)
+                try:
+                    ctx = Ctx(op, op_id, agent, agent_cfg, state, pin, None)
+                    response = base | {"ok": True} | self._dispatch(request, ctx)
+                finally:
+                    os.close(pin.fd)
             except Rejected as error:
                 response = base | {
                     "result": "rejected",
-                    "error": {"code": error.code, "message": str(error)},
+                    "error": _rejection(error.code, str(error)),
                 }
             except ScopeError as error:
                 response = base | {
                     "result": "rejected",
-                    "error": {"code": f"scope_{error.code}", "message": str(error)},
+                    "error": _rejection(f"scope_{error.code}", str(error)),
                 }
             except NftError as error:
-                response = base | {
-                    "result": "failed",
-                    "error": {"code": "nft_error", "message": str(error)},
-                }
-            finally:
-                if netns_fd is not None:
-                    os.close(netns_fd)
-            response["reconciled"] = reconciled
-            response["effective"] = _brief(self._load(agent)["effective"])
-            if op in ("apply", "rollback", "cleanup") and response.get("result") not in (
-                "rejected",
+                response = base | {"result": "failed", "error": _rejection("nft_error", str(error))}
+            state = self._load(agent)
+            if (
+                op in MUTATING
+                and response.get("result") != "rejected"
+                and not response.get("replayed")
             ):
-                state = self._load(agent)
-                state["journal"].append({"request_id": request["request_id"], "response": response})
-                self._save(agent, state)
-            return response
+                request_id = request["request_id"]
+                entry = state["requests"].get(request_id)
+                if entry is not None and entry.get("op_id") == op_id and entry["state"] == "done":
+                    entry["response"] = dict(response)  # misma ejecución: respuesta completa
+                    self._save(agent, state)
+                elif entry is None and response.get("ok"):
+                    # sin transición (already_effective, already_clean): nada que reconciliar.
+                    # Un fallo antes de aceptar no se registra: el reintento idéntico se ejecuta;
+                    # una entrada «accepted» la resuelve la reconciliación, nunca esta ruta.
+                    state["requests"][request_id] = {
+                        "fingerprint": fingerprint(request),
+                        "op": op,
+                        "op_id": op_id,
+                        "state": "done",
+                        "at": response["at"],
+                        "response": dict(response),
+                    }
+                    self._save(agent, state)
+            return response | {"current": self._current(state)}
 
-    def _op_status(self, request, agent, agent_cfg, state, netns_fd, op_id) -> dict[str, Any]:
-        consistent, table, problems = self._kernel_matches(
-            netns_fd, agent, agent_cfg, state["effective"]
+    def _scope(self, request: dict[str, Any], ctx: Ctx) -> PinnedScope:
+        process = request.get("agent_process")
+        if not isinstance(process, dict) or set(process) != {"pid", "starttime"}:
+            raise Rejected("invalid_request", "agent_process = {pid, starttime}")
+        scope = accredit(
+            ctx.agent,
+            ctx.cfg,
+            self.config["host_netns_path"],
+            process["pid"],
+            process["starttime"],
+            self.proc,
         )
+        if f"{scope.netns_id[0]}:{scope.netns_id[1]}" != ctx.pin.id:
+            scope.close()
+            raise ScopeError("netns_changed", "el namespace cambió durante la petición")
+        return scope
+
+    def _op_status(self, request: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+        consistent, table, problems = self._kernel_matches(ctx, ctx.state["effective"])
+        scope_evidence = None
+        if "agent_process" in request:
+            scope = self._scope(request, ctx)
+            scope_evidence = scope.evidence()
+            scope.close()
         return {
             "result": "status",
-            "consistent": consistent,
+            "kernel_consistent": consistent and ctx.state["recovery"] is None,
+            "scope_verified": scope_evidence is not None,
+            "scope": scope_evidence,
             "problems": problems,
             "kernel": {
                 "exists": table.exists,
@@ -528,10 +848,7 @@ class Enforcer:
                 "header": table.header,
                 "counters": table.counters(),
             },
-            "history": [None if h is None else h["revision"] for h in state["history"]],
-            "pending": state["pending"] is not None,
-            "effective_unverified": bool(state.get("effective_unverified")),
-            "foreign_digest": self.runner.ruleset_digest(netns_fd, exclude_own=True),
+            "foreign_digest": self.runner.ruleset_digest(ctx.pin.fd, exclude_own=True),
         }
 
     def _diff(
@@ -545,37 +862,27 @@ class Enforcer:
             "keep": [k for k in new if k in old and old[k] == new[k]],
         }
 
-    def _scope(self, request: dict[str, Any], agent: str, agent_cfg: dict[str, Any]) -> PinnedScope:
-        process = request.get("agent_process")
-        if not isinstance(process, dict) or set(process) != {"pid", "starttime"}:
-            raise Rejected("invalid_request", "agent_process = {pid, starttime}")
-        return accredit(
-            agent,
-            agent_cfg,
-            self.config["host_netns_path"],
-            process["pid"],
-            process["starttime"],
-            self.proc,
-        )
-
-    def _op_preview(self, request, agent, agent_cfg, state, netns_fd, op_id) -> dict[str, Any]:
-        target, entries = self._target(request, agent)
-        target["op_id"] = op_id
-        scope = self._scope(request, agent, agent_cfg)
+    def _op_preview(self, request: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+        target, entries = self._target(request, ctx.agent)
+        target["op_id"] = ctx.op_id
+        scope = self._scope(request, ctx)
         try:
-            table = self.runner.table(scope.netns_fd)
-            self._guard_ownership(table, agent)
-            script = nft.render(entries, agent_cfg["perimeter_iface"], self._header(agent, target))
-            self.runner.run(scope.netns_fd, ["-c", "-f", "-"], script)
+            self._owned_or_absent(ctx.pin.fd, ctx.agent)
+            script = nft.render(
+                entries, ctx.cfg["perimeter_iface"], self._header(ctx.agent, target)
+            )
+            self.runner.run(ctx.pin.fd, ["-c", "-f", "-"], script)  # solo comprobación
             return {
                 "result": "preview",
+                "scope_verified": True,
                 "requested": {k: target[k] for k in ("revision", "digest", "plan")},
-                "effective_before": _brief(state["effective"]),
-                "changes": self._diff(state["effective"], target),
+                "effective_before": _brief(ctx.state["effective"]),
+                "changes": self._diff(ctx.state["effective"], target),
                 "excluded": target["excluded"],
                 "scope": scope.evidence(),
                 "transaction_valid": True,
-                "already_effective": self._same(state["effective"], target),
+                "already_effective": self._same(ctx.state["effective"], target),
+                "blocked_by_recovery": ctx.state["recovery"] is not None,
             }
         finally:
             scope.close()
@@ -587,37 +894,46 @@ class Enforcer:
         return all(current[k] == target[k] for k in ("revision", "digest", "plan"))
 
     def _mutate(
-        self, kind, request, agent, agent_cfg, state, netns_fd, op_id, target, scope
+        self, kind: str, request: dict[str, Any], ctx: Ctx, target: dict | None, scope
     ) -> dict[str, Any]:
+        state = ctx.state
         previous = state["effective"]
-        pin = scope.netns_fd if scope is not None else netns_fd
-        table = self.runner.table(pin)
-        self._guard_ownership(table, agent)
+        self._owned_or_absent(ctx.pin.fd, ctx.agent)
         if target is not None:
-            target = target | {"op_id": op_id, "installed_at": now_iso(self.clock)}
+            target = target | {"op_id": ctx.op_id, "installed_at": now_iso(self.clock)}
             script = nft.render(
-                self._entries(target, agent),
-                agent_cfg["perimeter_iface"],
-                self._header(agent, target),
+                self._entries(target, ctx.agent),
+                ctx.cfg["perimeter_iface"],
+                self._header(ctx.agent, target),
             )
-            self.runner.run(pin, ["-c", "-f", "-"], script)  # transacción completa válida
+            self.runner.run(ctx.pin.fd, ["-c", "-f", "-"], script)  # transacción completa válida
         host_before = self.runner.ruleset_digest(None, exclude_own=False)
-        foreign_before = self.runner.ruleset_digest(pin, exclude_own=True)
+        foreign_before = self.runner.ruleset_digest(ctx.pin.fd, exclude_own=True)
+        # La huella del request_id se persiste con el pendiente, antes de tocar el kernel.
+        state["requests"][request["request_id"]] = {
+            "fingerprint": ctx.fingerprint,
+            "op": ctx.op,
+            "op_id": ctx.op_id,
+            "state": "accepted",
+            "at": now_iso(self.clock),
+        }
         state["pending"] = {
-            "op_id": op_id,
+            "op_id": ctx.op_id,
             "request_id": request["request_id"],
             "kind": kind,
             "target": target,
             "previous": previous,
+            "netns_id": ctx.pin.id,
+            "generation_before": state["generation"],
         }
-        self._save(agent, state)
-        self._install(pin, agent, agent_cfg, target)
+        self._save(ctx.agent, state)
+        self._install(ctx, target)
         self._fault("after_kernel")
-        verified, table, problems = self._kernel_matches(pin, agent, agent_cfg, target)
+        verified, table, problems = self._kernel_matches(ctx, target)
         if scope is not None:
             problems += recheck(scope, self.proc)
         host_after = self.runner.ruleset_digest(None, exclude_own=False)
-        foreign_after = self.runner.ruleset_digest(pin, exclude_own=True)
+        foreign_after = self.runner.ruleset_digest(ctx.pin.fd, exclude_own=True)
         common = {
             "requested": None
             if target is None
@@ -626,6 +942,7 @@ class Enforcer:
             "changes": self._diff(previous, target),
             "excluded": [] if target is None else target["excluded"],
             "scope": None if scope is None else scope.evidence(),
+            "scope_verified": scope is not None and not problems,
             "preservation": {
                 "host_ruleset_before": host_before,
                 "host_ruleset_after": host_after,
@@ -636,80 +953,184 @@ class Enforcer:
             },
         }
         if problems or not verified:
-            self._install(pin, agent, agent_cfg, previous)
-            restored, _, restore_problems = self._kernel_matches(pin, agent, agent_cfg, previous)
+            self._install(ctx, previous)
+            restored, _, restore_problems = self._kernel_matches(ctx, previous)
             state["pending"] = None
-            state["effective_unverified"] = not restored
-            self._save(agent, state)
-            return common | {
+            if not restored:
+                self._set_recovery(state, "restore_unverified", "; ".join(restore_problems))
+                if state["binding"] is None:  # lo que quede en el kernel es de este namespace
+                    state["binding"] = {
+                        "netns_id": ctx.pin.id,
+                        "since": now_iso(self.clock),
+                        "op_id": ctx.op_id,
+                    }
+            response = common | {
                 "ok": False,
                 "result": "failed_restored" if restored else "failed_unverified",
-                "error": {
-                    "code": "verification_failed",
-                    "message": "; ".join(problems + restore_problems),
-                },
+                "kernel_consistent": restored,
+                "error": _rejection("verification_failed", "; ".join(problems + restore_problems)),
                 "verification": {"verified": False, "problems": problems},
             }
+            self._done(ctx, request, response)
+            self._save(ctx.agent, state)
+            return response
         if kind == "rollback":
             state["history"] = state["history"][:-1]
         else:
             state["history"].append(previous)
         state["effective"] = target
         state["pending"] = None
-        state.pop("effective_unverified", None)
-        self._save(agent, state)
-        return common | {
+        state["recovery"] = None
+        state["generation"] += 1
+        state["binding"] = {
+            "netns_id": ctx.pin.id,
+            "since": now_iso(self.clock),
+            "op_id": ctx.op_id,
+        }
+        response = common | {
             "result": {"apply": "applied", "rollback": "rolled_back", "cleanup": "cleaned"}[kind],
+            "kernel_consistent": True,
             "installed": table.counters(),
             "verification": {"verified": True, "problems": [], "kernel_header": table.header},
         }
+        self._done(ctx, request, response)
+        self._save(ctx.agent, state)  # transición y resultado del request_id en una escritura
+        self._fault("after_commit")
+        return response
 
-    def _op_apply(self, request, agent, agent_cfg, state, netns_fd, op_id) -> dict[str, Any]:
-        self._check_expected(request, state)
-        target, _ = self._target(request, agent)
-        if self._same(state["effective"], target):
-            consistent, table, problems = self._kernel_matches(
-                netns_fd, agent, agent_cfg, state["effective"]
-            )
-            if consistent:
-                return {
-                    "result": "already_effective",
-                    "requested": {k: target[k] for k in ("revision", "digest", "plan")},
-                    "effective_before": _brief(state["effective"]),
-                    "installed": table.counters(),
-                    "verification": {"verified": True, "problems": []},
-                }
-        scope = self._scope(request, agent, agent_cfg)
+    def _done(self, ctx: Ctx, request: dict[str, Any], response: dict[str, Any]) -> None:
+        """Bind the request_id to its result in the same state write as the transition."""
+        ctx.state["requests"][request["request_id"]] = {
+            "fingerprint": ctx.fingerprint,
+            "op": ctx.op,
+            "op_id": ctx.op_id,
+            "state": "done",
+            "at": now_iso(self.clock),
+            "response": {
+                "ok": response.get("ok", True),
+                "op": ctx.op,
+                "op_id": ctx.op_id,
+                "request_id": request["request_id"],
+                "error": None,
+            }
+            | response,
+        }
+
+    def _op_apply(self, request: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+        self._check_expected(request, ctx.state)
+        target, _ = self._target(request, ctx.agent)
+        scope = self._scope(request, ctx)  # siempre: también si el plan ya está instalado
         try:
-            return self._mutate(
-                "apply", request, agent, agent_cfg, state, netns_fd, op_id, target, scope
-            )
+            if self._same(ctx.state["effective"], target):
+                consistent, table, _ = self._kernel_matches(ctx, ctx.state["effective"])
+                if consistent:
+                    return {
+                        "result": "already_effective",
+                        "kernel_consistent": True,
+                        "scope_verified": True,
+                        "scope": scope.evidence(),
+                        "requested": {k: target[k] for k in ("revision", "digest", "plan")},
+                        "effective_before": _brief(ctx.state["effective"]),
+                        "installed": table.counters(),
+                        "verification": {"verified": True, "problems": []},
+                    }
+            return self._mutate("apply", request, ctx, target, scope)
         finally:
             scope.close()
 
-    def _op_rollback(self, request, agent, agent_cfg, state, netns_fd, op_id) -> dict[str, Any]:
-        self._check_expected(request, state)
-        if not state["history"]:
+    def _op_rollback(self, request: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+        self._check_expected(request, ctx.state)
+        if not ctx.state["history"]:
             raise Rejected("no_history", "no hay revisión efectiva anterior a la que volver")
-        target = state["history"][-1]
-        scope = self._scope(request, agent, agent_cfg) if target is not None else None
+        target = ctx.state["history"][-1]
+        scope = self._scope(request, ctx) if target is not None else None
         try:
-            return self._mutate(
-                "rollback", request, agent, agent_cfg, state, netns_fd, op_id, target, scope
-            )
+            return self._mutate("rollback", request, ctx, target, scope)
         finally:
             if scope is not None:
                 scope.close()
 
-    def _op_cleanup(self, request, agent, agent_cfg, state, netns_fd, op_id) -> dict[str, Any]:
+    def _op_cleanup(self, request: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+        self._check_expected(request, ctx.state)
+        table = self._owned_or_absent(ctx.pin.fd, ctx.agent)
+        if ctx.state["effective"] is None and not table.exists:
+            return {
+                "result": "already_clean",
+                "kernel_consistent": True,
+                "verification": {"verified": True, "problems": []},
+            }
+        return self._mutate("cleanup", request, ctx, None, None)
+
+    def _op_rebind(self, request: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+        """Adopt the current namespace after a legitimate lab re-creation. Installs nothing.
+
+        Recuperar una transacción y aplicar a un ámbito nuevo son cosas distintas: rebind
+        abandona la operación pendiente y la revisión efectiva del namespace anterior
+        (quedan en historial y diario) y deja el nuevo namespace sin reglas propias.
+        Después el operador aplica voluntariamente la revisión que quiera.
+        """
+        state = ctx.state
         self._check_expected(request, state)
-        table = self.runner.table(netns_fd)
-        self._guard_ownership(table, agent)
-        if state["effective"] is None and not table.exists:
-            return {"result": "already_clean", "verification": {"verified": True, "problems": []}}
-        return self._mutate(
-            "cleanup", request, agent, agent_cfg, state, netns_fd, op_id, None, None
-        )
+        recovery = state["recovery"]
+        if recovery is None or recovery["code"] not in ("netns_changed", "legacy_unbound"):
+            raise Rejected("rebind_not_needed", "no hay un cambio de namespace que adoptar")
+        scope = self._scope(request, ctx)
+        try:
+            table = self._owned_or_absent(ctx.pin.fd, ctx.agent)
+            if table.exists:
+                self._install(ctx, None)  # tabla propia de origen desconocido: solo se retira
+            empty, _, problems = self._kernel_matches(ctx, None)
+            if not empty:
+                raise Rejected("verification_failed", "; ".join(problems))
+            abandoned = state["pending"]
+            if abandoned is not None:
+                self._resolve_request(
+                    state,
+                    abandoned["request_id"],
+                    {
+                        "ok": False,
+                        "op": abandoned["kind"],
+                        "op_id": abandoned["op_id"],
+                        "request_id": abandoned["request_id"],
+                        "result": "abandoned",
+                        "error": _rejection("netns_changed", "operación abandonada por rebind"),
+                    },
+                )
+            if state["effective"] is not None:
+                state["history"].append(state["effective"])
+            self._log(
+                state,
+                "rebind",
+                previous_binding=state["binding"],
+                recovery=recovery,
+                abandoned_pending=None if abandoned is None else abandoned["op_id"],
+                netns_id=ctx.pin.id,
+            )
+            state |= {
+                "effective": None,
+                "pending": None,
+                "recovery": None,
+                "generation": state["generation"] + 1,
+                "binding": {
+                    "netns_id": ctx.pin.id,
+                    "since": now_iso(self.clock),
+                    "op_id": ctx.op_id,
+                    "source": "rebind",
+                },
+            }
+            response = {
+                "result": "rebound",
+                "kernel_consistent": True,
+                "scope_verified": True,
+                "scope": scope.evidence(),
+                "abandoned_pending": None if abandoned is None else abandoned["op_id"],
+                "previous_recovery": recovery,
+            }
+            self._done(ctx, request, response)
+            self._save(ctx.agent, state)
+            return response
+        finally:
+            scope.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -745,6 +1166,17 @@ def main(argv: list[str] | None = None) -> int:
         code = error.code if isinstance(error, Rejected) else "invalid_request"
         print(json.dumps({"ok": False, "error": {"code": code, "message": str(error)}}))
         return 2
-    response = Enforcer(config, NftRunner(config["nft_path"])).handle(request, int(caller))
+    try:
+        response = Enforcer(config, NftRunner(config["nft_path"])).handle(request, int(caller))
+    except Exception as error:  # estado ilegible, disco lleno…: JSON explícito, nunca éxito
+        error_type = type(error).__name__
+        response = {
+            "ok": False,
+            "result": "failed",
+            "error": _rejection("internal_error", f"{error_type}: {error}"),
+            "helper_version": HELPER_VERSION,
+        }
+        print(json.dumps(response, ensure_ascii=False))
+        return 1
     print(json.dumps(response, ensure_ascii=False))
     return 0

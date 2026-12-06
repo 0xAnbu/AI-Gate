@@ -33,6 +33,8 @@ from aigate.enforcement.client import (
     agent_process,
     expected_effective,
 )
+from aigate.policy import engine
+from aigate.policy.events import event_from_dict
 from aigate.policy.store import PolicyStore
 
 AGENT = "lab-agent"
@@ -169,6 +171,51 @@ EVERYONE = [
 ]
 
 
+def e6_trace(store: PolicyStore, cfg: LabConfig, ref: str, process: dict[str, int]) -> dict:
+    """Decisión E6 y plan para los tres intentos del laboratorio (agente 18080/18443, externo)."""
+    rules, label = store.rules_for(ref)
+    evidence = (
+        f"proceso {process['pid']} acreditado en vivo por E7 en el namespace del agente; "
+        "el evento E6 no puede declarar 'verified', la acreditación viaja en scope"
+    )
+    agent_scope = {"agent": AGENT, "provenance": "historical", "evidence": evidence}
+    external = {"agent": None, "provenance": "external", "evidence": "proceso del host"}
+    attempts = [
+        ("agent_allowed", "10.203.7.2", cfg.allowed_port, agent_scope),
+        ("agent_blocked", "10.203.7.2", cfg.blocked_port, agent_scope),
+        ("external_blocked", cfg.host_ip, cfg.blocked_port, external),
+    ]
+    events = [
+        event_from_dict(
+            {
+                "event_id": name,
+                "origin": {"kind": "synthetic", "source": "E7 lab probe (FIXTURE)"},
+                "orig_h": orig,
+                "resp_h": cfg.host_ip,
+                "resp_p": port,
+                "proto": "tcp",
+                "direction": "outbound",
+                "scope": scope,
+            }
+        )
+        for name, orig, port, scope in attempts
+    ]
+    result = engine.monitor(rules, label, events)
+    plan = engine.assess_revision(rules, label)
+    return {
+        "revision": label,
+        "digest": store.revision(label).digest,
+        "decisions": {
+            d["event_id"]: {"action": d["action"], "rule_id": d["rule_id"], "basis": d["basis"]}
+            for d in result["decisions"]
+        },
+        "plan": {
+            "install_order": plan["install_order"],
+            "monitor_only": [m["rule_id"] for m in plan["summary"]["monitor_only"]],
+        },
+    }
+
+
 def run(
     cfg: LabConfig,
     transport: Transport,
@@ -187,11 +234,16 @@ def run(
 
     servers = _start_servers(cfg) if cfg.start_servers else []
     try:
-        status = rec.step("status:initial", client.status())
+        status = rec.step("status:initial", client.status(process))
+        initial_token = expected_effective(status)
         rec.check(
-            "estado inicial sin revisión efectiva y coherente",
-            status["ok"] and status["effective"] is None and status["consistent"],
-            status.get("problems"),
+            "estado inicial: sin revisión, kernel coherente, ámbito acreditado, sin recuperación",
+            status["ok"]
+            and status["current"]["effective"] is None
+            and status["kernel_consistent"]
+            and status["scope_verified"]
+            and status["current"]["recovery"] is None,
+            status.get("error") or status.get("problems"),
         )
         base = probe_round(cfg, rec, "baseline")
         rec.check(
@@ -202,15 +254,31 @@ def run(
         r1 = store.save_rules(rules["nominal"], "E7 nominal", expected_head=store.head()).id
         r2 = store.save_rules(rules["conflict"], "E7 conflicto REVIEW", expected_head=r1).id
         rec.step("revisions", {"nominal": r1, "conflict": r2})
+        trace1 = rec.step("e6_trace:nominal", e6_trace(store, cfg, r1, process))
+        rec.check(
+            "E6: whitelist específica gana en 18080, blacklist en 18443, externo por defecto; "
+            "plan accept antes de drop",
+            trace1["decisions"]
+            == {
+                "agent_allowed": {"action": "ALLOW", "rule_id": "wl-lab-allowed", "basis": "rule"},
+                "agent_blocked": {"action": "BLOCK", "rule_id": "bl-lab-host", "basis": "rule"},
+                "external_blocked": {"action": "ALLOW", "rule_id": None, "basis": "default"},
+            }
+            and trace1["plan"]["install_order"] == ["wl-lab-allowed", "bl-lab-host"],
+            trace1,
+        )
 
         preview = rec.step("preview:nominal", client.preview(r1, process))
+        unchanged = client.status()
         rec.check(
-            "preview nominal: instala accept antes de drop, ámbito acreditado, sin mutar",
+            "preview nominal: accept antes de drop, ámbito acreditado, sin mutar ni avanzar "
+            "generación",
             preview["ok"]
             and [e["rule_id"] for e in preview["changes"]["install"]]
             == ["wl-lab-allowed", "bl-lab-host"]
             and preview["scope"]["provenance"] == "verified"
-            and client.status()["effective"] is None,
+            and unchanged["current"]["effective"] is None
+            and expected_effective(unchanged) == initial_token,
             preview.get("error"),
         )
         rec.check(
@@ -220,19 +288,23 @@ def run(
         )
 
         request_id = f"e7-apply-{uuid.uuid4().hex[:8]}"
-        applied = rec.step("apply:nominal", client.apply(r1, None, process, request_id))
+        prepared = client.prepare_apply(r1, initial_token, process, request_id)
+        applied = rec.step("apply:nominal", client.send(prepared))
         rec.check(
-            "aplicación nominal verificada y host/reglas ajenas intactos",
+            "aplicación nominal verificada, generación +1 y host/reglas ajenas intactos",
             applied["ok"]
             and applied["result"] == "applied"
-            and applied["verification"]["verified"]
+            and applied["kernel_consistent"]
+            and applied["scope_verified"]
+            and applied["connection_verified"] is False
+            and applied["current"]["generation"] == initial_token["generation"] + 1
             and applied["preservation"]["host_preserved"]
             and applied["preservation"]["foreign_preserved"],
             applied.get("error"),
         )
         before = _counters(client.status())
         blocked = probe_round(cfg, rec, "nominal")
-        after_status = rec.step("status:after_nominal_probes", client.status())
+        after_status = rec.step("status:after_nominal_probes", client.status(process))
         after = _counters(after_status)
         delta = {k: after.get(k, 0) - before.get(k, 0) for k in after}
         rec.step("counter_delta:nominal", delta)
@@ -252,109 +324,136 @@ def run(
             delta.get("bl-lab-host", 0) >= 2 and delta.get("wl-lab-allowed", 0) >= 2,
             delta,
         )
-
-        replay = rec.step("apply:retry_same_request", client.apply(r1, None, process, request_id))
-        again = rec.step(
-            "apply:repeat_new_request", client.apply(r1, expected_effective(after_status), process)
-        )
-        history = client.status()["history"]
         rec.check(
-            "reintento y doble petición: un solo cambio efectivo",
+            "trazabilidad: cabecera del kernel = revisión, digest y operación aplicadas",
+            after_status["kernel"]["header"]["revision"] == r1
+            and after_status["kernel"]["header"]["digest"] == store.revision(r1).digest
+            and after_status["kernel"]["header"]["op"] == applied["op_id"],
+            after_status["kernel"]["header"],
+        )
+
+        token_r1 = expected_effective(after_status)
+        replay = rec.step("apply:retry_same_request", client.send(prepared))
+        again = rec.step("apply:repeat_new_request", client.apply(r1, token_r1, process))
+        rec.check(
+            "reintento idéntico → resultado histórico; nueva petición igual → already_effective "
+            "con ámbito acreditado; sin transición nueva",
             replay.get("replayed") is True
+            and replay.get("historical") is True
+            and replay["op_id"] == applied["op_id"]
             and again["result"] == "already_effective"
-            and history == [None],
-            {"replay": replay.get("result"), "again": again.get("result"), "history": history},
+            and again["scope_verified"]
+            and again["current"]["generation"] == token_r1["generation"]
+            and again["current"]["history"] == [None],
+            {"replay": replay.get("result"), "again": again.get("result")},
+        )
+        conflict = client.apply(r2, token_r1, process, request_id)
+        dead = client.apply(
+            r1, token_r1, {"pid": process["pid"], "starttime": process["starttime"] + 1}
+        )
+        rec.step("request_id_conflict", conflict.get("error"))
+        rec.check(
+            "mismo request_id con otra revisión → request_id_conflict; already_effective con "
+            "proceso inválido → rechazo",
+            conflict["error"]["code"] == "request_id_conflict"
+            and dead["result"] == "rejected"
+            and dead["error"]["code"].startswith("scope_"),
+            {"conflict": conflict.get("error"), "dead": dead.get("error")},
         )
 
         rejections = {
-            "stale": client.apply(r2, None, process),
+            "stale": client.apply(r2, initial_token, process),
             "wrong_starttime": client.apply(
-                r2,
-                expected_effective(after_status),
-                {"pid": process["pid"], "starttime": process["starttime"] + 1},
+                r2, token_r1, {"pid": process["pid"], "starttime": process["starttime"] + 1}
             ),
-            "process_outside_netns": client.apply(
-                r2, expected_effective(after_status), agent_process(os.getpid())
-            ),
+            "process_outside_netns": client.apply(r2, token_r1, agent_process(os.getpid())),
             "unknown_agent": EnforcementClient(store, "otro-agente", transport).apply(
-                r2, None, process
+                r2, token_r1, process
             ),
         }
         tampered = client.revision_payload(r2) | {"plan_digest": "0" * 16}
-        rejections["tampered_plan"] = transport.call(
-            {
-                "op": "apply",
-                "agent": AGENT,
-                "request_id": uuid.uuid4().hex,
-                "revision": tampered,
-                "agent_process": process,
-                "expected_effective": expected_effective(after_status),
-            }
+        rejections["tampered_plan"] = client.send(
+            client.build_request(
+                "apply",
+                revision=tampered,
+                agent_process=process,
+                expected_effective=token_r1,
+            )
         )
         rec.step("rejections", {k: v.get("error") for k, v in rejections.items()})
         still = client.status()
         rec.check(
             "peticiones obsoletas, identidad inválida y plan alterado se rechazan sin mutar",
             all(v["result"] == "rejected" for v in rejections.values())
-            and still["effective"]["revision"] == r1
-            and still["consistent"],
+            and expected_effective(still) == token_r1
+            and still["kernel_consistent"],
             {k: v.get("error", {}).get("code") for k, v in rejections.items()},
         )
 
+        trace2 = rec.step("e6_trace:conflict", e6_trace(store, cfg, r2, process))
         preview2 = rec.step("preview:conflict", client.preview(r2, process))
         rec.check(
-            "preview con conflicto: retira accept y drop, explica exclusiones",
-            preview2["ok"]
+            "conflicto: E6 decide REVIEW/BLOCK pero el plan no instala nada; preview retira "
+            "accept y drop y explica exclusiones",
+            trace2["decisions"]["agent_blocked"]["action"] == "BLOCK"
+            and trace2["plan"]["install_order"] == []
+            and preview2["ok"]
             and preview2["changes"]["install"] == []
             and {e["rule_id"] for e in preview2["changes"]["remove"]}
             == {"wl-lab-allowed", "bl-lab-host"}
             and {e["rule_id"] for e in preview2["excluded"]} == {"wl-lab-allowed", "bl-lab-host"},
-            preview2.get("excluded"),
+            {"trace": trace2, "excluded": preview2.get("excluded")},
         )
-        swap = rec.step("apply:conflict", client.apply(r2, expected_effective(still), process))
+        swap = rec.step("apply:conflict", client.apply(r2, token_r1, process))
         opened = probe_round(cfg, rec, "conflict")
         rec.check(
-            "sustitución: el drop anterior ya no opera y la revisión nueva es la efectiva",
+            "sustitución: el drop anterior ya no opera; la decisión BLOCK no amplía el filtro",
             swap["ok"]
-            and swap["verification"]["verified"]
+            and swap["kernel_consistent"]
             and swap["installed"] == []
             and _all_ok(opened, EVERYONE),
             swap.get("error"),
         )
 
-        current = client.status()
-        back = rec.step(
-            "rollback:to_nominal", client.rollback(expected_effective(current), process)
-        )
+        back = rec.step("rollback:to_nominal", client.rollback(expected_effective(swap), process))
         reblocked = probe_round(cfg, rec, "rollback_nominal")
+        aba = rec.step("apply:aba_old_token", client.apply(r2, token_r1, process))
         rec.check(
-            "rollback: vuelve la revisión nominal y el bloqueo opera de nuevo",
+            "rollback: vuelve la nominal y el bloqueo opera; el token antiguo de la misma "
+            "revisión queda obsoleto (ABA)",
             back["ok"]
-            and back["effective"]["revision"] == r1
+            and back["current"]["effective"]["revision"] == r1
+            and back["current"]["generation"] == token_r1["generation"] + 2
             and _all_timeout(reblocked, ["agent_blocked", "child_blocked"])
-            and _all_ok(reblocked, ["agent_allowed", "external_blocked"]),
-            back.get("error"),
+            and _all_ok(reblocked, ["agent_allowed", "external_blocked"])
+            and aba["error"]["code"] == "stale_request",
+            {"back": back.get("error"), "aba": aba.get("error")},
         )
         if reopen is not None:
             client = EnforcementClient(store, AGENT, reopen())
-        reopened = rec.step("status:reopened", client.status())
+        reopened = rec.step("status:reopened", client.status(process))
         rec.check(
             "tras reabrir el cliente, el estado comunicado concuerda con el kernel",
-            reopened["consistent"] and reopened["effective"]["revision"] == r1,
+            reopened["kernel_consistent"]
+            and reopened["current"]["effective"]["revision"] == r1
+            and expected_effective(reopened) == expected_effective(back),
             reopened.get("problems"),
         )
         clean = rec.step("cleanup", client.cleanup(expected_effective(reopened)))
-        clean_again = rec.step("cleanup:again", client.cleanup(None))
+        clean_again = rec.step("cleanup:again", client.cleanup(expected_effective(clean)))
+        aba_empty = rec.step("apply:aba_initial_token", client.apply(r1, initial_token, process))
         recovered = probe_round(cfg, rec, "recovered")
         final = rec.step("status:final", client.status())
         rec.check(
-            "cleanup elimina solo objetos propios, es repetible y recupera la conectividad",
+            "cleanup: solo objetos propios, repetible, conectividad recuperada y el token de "
+            "«sin revisión» inicial queda obsoleto",
             clean["result"] == "cleaned"
             and clean["preservation"]["foreign_preserved"]
             and clean["preservation"]["host_preserved"]
             and clean_again["result"] == "already_clean"
+            and aba_empty["error"]["code"] == "stale_request"
             and _all_ok(recovered, EVERYONE)
-            and final["consistent"]
+            and final["kernel_consistent"]
             and not final["kernel"]["exists"],
             {"clean": clean.get("error"), "again": clean_again.get("result")},
         )
