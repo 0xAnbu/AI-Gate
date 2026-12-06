@@ -1036,9 +1036,9 @@ nombre observado son evidencias distintas.
 
 ## Propuestas de E7 — pendientes de aprobación
 
-**Fecha:** 2026-12-06. **Estado:** implementadas en la rama `entrega-7-preparar-conexion-web` y
-**pendientes de aprobación del usuario**; no son decisiones aceptadas hasta que se registren como D-0xx.
-Detalle técnico en `docs/POLICY.md` §10.
+**Fecha:** 2026-12-06. **Estado:** integradas en `main` `0534bde` (PR #6) y **pendientes de aprobación
+del usuario**; no son decisiones aceptadas hasta que se registren como D-0xx. P-30 queda **sustituida
+en parte por P-32 y P-33** (correctivo E7.1). Detalle técnico en `docs/POLICY.md` §10.
 
 | ID | Propuesta | Motivo |
 |---|---|---|
@@ -1048,6 +1048,17 @@ Detalle técnico en `docs/POLICY.md` §10.
 | P-29 | **Objetos nft:** una única tabla propia `inet aigate_policy` con comentario de propiedad (`aigate-enforcer agent=… revision=… digest=… plan=… op=…`), cadena `egress` en `output` con política `accept`, guardas `oifname != <veth del namespace> return` y `ct state != new return`, reglas con `counter` y comentario por regla lógica; `accept` antes de `drop`; veredicto `drop`. Una tabla con ese nombre sin el comentario de propiedad provoca rechazo | Solo conexiones nuevas salientes que cruzan el perímetro (no loopback ni tráfico interno); sustitución atómica en una transacción validada con `nft -c`; contadores para correlacionar intentos con la regla efectiva |
 | P-30 | **Estado y recuperación:** `expected_effective` = `{revision, digest}` vigente (o `null`) obligatorio en apply/rollback/cleanup; `request_id` idempotente (reintento → respuesta registrada); registro `pending` antes del kernel y reconciliación al reabrir (kernel = operación nueva → efectiva; = anterior → no aplicada; otro → restaurar la última buena). Rollback = reinstalar la revisión efectiva anterior desde el historial del helper (pila); cleanup = borrar solo la tabla propia; la restauración lógica sigue siendo `PolicyStore.restore` (sin efecto de red) | Serialización y reintentos sin doble cambio; el estado comunicado concuerda con lo verificable en el kernel tras un fallo entre kernel y registro |
 | P-31 | **Laboratorio E7:** namespace `aigate-e7`, `veth-h-e7` 10.203.7.1/30 ↔ `veth-n-e7` 10.203.7.2/30, sin NAT ni `ip_forward`; fixture HTTP en 18080 (excepción) y 18443 (bloqueado) de la misma IP; agente representado por el FIXTURE `fixtures/agent_probe.py` (con un hijo), lanzado como el usuario ordinario dentro del namespace | Destino y transporte inequívocos y alcanzables sin proveedor externo; los datos de E6 (`192.0.2.10`, 443/8443) eran sintéticos |
+
+### Propuestas del correctivo E7.1 — pendientes de aprobación
+
+**Fecha:** 2026-12-06. **Estado:** implementadas en la rama `entrega-7-correctivo` (sin commitear) y
+**pendientes de aprobación**; validación privilegiada pendiente.
+
+| ID | Propuesta | Motivo |
+|---|---|---|
+| P-32 | **Token de generación y vínculo de namespace:** `expected_effective = {epoch, generation, revision, digest}`; `generation` +1 solo por transición confirmada (apply/rollback/cleanup con éxito, reconciliación confirmada, rebind). El estado persiste `binding.netns_id` y cada `pending` su `netns_id`; namespace distinto → `recovery = netns_changed` sin escribir nada; operación explícita `rebind` (acredita al agente en el namespace actual, solo retira una tabla propia, no instala). Host rechazado en todas las operaciones | Cierra ABA (E7-C02) y la recuperación en el namespace equivocado o en el host (E7-C01) |
+| P-33 | **`request_id` ligado a la huella de la petición:** registro `accepted` junto con `pending` antes del kernel, `done` con su respuesta; mismo id + otra huella → `request_id_conflict`; repetición → respuesta histórica marcada (`replayed`, `historical`) más el bloque `current`; ventana de 500 peticiones | Cierra E7-C03: un reintento nunca oculta una petición distinta ni confunde histórico con actual |
+| P-34 | **Recuperación con propiedad y versión del helper:** una tabla `aigate_policy` ajena nunca se borra ni se sobrescribe (`recovery = foreign_table`); restauración no verificable → `failed_unverified` + `restore_unverified`; cada error y recuperación lleva `action`; cada respuesta lleva `helper_version` (huella de `nft.py`, `scope.py`, `helper.py`) para comparar instalada ↔ checkout; `enforcer.version` en la instalación; estado de E7 (formato 1) migrado sin inventar namespace (`legacy_unbound` → rebind) | Cierra E7-C01 (tabla ajena) y deja trazable qué código privilegiado produjo cada evidencia |
 
 ---
 

@@ -1,11 +1,11 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio tras ejecutar la Entrega 7.
+> Estado real del repositorio tras el correctivo E7.1 (seguridad, concurrencia y recuperación de E7).
 >
 > Verificación: 2026-12-06
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
-> Rama `entrega-7-preparar-conexion-web` sobre `main` `cb7a816` (E6 + correctivo integrados).
-> Cambios de E7 **sin commitear** (lista en `docs/HANDOFF.md`).
+> Rama `entrega-7-correctivo` sobre `main` `0534bde` (E7 integrada, PR #6).
+> Cambios del correctivo **sin commitear** (lista en `docs/HANDOFF.md`).
 
 ---
 
@@ -34,7 +34,7 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 4 — Feature engineering | **Integrada** en `aeac639` (PR #3): ventanas corregidas, entradas validadas, QA y artefacto reproducible con destinos protegidos |
 | 5 — Modelo | **Integrada** en `db94b0c` (PR #4): protocolo por sesión, LR/RF/prior × pesos, D-036, proveedor no visto, bundle verificado e inferencia por CLI (`docs/MODEL_CARD.md`) |
 | 6 — Motor de políticas | **Integrada** en `08fc74b` (PR #5); correctivo del plan integrado en `cb7a816` |
-| 7 — Enforcement | **Implementación lista; validación privilegiada pendiente**: helper sudo, adaptador nftables, acreditación del ámbito, estado/reconciliación y fachada para E8; recorrido completo verde con kernel real en namespace de usuario (`docs/POLICY.md` §10) |
+| 7 — Enforcement | **Integrada en `0534bde` (PR #6); correctivo E7.1 implementado; validación privilegiada pendiente**: namespace fijado por petición y vinculado, host rechazado siempre, tabla ajena nunca tocada, token de generación, `request_id` con huella, `apply` acredita siempre, `rebind`, versión del helper; recorrido y 10 escenarios adversos verdes con kernel real en namespace de usuario (`docs/POLICY.md` §10) |
 | 8–10 | Pendientes |
 
 ## 3. Estado por componente
@@ -99,6 +99,11 @@ regla sudo sin argumentos; plan tipado de una revisión guardada → tabla `inet
 namespace del agente (guardas de perímetro y conexión nueva, contadores, accept antes de drop);
 acreditación por fd del namespace + `pid`/`starttime`/`pidfd`; `expected_effective`, `request_id`,
 `pending` + reconciliación, rollback desde historial y cleanup de objetos propios (P-26…P-31).
+Correctivo E7.1 (P-32…P-34): una fijación del namespace por petición y rechazo del host en todas
+las operaciones; vínculo `binding.netns_id` (cambio → `netns_changed`, sin escribir; `rebind`
+explícito); tabla ajena → `foreign_table` sin tocarla; token `{epoch, generation, revision,
+digest}`; `request_id` ligado a la huella (`request_id_conflict`, respuestas históricas marcadas +
+bloque `current`); `failed_unverified` + `restore_unverified`; estado de E7 migrado; `helper_version`.
 
 ### 3.3. Datos
 
@@ -204,7 +209,7 @@ acreditación por fd del namespace + `pid`/`starttime`/`pidfd`; `expected_effect
 | 13 | Recall 0,17–0,60 ante un proveedor no visto | No generaliza fuera de los proveedores y tareas medidos | Documentado en la Model Card |
 | 14 | Una IP real (`160.79.104.10`) sirve `api.anthropic.com` y `mcp-proxy.anthropic.com` | Un bloqueo por IP con excepción por nombre no es aplicable fielmente con nftables | Se excluye del plan por conflicto (D-044) |
 | 15 | El ámbito `historical` procede del manifiesto y del perímetro registrado, no de identidad de proceso | Atribuye el tráfico coherente del namespace al agente; E6 no acredita pertenencia actual | E7 debe acreditar perímetro y pertenencia en vivo (D-043) |
-| 16 | Validación privilegiada de E7 no ejecutada (el agente no usa sudo) | E7 no se puede cerrar | Bloque copiable en `docs/HANDOFF.md` |
+| 16 | Validación privilegiada de E7/E7.1 no ejecutada (el agente no usa sudo) | E7 no se puede cerrar | Bloque copiable en `docs/HANDOFF.md` |
 | 17 | El filtro de E7 afecta a todos los procesos del namespace del agente | «Solo mi agente» = solo el namespace acreditado | Documentado (`POLICY.md` §10.3) y enumerado en cada respuesta |
 
 ## 6. Decisiones
@@ -242,4 +247,4 @@ declaran.
 | E5: partición por sesión, comparación justa, D-036, proveedor no visto, bundle e inferencia verificados | **Cumplido e integrado** en `db94b0c` (PR #4) |
 | E6: motor común CLI/API, precedencia, evidencia ausente, D-039, traducibilidad de la revisión, simulación, revisiones resistentes a reinicio, fallo y concurrencia | **Cumplido e integrado** en `08fc74b` (PR #5) |
 | Correctivo E6: plan sin `drop` que alcance tráfico protegido por una regla previa no representable; excepciones con agente concreto y antes del `drop` | **Cumplido e integrado** en `cb7a816` |
-| E7: aplicar, verificar, rechazar antes de mutar, reintentos, fallo y reinicio, rollback, cleanup, host y reglas ajenas preservados, desde la fachada de E8 | **Implementación lista y validada con kernel real sin sudo; validación privilegiada pendiente** |
+| E7: aplicar, verificar, rechazar antes de mutar, reintentos, fallo y reinicio, rollback, cleanup, host y reglas ajenas preservados, desde la fachada de E8 | **Integrada en `0534bde`; correctivo E7.1 implementado y validado con kernel real sin sudo; validación privilegiada pendiente** |

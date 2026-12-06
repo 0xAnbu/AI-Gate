@@ -12,19 +12,22 @@ Las peticiones se construyen desde una **revisión guardada** del ``PolicyStore`
 condiciones tipadas, en ``install_order``; lo demás viaja como ``excluded`` con su motivo.
 Un plan no representable falla aquí, antes de tocar el estado efectivo.
 
-Ejemplo mínimo para E8::
+Ejemplo mínimo para E8 (completo en ``docs/POLICY.md`` §10.8)::
 
     client = EnforcementClient(PolicyStore(), "lab-agent", SudoTransport())
-    status = client.status()                       # efectiva, kernel, coherencia, contadores
     process = agent_process(pid)                   # {pid, starttime} del agente vivo
+    status = client.status(process)                # current.token, kernel_consistent, scope
     preview = client.preview("r0002", process)     # qué se instala/retira y qué se excluye
-    result = client.apply("r0002", expected_effective(status), process)
+    token = expected_effective(status)             # el del estado que vio el operador
+    request = client.prepare_apply("r0002", token, process, request_id)  # persistir
+    result = client.send(request)                  # tras un timeout: send(request) otra vez
     client.rollback(expected_effective(client.status()), process)
 """
 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import uuid
 from typing import Any, Final, Protocol
@@ -39,7 +42,18 @@ HELPER_PATH: Final = "/usr/local/libexec/aigate-enforcer"
 
 
 class EnforcementUnavailable(RuntimeError):
-    """El helper no respondió con JSON (no instalado, sudo sin permiso, caída)."""
+    """No hay respuesta JSON del helper; ``code`` distingue la causa para E8.
+
+    * ``helper_missing``: el ejecutable instalado no existe;
+    * ``sudo_denied``: sudo no permite la llamada sin contraseña (regla ausente o distinta);
+    * ``transport_timeout``: **resultado desconocido**; reenviar la misma petición (mismo
+      ``request_id``) y consultar ``status``;
+    * ``invalid_response``: el helper terminó sin JSON válido.
+    """
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        super().__init__(message)
 
 
 class Transport(Protocol):
@@ -49,11 +63,22 @@ class Transport(Protocol):
 class SudoTransport:
     """Call the installed helper through a fixed sudo rule; never passes arguments."""
 
-    def __init__(self, command: tuple[str, ...] = ("sudo", "-n", HELPER_PATH), timeout: float = 60):
+    def __init__(
+        self,
+        command: tuple[str, ...] = ("sudo", "-n", HELPER_PATH),
+        timeout: float = 60,
+        helper_path: str = HELPER_PATH,
+    ):
         self.command = command
         self.timeout = timeout
+        self.helper_path = helper_path
 
     def call(self, request: dict[str, Any]) -> dict[str, Any]:
+        if not os.path.exists(self.helper_path):
+            raise EnforcementUnavailable(
+                "helper_missing",
+                f"{self.helper_path} no existe: sudo scripts/enforcer_install.sh install",
+            )
         try:
             result = subprocess.run(
                 list(self.command),
@@ -63,13 +88,23 @@ class SudoTransport:
                 timeout=self.timeout,
                 check=False,
             )
-        except (OSError, subprocess.TimeoutExpired) as error:
-            raise EnforcementUnavailable(f"helper no disponible: {error}") from error
+        except subprocess.TimeoutExpired as error:
+            raise EnforcementUnavailable(
+                "transport_timeout",
+                "sin respuesta del helper: el resultado es desconocido; reenviar la misma "
+                "petición y consultar status",
+            ) from error
+        except OSError as error:
+            raise EnforcementUnavailable(
+                "helper_missing", f"no se pudo ejecutar: {error}"
+            ) from error
         try:
             return json.loads(result.stdout)
         except ValueError as error:
+            stderr = result.stderr.strip()
+            code = "sudo_denied" if "sudo" in stderr.lower() else "invalid_response"
             raise EnforcementUnavailable(
-                f"helper sin respuesta JSON (exit {result.returncode}): {result.stderr.strip()}"
+                code, f"helper sin respuesta JSON (exit {result.returncode}): {stderr}"
             ) from error
 
 
@@ -90,12 +125,13 @@ def agent_process(pid: int) -> dict[str, int]:
     return {"pid": pid, "starttime": starttime_of(pid)}
 
 
-def expected_effective(status: dict[str, Any]) -> dict[str, str] | None:
-    """Optimistic-concurrency token from a status response."""
-    effective = status.get("effective")
-    if effective is None:
-        return None
-    return {"revision": effective["revision"], "digest": effective["digest"]}
+def expected_effective(response: dict[str, Any]) -> dict[str, Any]:
+    """Concurrency token ``{epoch, generation, revision, digest}`` of a helper response.
+
+    Debe salir de la respuesta que vio el operador al confirmar, no recalcularse justo antes
+    de enviar: así una pestaña antigua recibe ``stale_request``.
+    """
+    return dict(response["current"]["token"])
 
 
 class EnforcementClient:
@@ -155,24 +191,39 @@ class EnforcementClient:
             "excluded": excluded,
         }
 
-    def _call(self, op: str, request_id: str | None = None, **fields: Any) -> dict[str, Any]:
-        request = {"op": op, "agent": self.agent, "request_id": request_id or uuid.uuid4().hex}
-        return self.transport.call(request | fields)
+    def build_request(
+        self, op: str, request_id: str | None = None, **fields: Any
+    ) -> dict[str, Any]:
+        """Raw request; E8 persists it and resends it unchanged after a timeout."""
+        return {
+            "op": op,
+            "agent": self.agent,
+            "request_id": request_id or uuid.uuid4().hex,
+        } | fields
 
-    def status(self) -> dict[str, Any]:
-        return self._call("status")
+    def send(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Send a prepared request as is (también para reintentar tras un timeout)."""
+        return self.transport.call(request)
+
+    def _call(self, op: str, request_id: str | None = None, **fields: Any) -> dict[str, Any]:
+        return self.send(self.build_request(op, request_id, **fields))
+
+    def status(self, process: dict[str, int] | None = None) -> dict[str, Any]:
+        """Read-only view; with ``process`` also re-accredits the scope (sin mutar)."""
+        return self._call("status", **({} if process is None else {"agent_process": process}))
 
     def preview(self, ref: str, process: dict[str, int]) -> dict[str, Any]:
         return self._call("preview", revision=self.revision_payload(ref), agent_process=process)
 
-    def apply(
+    def prepare_apply(
         self,
         ref: str,
-        expected: dict[str, str] | None,
+        expected: dict[str, Any],
         process: dict[str, int],
         request_id: str | None = None,
     ) -> dict[str, Any]:
-        return self._call(
+        """Exact apply request to persist before sending (idempotent retries)."""
+        return self.build_request(
             "apply",
             request_id,
             revision=self.revision_payload(ref),
@@ -180,9 +231,18 @@ class EnforcementClient:
             expected_effective=expected,
         )
 
+    def apply(
+        self,
+        ref: str,
+        expected: dict[str, Any],
+        process: dict[str, int],
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self.send(self.prepare_apply(ref, expected, process, request_id))
+
     def rollback(
         self,
-        expected: dict[str, str] | None,
+        expected: dict[str, Any],
         process: dict[str, int],
         request_id: str | None = None,
     ) -> dict[str, Any]:
@@ -190,7 +250,14 @@ class EnforcementClient:
             "rollback", request_id, agent_process=process, expected_effective=expected
         )
 
-    def cleanup(
-        self, expected: dict[str, str] | None, request_id: str | None = None
-    ) -> dict[str, Any]:
+    def cleanup(self, expected: dict[str, Any], request_id: str | None = None) -> dict[str, Any]:
         return self._call("cleanup", request_id, expected_effective=expected)
+
+    def rebind(
+        self,
+        expected: dict[str, Any],
+        process: dict[str, int],
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Adopt a re-created namespace (``recovery.code`` netns_changed/legacy_unbound)."""
+        return self._call("rebind", request_id, agent_process=process, expected_effective=expected)
