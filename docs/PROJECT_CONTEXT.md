@@ -4,9 +4,9 @@
 
 > Documento persistente de contexto. Debe permitir retomar el proyecto sin depender del historial de conversaciones.
 >
-> Última actualización: 2026-12-02
-> Entrega en curso: 4 — Feature engineering y preprocesado (pendiente de aprobación).
-> Estado: Entrega 3 integrada (PR #2). E4 ejecutada sobre 98 manifiestos v2, 88 sesiones (60/28) y 1.341 flujos: ventanas corregidas y alineadas, parser endurecido, reconciliación e integridad, QA y artefacto privado `data/processed/features/` reproducible (`make features`). Sin escalado, splits ni modelos: pertenecen a la Entrega 5. ISCXVPN2016 (3.3) sigue pendiente de decisión.
+> Última actualización: 2026-12-05
+> Entrega en curso: 5 — Modelo experimental y contrato de inferencia (pendiente de revisión).
+> Estado: Entrega 4 integrada (PR #3, `aeac639`): 98 manifiestos v2, 88 sesiones (60/28), 1.341 flujos y artefacto privado `data/processed/features/` reproducible (`make features`). Entrega 5 ejecutada y pendiente de revisión: protocolo por sesión, RF con pesos por sesión elegido en desarrollo, test congelado (FPR 29/88, FNR 5/271), D-036, proveedor no visto y bundle privado `models/flow-classifier/` con inferencia verificada (`make train`, `docs/MODEL_CARD.md`). ISCXVPN2016 (3.3) sigue pendiente de decisión.
 
 ---
 
@@ -82,12 +82,12 @@ AGENTE / HUMANO / AUTOMATIZACIÓN
 |---|---|---|
 | `capture/` | Captura PCAP/PCAPNG, simulación desde PCAP y orquestación de Zeek. | `manifest.py` y `manifest-v1.schema.json` implementados con 12 tests; la captura real se hizo con `capture_session.sh` y Zeek 9.0.1 sobre 52 sesiones. |
 | `features/` | Parseo de registros Zeek, agregación temporal y cálculo de variables. | Implementado: contrato de 11 features (`schema.py`), parser endurecido (`zeek.py`), ventanas cerradas de 60 s alineadas (`windows.py`), dirección como QA (`direction.py`), `X`/`y`/`groups` (`dataset.py`), QA (`quality.py`) y artefacto atómico releíble (`export.py`, `make features`). Ver `docs/FEATURES.md`. |
-| `models/` | Entrenamiento, evaluación, carga y serialización de modelos. | Paquete importable con `__init__.py`; sin implementación. |
+| `models/` | Entrenamiento, evaluación, carga y serialización de modelos. | Implementado (E5): protocolo y métricas (`evaluation.py`), entrenamiento y publicación atómica del bundle (`train.py`, `make train`), carga verificada y predicción con CLI (`inference.py`). Ver `docs/MODEL_CARD.md`. |
 | `policy/` | Whitelist, blacklist, reglas deterministas, umbrales y decisiones explicables. | Paquete importable con `__init__.py`; sin implementación. |
 | `enforcement/` | Traducción de decisiones a nftables y gestión de namespaces. | Paquete importable con `__init__.py`; sin implementación. |
 | `config/` | Configuración YAML del gateway y de las políticas. | Directorio vacío. |
 | `data/` | Capturas originales, datos derivados, datasets externos, datos intermedios, manifiestos y workspaces de sesión. | 40 capturas propias y 8 de control en `raw/`, 52 sesiones con logs Zeek en `processed/`, 44 manifiestos v1 en `manifests/`; `external/` e `interim/` vacíos. |
-| `models/` (raíz) | Artefactos serializados. | Solo `.gitkeep`. |
+| `models/` (raíz) | Artefactos serializados. | `flow-classifier/` privado (ignorado por Git), generado por `make train`. |
 | `scripts/` | Automatización de laboratorio y escenarios. | `lab_session.sh`, `capture_session.sh`, `_write_capture_manifest.py` y `dataset.sh` usados para generar las 44 sesiones del inventario. |
 | `fixtures/` | Prompts, workspace inicial y servidor local de F3. | Implementado y con 3 tests del servidor. |
 | `tests/` | Tests unitarios, de integración, de pipeline, de políticas y de firewall. | 25 tests: 10 de infraestructura, 12 del manifiesto y 3 del fixture local. |
@@ -149,7 +149,7 @@ aigate/
 │   ├── prompts/                # f1.txt, f2.txt, f3.txt
 │   ├── workspace/              # estado inicial común de F1/F2
 │   └── fixture_server.py       # servicio HTTP local para F3
-├── models/.gitkeep             # artefactos; ignorados por Git
+├── models/flow-classifier/     # bundle privado de E5 (make train); ignorado por Git
 ├── scripts/
 │   ├── lab_session.sh          # laboratorio aislado: up/down/status/exec
 │   ├── capture_session.sh      # captura, límites, hashes y manifiesto
@@ -161,7 +161,7 @@ aigate/
 │   │   ├── manifest.py         # carga y validación de manifiestos
 │   │   └── manifest-v1.schema.json
 │   ├── features/__init__.py     # docstring; sin implementación
-│   ├── models/__init__.py       # docstring; sin implementación
+│   ├── models/                  # evaluation.py, train.py, inference.py (E5)
 │   ├── policy/__init__.py       # docstring; sin implementación
 │   └── enforcement/__init__.py  # docstring; sin implementación
 ├── tests/
@@ -251,13 +251,15 @@ La Entrega 2 deja creados `PROJECT_CONTEXT.md`, `PROJECT_STATUS.md`, `DECISIONS.
 
 La sub-entrega 3.1 añade `DATA_CAPTURE.md`, que contiene el diseño experimental completo y **no** datos. El 2026-11-18 el usuario aprobó las propuestas P-01…P-08 y P-10, rechazó P-09 y seleccionó ISCXVPN2016 Non-VPN; esas decisiones están registradas como D-013…D-020 en `DECISIONS.md`.
 
-La recogida del 2026-12-01 añade `DATASET_CARD.md` con datos reales y D-021. La muestra externa ISCXVPN2016 Non-VPN sigue sin obtenerse, por lo que la sub-entrega 3.3 permanece abierta. `MODEL_CARD.md`, `TEST_PLAN.md` y `DEMO_RUNBOOK.md` siguen sin contenido que documentar hasta las entregas 5, 9 y 10.
+La recogida del 2026-12-01 añade `DATASET_CARD.md` con datos reales y D-021. La muestra externa ISCXVPN2016 Non-VPN sigue sin obtenerse, por lo que la sub-entrega 3.3 permanece abierta. La Entrega 5 añade `MODEL_CARD.md`; `TEST_PLAN.md` y `DEMO_RUNBOOK.md` siguen sin contenido que documentar hasta las entregas 9 y 10.
 
 ## 9. Documentos relacionados
 
 - `docs/PROJECT_STATUS.md` — estado por componente, validaciones y pendientes.
 - `docs/DECISIONS.md` — decisiones arquitectónicas y explicación aplicada.
 - `docs/DATA_CAPTURE.md` — diseño experimental del dataset (Entrega 3): clientes, costes, aislamiento, captura, escenarios, etiquetado, manifiestos y riesgos.
+- `docs/DATA_PROCESS.md` — pasos reproducibles desde las capturas aceptadas hasta el artefacto de features (cierre de E3 y Entrega 4) y el modelo (Entrega 5, §12): `sanitize_dataset.py`, `make features`, `make train`, inferencia y verificación.
+- `docs/MODEL_CARD.md` — modelo de E5: protocolo, métricas, D-036, proveedor no visto, limitaciones y contrato para E6.
 - `docs/HANDOFF.md` — reanudación y recuperación del entorno.
 - `README.md` — presentación, estructura, instalación y estado.
 - `context/MASTER-PROMPT.md` — prompt maestro del proyecto.

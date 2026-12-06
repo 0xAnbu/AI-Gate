@@ -8,7 +8,9 @@ No es un detector universal de tráfico generado por IA. Es un gateway experimen
 
 - **Entrega 1 — Diseño y planificación:** completada.
 - **Entrega 2 — Entorno y estructura:** **completada.** Entorno Python, dependencias separadas, paquete instalado en modo editable, estructura de directorios, `Makefile`, pre-commit, CI, tests de infraestructura y documentación de cierre preparados.
-- **Entrega 3 — Dataset y exploración:** **3.1 y 3.2 completadas; 3.3 pendiente.** Diseño aprobado (D-013…D-021), laboratorio aislado, scripts de captura, fixtures y manifiesto v1. Recogida principal: 36 sesiones positivas y 8 controles, 727 flujos Zeek e inventario por sesión, explorados en [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md). El dataset externo ISCXVPN2016 Non-VPN no está descargado y la Entrega 4 no ha empezado. Diseño en [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md)
+- **Entrega 3 — Dataset y exploración:** **3.1 y 3.2 completadas; 3.3 pendiente.** 88 sesiones aceptadas (60 de agente, 28 controles) y 1.341 flujos Zeek, en [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md). El dataset externo ISCXVPN2016 Non-VPN no está descargado. Diseño en [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md).
+- **Entrega 4 — Features:** **integrada.** Once features por flujo con ventanas de 60 s y artefacto privado reproducible (`make features`, [`docs/FEATURES.md`](docs/FEATURES.md)).
+- **Entrega 5 — Modelo:** **ejecutada, pendiente de revisión.** Random forest con pesos por sesión elegido en desarrollo; test por sesiones: FPR 29/88, FNR 5/271, ROC-AUC 0,963; no generaliza a un proveedor no visto. Bundle privado e inferencia por CLI (`make train`, [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md)). Procedimiento manual de datos y modelo en [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md).
 
 La documentación detallada del estado está en [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) y [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
@@ -201,6 +203,9 @@ make lint                           # ruff check src tests
 make format                         # ruff format src tests
 make test                           # pytest
 make features                       # dataset de features privado en data/processed/features/ (requiere datos del laboratorio)
+make train                          # modelo E5 en models/flow-classifier/ (privado, ≈40 s; requiere el artefacto de features)
+python -m aigate.models.inference --describe                  # versión, umbral y errores de test del modelo
+python -m aigate.models.inference --input flows.tsv           # score y clase por flujo (TSV con las 11 features)
 pre-commit run --all-files          # hooks configurados; revisa archivos trackeados
 zeek --version                      # zeek version 9.0.1
 ```
@@ -239,6 +244,9 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — decisiones técnicas y explicación aplicada de los conceptos.
 - [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md) — diseño experimental del dataset: clientes, costes, aislamiento, captura, escenarios, controles, etiquetado y manifiestos.
 - [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md) — dataset propio: cobertura, calidad, exclusiones, controles negativos, etiquetado y reglas de publicación.
+- [`docs/FEATURES.md`](docs/FEATURES.md) — contrato de las once features y del artefacto E4.
+- [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — modelo E5: protocolo, métricas, limitaciones y contrato de inferencia.
+- [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md) — pasos reproducibles a mano desde las capturas hasta el modelo.
 - [`docs/HANDOFF.md`](docs/HANDOFF.md) — punto de reanudación y recuperación del entorno.
 
 ## Limitaciones conocidas
@@ -247,7 +255,7 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - HTTPS oculta la mayor parte de la información de aplicación. Solo se usarán metadatos visibles (DNS, SNI, TLS, tamaños, tiempos).
 - Un PCAP analizado offline no permite bloquear retroactivamente una conexión ya terminada. La demostración de bloqueo requiere repetir una conexión equivalente en el laboratorio.
 - El modo `APPLY` solo debe operar en un namespace de laboratorio autorizado, nunca sobre las reglas globales del host.
-- El laboratorio aislado, el manifiesto v1 y la recogida del dataset están implementados: 36 sesiones positivas y 8 controles con logs Zeek. Los metadatos quedan incompletos en tres puntos (`model_reported`, `flow_provenance_counts` y `logs_sha256`) y la muestra externa no está descargada. El diseño y los límites están en `docs/DATA_CAPTURE.md`; el estado real, en `docs/PROJECT_STATUS.md`.
+- El clasificador de E5 puntúa flujos ya terminados de este laboratorio: confunde a menudo clientes de IA en reposo con agentes trabajando y pierde recall ante proveedores no vistos. Su score no es una probabilidad calibrada ni identifica al proceso; ver `docs/MODEL_CARD.md`.
 
 ## Licencia
 
