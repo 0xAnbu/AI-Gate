@@ -94,6 +94,20 @@ ERROR_PIPE_CONNECTED: Final = 535
 _INVALID_HANDLE: Final = ctypes.c_void_p(-1).value
 
 
+class SecurityAttributes(ctypes.Structure):
+    """``SECURITY_ATTRIBUTES``.
+
+    ``ctypes.wintypes`` no lo expone en todas las versiones de Python (3.14 entre ellas), así
+    que la estructura se declara aquí con los tipos del ABI de Windows.
+    """
+
+    _fields_ = [
+        ("nLength", ctypes.c_uint32),
+        ("lpSecurityDescriptor", ctypes.c_void_p),
+        ("bInheritHandle", ctypes.c_int),
+    ]
+
+
 class WireError(Exception):
     """Framing roto en el pipe; ``code`` es el código que viaja en la respuesta de error."""
 
@@ -330,7 +344,7 @@ class Win32Api:
             wintypes.DWORD,
             wintypes.DWORD,
             wintypes.DWORD,
-            ctypes.POINTER(wintypes.SECURITY_ATTRIBUTES),
+            ctypes.POINTER(SecurityAttributes),
         ]
         kernel32.CreateNamedPipeW.restype = wintypes.HANDLE
         kernel32.ConnectNamedPipe.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.OVERLAPPED)]
@@ -395,14 +409,13 @@ class Win32Api:
     # -- servidor --
 
     def _security(self, sddl: str) -> tuple[Any, ctypes.c_void_p]:
-        wintypes = self.wintypes
         descriptor = ctypes.c_void_p()
         converted = self.advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
             sddl, SDDL_REVISION_1, ctypes.byref(descriptor), None
         )
         if not converted:
             raise ctypes.WinError(ctypes.get_last_error())
-        attributes = wintypes.SECURITY_ATTRIBUTES()
+        attributes = SecurityAttributes()
         attributes.nLength = ctypes.sizeof(attributes)
         attributes.lpSecurityDescriptor = descriptor
         attributes.bInheritHandle = False

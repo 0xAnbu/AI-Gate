@@ -36,7 +36,7 @@ from types import ModuleType
 from typing import Any
 
 from aigate.enforcement.scope import read_stat
-from aigate.platform import WINDOWS, winjob
+from aigate.platform import WINDOWS, enable_utf8_stdio, winjob
 from aigate.platform import backend as platform_backend
 
 from . import identity, winidentity
@@ -418,6 +418,7 @@ def _stop(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    enable_utf8_stdio()
     parser = argparse.ArgumentParser(prog="python -m aigate.execution", description=__doc__)
     sub = parser.add_subparsers(dest="subcommand", required=True)
 

@@ -160,7 +160,8 @@ def _error(what: str) -> OSError:
 def sid_to_string(sid: int | ctypes.c_void_p) -> str:
     """``S-1-5-18`` de un SID binario."""
     text = ctypes.c_wchar_p()
-    if not advapi32.ConvertSidToStringSidW(ctypes.c_void_p(sid), ctypes.byref(text)):
+    pointer = sid if isinstance(sid, ctypes.c_void_p) else ctypes.c_void_p(sid)
+    if not advapi32.ConvertSidToStringSidW(pointer, ctypes.byref(text)):
         raise _error("ConvertSidToStringSid")
     try:
         return text.value or ""

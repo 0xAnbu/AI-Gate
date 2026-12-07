@@ -48,7 +48,7 @@ import sklearn
 from aigate.features import schema as feature_schema
 from aigate.features.export import ARTIFACT_VERSION
 from aigate.features.windows import WINDOW_SECONDS
-from aigate.platform import trust_problem
+from aigate.platform import enable_utf8_stdio, trust_problem
 
 BUNDLE_FORMAT: Final = 1
 PRODUCER: Final = "aigate.models.train"
@@ -389,6 +389,7 @@ def describe(bundle: Bundle) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    enable_utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--bundle", default=str(DEFAULT_BUNDLE))
     parser.add_argument("--input", help="TSV con cabecera = MODEL_FEATURES ('-' = stdin)")

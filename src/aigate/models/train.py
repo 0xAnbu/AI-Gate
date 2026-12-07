@@ -60,6 +60,7 @@ from aigate.models.inference import (
     self_check_frame,
     sha256_file,
 )
+from aigate.platform import enable_utf8_stdio
 
 PROCESSED_ROOT = Path("data/processed")
 MANIFEST_DIR = Path("data/manifests/v2")
@@ -615,6 +616,7 @@ def publish_bundle(
 
 
 def main(argv: list[str] | None = None) -> int:
+    enable_utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--features", default=str(FEATURES_DIR), help="Artefacto E4")
     parser.add_argument("--output", default=str(DEFAULT_BUNDLE), help="Directorio del bundle")

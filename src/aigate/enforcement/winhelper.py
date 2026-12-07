@@ -34,6 +34,7 @@ from aigate.enforcement.helper import (
     load_config,
 )
 from aigate.enforcement.winpipe import PIPE_NAME, pipe_path, serve
+from aigate.platform import enable_utf8_stdio
 
 #: Configuración privilegiada del despliegue Windows; ``--config`` admite otra ruta.
 CONFIG_PATH: Final = Path("C:/ProgramData/AIGate/enforcer.json")
@@ -72,6 +73,7 @@ def _trusted_modules() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """Arranca el servidor del helper. Devuelve el código de salida del proceso."""
+    enable_utf8_stdio()
     try:
         source = _source(argv)
     except ValueError as error:

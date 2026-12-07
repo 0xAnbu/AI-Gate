@@ -150,7 +150,7 @@ def test_run_dir_differs_per_platform(tmp_path, monkeypatch) -> None:
     posix = platform.run_dir(tmp_path)
 
     assert windows == tmp_path / "run"
-    assert posix == Path(f"/run/user/{os.getuid()}/aigate-e7")
+    assert posix == Path(f"/run/user/{platform.current_uid()}/aigate-e7")
     assert windows != posix
 
 
@@ -165,7 +165,7 @@ def test_console_config_takes_run_dir_and_transport_from_the_platform(
 
     assert windows.run_dir == console_dir / "run"
     assert windows.transport == "pipe"
-    assert linux.run_dir == Path(f"/run/user/{os.getuid()}/aigate-e7")
+    assert linux.run_dir == Path(f"/run/user/{platform.current_uid()}/aigate-e7")
     assert linux.transport == "sudo"
     assert windows.run_dir != linux.run_dir
 

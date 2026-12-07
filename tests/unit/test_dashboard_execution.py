@@ -53,6 +53,8 @@ def test_without_record_the_status_is_not_running(console, monkeypatch):
 
 
 def test_record_without_support_is_stale_not_verified(console, monkeypatch, tmp_path):
+    if sys.platform == "win32":  # pragma: no cover - registro de Linux
+        pytest.skip("registro con cgroup/namespace: en Windows el backend es winidentity")
     record = {
         "schema_version": 1,
         "execution_id": "0123456789abcdef",

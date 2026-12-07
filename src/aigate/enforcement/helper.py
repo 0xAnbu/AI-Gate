@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from aigate import platform
+from aigate.platform import enable_utf8_stdio
 
 from . import engine as engines
 from .engine import BackendError, Engine, Entry, Header, Pin, Scope, TableState
@@ -1072,6 +1073,7 @@ class Enforcer:
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point of the installed helper. No arguments: JSON request on stdin."""
+    enable_utf8_stdio()
     if argv:
         print(
             json.dumps(

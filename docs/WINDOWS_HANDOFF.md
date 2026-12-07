@@ -306,6 +306,12 @@ Todo lo que exige Windows real sigue `UNVERIFIED`:
 10. **Las lecturas del almacén de políticas toman bloqueo exclusivo** (antes compartido): `msvcrt` no
     ofrece bloqueos compartidos y no se quiso mantener dos caminos. Las operaciones son cortas y la
     suite de concurrencia de E6 sigue en verde, pero dos lectores ya no avanzan en paralelo.
+11. **Supuestos POSIX en las pruebas.** El primer run del CI en `windows-latest` falló al importar
+    dos módulos que simulan el ámbito con ficheros nsfs de `/proc` y con uids
+    (`test_enforcement_contract.py`, `test_execution_identity.py`) y al comprobar privacidad por
+    bits del modo (`test_dashboard_operations.py`, `test_execution_windows.py`). Ya está corregido:
+    los dos primeros se declaran laboratorio de Linux con `pytest.skip(allow_module_level=True)`, y
+    la privacidad se comprueba con `platform.trust_problem` (bits en Linux, ACL en Windows).
 
 ## 8. Primera prueba real en Windows
 

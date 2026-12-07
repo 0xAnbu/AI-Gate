@@ -11,6 +11,7 @@ import ctypes
 import socket
 import struct
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -891,7 +892,8 @@ def test_parse_etw_rechaza_un_csv_vacio(tmp_path: Path) -> None:
 
 
 def test_etw_solo_esta_disponible_en_windows_con_logman_o_wpr() -> None:
-    assert winobs.etw_available() is False
+    if sys.platform != "win32":
+        assert winobs.etw_available() is False
     assert winobs.etw_available(windows=True, which=which_from(logman="logman")) is True
     assert winobs.etw_available(windows=True, which=which_from(wpr="wpr")) is True
     assert winobs.etw_available(windows=True, which=which_from()) is False

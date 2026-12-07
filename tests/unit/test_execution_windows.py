@@ -460,7 +460,8 @@ def _cli(*arguments: str) -> subprocess.CompletedProcess[str]:
 
 def test_cli_show_and_verify_keep_the_linux_record_and_its_format(tmp_path):
     record_path = tmp_path / "execution.json"
-    scope = f"/user.slice/user-{os.getuid()}.slice/user@1001.service/app.slice/aigate-{EID}.scope"
+    uid = platform.current_uid()
+    scope = f"/user.slice/user-{uid}.slice/user@1001.service/app.slice/aigate-{EID}.scope"
     record = identity.build_record(
         execution_id=EID,
         agent={"name": "lab-agent", "provider": "lab", "route": "local"},

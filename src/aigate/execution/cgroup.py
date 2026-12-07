@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
+from aigate import platform
+
 ROOT: Final = Path("/sys/fs/cgroup")
 MOUNTINFO: Final = Path("/proc/self/mountinfo")
 #: Prefijo de las unidades propias: una ejecución de AIGate no puede llamarse de otra forma.
@@ -96,7 +98,7 @@ def detect(
 ) -> Support:
     """¿Existe cgroup v2 unificado, gestor de usuario y ``systemd-run`` para este usuario?"""
     unified = _mounted_unified(mountinfo) and (root / "cgroup.controllers").is_file()
-    uid = os.getuid() if uid is None else uid
+    uid = platform.current_uid() if uid is None else uid
     runtime = runtime_dir if runtime_dir is not None else os.environ.get("XDG_RUNTIME_DIR")
     runtime_path = Path(runtime) if runtime else Path(f"/run/user/{uid}")
     manager = (runtime_path / "systemd" / "private").exists()

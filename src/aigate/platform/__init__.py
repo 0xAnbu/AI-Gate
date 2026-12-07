@@ -30,6 +30,7 @@ __all__ = [
     "capabilities",
     "current_uid",
     "elevated",
+    "enable_utf8_stdio",
     "exclusive",
     "fsync_dir",
     "lock",
@@ -156,6 +157,19 @@ def fsync_dir(path: Path) -> None:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def enable_utf8_stdio() -> None:
+    """Escribe JSON con UTF-8 aunque la consola use otra codificación (Windows cp1252).
+
+    Las CLI imprimen con ``ensure_ascii=False``: sin esto, una flecha o un acento en un plan
+    rompe el proceso con ``UnicodeEncodeError`` en la consola de Windows. Si la codificación es
+    desconocida (flujo redirigido o de pruebas sin ``encoding``), no se toca.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        encoding = (getattr(stream, "encoding", None) or "").lower().replace("-", "")
+        if encoding and encoding != "utf8" and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
 
 def trust_problem(path: Path, *, privileged: bool = False) -> str | None:
