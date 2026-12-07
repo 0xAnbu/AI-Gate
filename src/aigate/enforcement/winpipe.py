@@ -94,6 +94,22 @@ ERROR_PIPE_CONNECTED: Final = 535
 _INVALID_HANDLE: Final = ctypes.c_void_p(-1).value
 
 
+class Overlapped(ctypes.Structure):
+    """``OVERLAPPED``.
+
+    Tampoco la expone ``ctypes.wintypes`` en Python 3.14; los tipos son los del ABI
+    (dos ``ULONG_PTR``, la unión de desplazamiento y el evento).
+    """
+
+    _fields_ = [
+        ("Internal", ctypes.c_void_p),
+        ("InternalHigh", ctypes.c_void_p),
+        ("Offset", ctypes.c_uint32),
+        ("OffsetHigh", ctypes.c_uint32),
+        ("hEvent", ctypes.c_void_p),
+    ]
+
+
 class SecurityAttributes(ctypes.Structure):
     """``SECURITY_ATTRIBUTES``.
 
@@ -347,7 +363,7 @@ class Win32Api:
             ctypes.POINTER(SecurityAttributes),
         ]
         kernel32.CreateNamedPipeW.restype = wintypes.HANDLE
-        kernel32.ConnectNamedPipe.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.OVERLAPPED)]
+        kernel32.ConnectNamedPipe.argtypes = [wintypes.HANDLE, ctypes.POINTER(Overlapped)]
         kernel32.ConnectNamedPipe.restype = wintypes.BOOL
         kernel32.DisconnectNamedPipe.argtypes = [wintypes.HANDLE]
         kernel32.DisconnectNamedPipe.restype = wintypes.BOOL
@@ -368,17 +384,17 @@ class Win32Api:
                 ctypes.c_void_p,
                 wintypes.DWORD,
                 ctypes.POINTER(wintypes.DWORD),
-                ctypes.POINTER(wintypes.OVERLAPPED),
+                ctypes.POINTER(Overlapped),
             ]
             function.restype = wintypes.BOOL
         kernel32.GetOverlappedResult.argtypes = [
             wintypes.HANDLE,
-            ctypes.POINTER(wintypes.OVERLAPPED),
+            ctypes.POINTER(Overlapped),
             ctypes.POINTER(wintypes.DWORD),
             wintypes.BOOL,
         ]
         kernel32.GetOverlappedResult.restype = wintypes.BOOL
-        kernel32.CancelIoEx.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.OVERLAPPED)]
+        kernel32.CancelIoEx.argtypes = [wintypes.HANDLE, ctypes.POINTER(Overlapped)]
         kernel32.CancelIoEx.restype = wintypes.BOOL
         kernel32.CreateEventW.argtypes = [
             ctypes.c_void_p,

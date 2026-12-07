@@ -100,6 +100,11 @@ def _record_backend(path: Path) -> ModuleType:
     return identity
 
 
+def _record_label(records: ModuleType) -> str:
+    """Backend que entiende el registro consultado (puede no ser el de esta plataforma)."""
+    return "windows" if records is winidentity else "linux"
+
+
 def _scope_label(records: ModuleType, record: dict[str, Any]) -> str:
     """Etiqueta del ámbito propio: la unidad de Linux o el job de Windows."""
     if records is winidentity:
@@ -336,7 +341,7 @@ def _verify(args: argparse.Namespace) -> int:
     observation = records.verify(record)
     if args.json:
         _json_line(
-            {"status": observation.status, "backend": platform_backend()}
+            {"status": observation.status, "backend": _record_label(records)}
             | records.summarize(record, observation)
         )
     else:
@@ -358,7 +363,9 @@ def _show(args: argparse.Namespace) -> int:
     except IdentityError as error:
         print(str(error), file=sys.stderr)
         return 2
-    summary = {"backend": platform_backend()} | records.summarize(record, records.verify(record))
+    summary = {"backend": _record_label(records)} | records.summarize(
+        record, records.verify(record)
+    )
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
 

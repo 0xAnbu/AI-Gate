@@ -59,7 +59,9 @@ def test_rules_view_offers_no_network_action_without_accredited_helper(
     from aigate.enforcement.client import SudoTransport
 
     # A C01 run can leave a real helper installed. Exercise the missing-executable path
-    # through the real transport without touching that installation.
+    # through the real transport without touching that installation. El transporte se fija
+    # por entorno: en Windows el de por defecto es el Named Pipe, no ``sudo``.
+    monkeypatch.setenv(services.TRANSPORT_ENV, "sudo")
     monkeypatch.setattr(
         services, "SudoTransport", lambda: SudoTransport(helper_path=str(tmp_path / "no-helper"))
     )

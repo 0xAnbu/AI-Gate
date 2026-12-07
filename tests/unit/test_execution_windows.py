@@ -507,7 +507,8 @@ def test_cli_shows_a_windows_record_without_accrediting_it(tmp_path):
 
     assert shown.returncode == 0, shown.stderr
     document = json.loads(shown.stdout)
-    assert document["job"] == JOB and document["backend"] == "linux"
+    # ``backend`` es el que entiende el registro (aquí, el de Windows), no la plataforma.
+    assert document["job"] == JOB and document["backend"] == "windows"
     assert document["observation"]["status"] == "UNAVAILABLE"
 
     checked = _cli("verify", "--record", str(record_path))

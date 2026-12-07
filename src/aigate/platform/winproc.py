@@ -329,17 +329,18 @@ def trust_problem(path: Path, *, privileged: bool = False) -> str | None:
         owner, writers = _dacl_writers(Path(path))
     except OSError as error:
         return f"{path}: no se puede leer la ACL ({error})"
+    current = _token_sid(kernel32.GetCurrentProcess(), 1)
     if privileged:
         if owner not in TRUSTED_OWNERS:
             return f"{path}: debe ser de SYSTEM o Administradores (es {owner})"
-    else:
-        current = _token_sid(kernel32.GetCurrentProcess(), 1)
-        if owner != current:
-            return f"{path}: pertenece a otro usuario ({owner})"
+    elif owner not in TRUSTED_OWNERS | {current}:
+        # En Windows un fichero propio puede quedar a nombre de Administradores (propietario
+        # por defecto del token); lo que decide es quién puede escribir en él.
+        return f"{path}: pertenece a otro usuario ({owner})"
     if privileged:
         intruders = sorted(set(writers) & BROAD_SIDS)
     else:
-        intruders = sorted(set(writers) - {owner})
+        intruders = sorted(set(writers) & BROAD_SIDS)
     if intruders:
         return f"{path}: escribible por {', '.join(intruders)}"
     return None

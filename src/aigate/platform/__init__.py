@@ -87,8 +87,9 @@ def capabilities() -> dict[str, str]:
 
 
 def current_uid() -> int:
-    """UID efectivo; ``0`` en Windows, donde la identidad se representa con SID."""
-    return 0 if WINDOWS else os.getuid()
+    """UID efectivo; ``0`` donde no existe (Windows, que usa SID)."""
+    getuid = getattr(os, "getuid", None)
+    return 0 if getuid is None else getuid()
 
 
 def elevated() -> bool:
