@@ -346,7 +346,7 @@ def run(
             and again["result"] == "already_effective"
             and again["scope_verified"]
             and again["current"]["generation"] == token_r1["generation"]
-            and again["current"]["history"] == [None],
+            and again["current"]["history"] == after_status["current"]["history"],
             {"replay": replay.get("result"), "again": again.get("result")},
         )
         conflict = client.apply(r2, token_r1, process, request_id)

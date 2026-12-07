@@ -2,11 +2,10 @@
 
 > Estado real del repositorio tras implementar la Entrega 8 (consola web) sobre E7.1 integrada.
 >
-> Verificación: 2026-12-06
+> Verificación: 2026-12-07
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
 > Rama `entrega-8-consola-web` sobre `main` `aebd615` (merge del PR #7, correctivo E7.1 `845d705`).
-> Estado E8: **`E8_IMPLEMENTADA_VALIDACION_TECNICA_PENDIENTE`** (falta la validación con el helper
-> instalado vía sudo; detalle y bloque para el operador en `docs/HANDOFF.md`).
+> Estado E8: **`E8_DONE`** (validación técnica cerrada; revisión y merge pendientes).
 
 ---
 
@@ -35,8 +34,8 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 4 — Feature engineering | **Integrada** en `aeac639` (PR #3): ventanas corregidas, entradas validadas, QA y artefacto reproducible con destinos protegidos |
 | 5 — Modelo | **Integrada** en `db94b0c` (PR #4): protocolo por sesión, LR/RF/prior × pesos, D-036, proveedor no visto, bundle verificado e inferencia por CLI (`docs/MODEL_CARD.md`) |
 | 6 — Motor de políticas | **Integrada** en `08fc74b` (PR #5); correctivo del plan integrado en `cb7a816` |
-| 7 — Enforcement | **Integrada en `0534bde` (PR #6); correctivo E7.1 integrado en `aebd615` (PR #7); validación privilegiada pendiente**: namespace fijado por petición y vinculado, host rechazado siempre, tabla ajena nunca tocada, token de generación, `request_id` con huella, `apply` acredita siempre, `rebind`, versión del helper; recorrido 19/19 y 11 escenarios adversos verdes con kernel real en namespace de usuario, repetidos en este ciclo (`docs/POLICY.md` §10) |
-| 8 — Consola web | **Implementada en `entrega-8-consola-web`; validación con sudo pendiente** (`E8_IMPLEMENTADA_VALIDACION_TECNICA_PENDIENTE`): vistas Tráfico y Reglas con la identidad visual del prototipo, registro persistente e idempotente de operaciones, verificación independiente, correctivos C02–C07; recorrido H.1 completo en navegador real contra kernel y nftables reales en namespace de usuario (`docs/DASHBOARD.md`, `docs/DESIGN_SYSTEM.md`) |
+| 7 — Enforcement | **Integrada en `0534bde` (PR #6); E7.1 integrada en `aebd615` (PR #7), validación privilegiada 19/19** con helper vía sudo |
+| 8 — Consola web | **Implementada y validada en `entrega-8-consola-web`** (`E8_DONE`): recorrido H.1 en Chromium con helper instalado vía sudo, más evidencia de preservación y limpieza (C01; `docs/HANDOFF.md`) |
 | 9–10 | Pendientes |
 
 ## 3. Estado por componente
@@ -238,7 +237,7 @@ control externo y línea base (C06). Propuestas P-35…P-40.
 | 13 | Recall 0,17–0,60 ante un proveedor no visto | No generaliza fuera de los proveedores y tareas medidos | Documentado en la Model Card |
 | 14 | Una IP real (`160.79.104.10`) sirve `api.anthropic.com` y `mcp-proxy.anthropic.com` | Un bloqueo por IP con excepción por nombre no es aplicable fielmente con nftables | Se excluye del plan por conflicto (D-044) |
 | 15 | El ámbito `historical` procede del manifiesto y del perímetro registrado, no de identidad de proceso | Atribuye el tráfico coherente del namespace al agente; E6 no acredita pertenencia actual | E7 debe acreditar perímetro y pertenencia en vivo (D-043) |
-| 16 | Validación privilegiada de E7.1 y de E8 no ejecutada (el agente no tiene sudo) | E7.1 y E8 no se pueden cerrar | Bloque para el operador en `docs/HANDOFF.md`; el agente retoma el recorrido web en cuanto el helper y el laboratorio estén preparados |
+| 16 | Validación privilegiada de E7.1 y E8 | — | **Cerrada**: E7.1 19/19, recorrido web, tabla testigo y host preservados, laboratorio retirado (`docs/HANDOFF.md`) |
 | 17 | El filtro de E7 afecta a todos los procesos del namespace del agente | «Solo mi agente» = solo el namespace acreditado | Documentado (`POLICY.md` §10.3) y enumerado en cada respuesta |
 | 18 | Los selectores CSS de la consola dependen de Streamlit 1.67.0 | Una actualización puede degradar el estilo (no la función) | Lista en `docs/DESIGN_SYSTEM.md` §8; repetir el recorrido visual al actualizar |
 | 19 | Derechos de distribución de las texturas del prototipo sin confirmar | Bloquea la publicación pública (E10), no el uso local | Documentado en `docs/DESIGN_SYSTEM.md` §2 |
@@ -283,4 +282,4 @@ declaran.
 | E6: motor común CLI/API, precedencia, evidencia ausente, D-039, traducibilidad de la revisión, simulación, revisiones resistentes a reinicio, fallo y concurrencia | **Cumplido e integrado** en `08fc74b` (PR #5) |
 | Correctivo E6: plan sin `drop` que alcance tráfico protegido por una regla previa no representable; excepciones con agente concreto y antes del `drop` | **Cumplido e integrado** en `cb7a816` |
 | E7: aplicar, verificar, rechazar antes de mutar, reintentos, fallo y reinicio, rollback, cleanup, host y reglas ajenas preservados, desde la fachada de E8 | **Integrada en `0534bde`; correctivo E7.1 implementado y validado con kernel real sin sudo; validación privilegiada pendiente** |
-| E8: consola web operativa (Tráfico/Reglas), concurrencia, idempotencia persistente, verificación independiente, identidad visual Abrigo (V01–V18) | **Implementada y validada con kernel real en namespace de usuario y navegador real; validación con el helper vía sudo pendiente** |
+| E8: consola web operativa (Tráfico/Reglas), concurrencia, idempotencia persistente, verificación independiente, identidad visual Abrigo (V01–V18) | **Implementada y validada en navegador con kernel real, incluido el helper instalado vía sudo** |

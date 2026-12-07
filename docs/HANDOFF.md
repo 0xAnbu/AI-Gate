@@ -12,7 +12,7 @@
 ## ENTREGA ACTUAL
 
 **E8 — Consola web operativa con identidad visual «Abrigo burdeos».**
-Estado: **`E8_IMPLEMENTADA_VALIDACION_TECNICA_PENDIENTE`**.
+Estado: **`E8_DONE`** (validación técnica cerrada; revisión y merge pendientes).
 
 | Plano | Estado |
 |---|---|
@@ -22,7 +22,7 @@ Estado: **`E8_IMPLEMENTADA_VALIDACION_TECNICA_PENDIENTE`**.
 | Kernel real en namespace de usuario | `scripts/e8_userns_lab.py walkthrough` 20/20; E7.1 repetido 19/19 |
 | Navegador real | Recorrido H.1 completo por clics en Chromium contra la consola en el laboratorio userns |
 | Validación visual | V01–V18 con evidencias (`docs/DESIGN_SYSTEM.md` §11) |
-| **Validación privilegiada (helper vía sudo)** | **Pendiente del operador** (C01, bloque abajo) |
+| **Validación privilegiada (helper vía sudo)** | **Superada** (C01, evidencias abajo) |
 | CI | No existe hasta el push |
 | Integración | Pendiente de revisión y merge por el usuario |
 
@@ -86,7 +86,23 @@ cambios en E8).
 | `make dashboard` (sin helper) + sondas `curl` | usuario `kali`, loopback | `docs/evidence/e8/web-security.txt`: 101 mismo origen; 403 Host/Origin ajenos; API de agentes 403; `make dashboard --address 0.0.0.0` rechazado |
 | `pre-commit run --all-files` (con los ficheros nuevos marcados), `git diff --check` | hooks | Todos los hooks Passed (ruff, formato, yaml/json/toml, EOF, espacios, claves privadas, ficheros grandes, pytest 334 passed); sin errores de espacios |
 
-## VALIDACIÓN PRIVILEGIADA PENDIENTE (operador)
+## VALIDACIÓN PRIVILEGIADA (C01)
+
+**A1, K2 y A3 superados (2026-12-07).** A1 instaló la versión `e4bb55d55e63d4c1`
+para `kali`, verificó la configuración de sudoers y capturó la tabla testigo (7 líneas) y el
+ruleset vacío del host, ambos con `EXIT=0`. `DIRTY=1`; el instalador registró
+`enforcement_dirty_files=0` y verificó la copia instalada.
+K2: `PREFLIGHT OK`; E7.1 pasó 19/19 tras corregir la comprobación que asumía un historial
+vacío (el helper conservaba historial de un ensayo anterior). En Chromium, la revisión `r0001`
+mostró excepción verificada TCP/18080 y bloqueo verificado TCP/18443, con control externo
+conectado. Después de revertir, ambos puertos mostraron conectividad verificada; la revisión
+guardada persistió al recargar. A3 confirmó `FOREIGN_OK`, `HOST_OK`, `IPFWD_OK`,
+`OWN_TABLE_ABSENT`, `NETNS_GONE`, `VETH_GONE`, `RUNDIR_GONE` y `HOST_OK_AFTER_CLEANUP`.
+La tabla testigo conservó sus 7 líneas; el ruleset del host permaneció vacío con todas
+las capturas en `EXIT=0`. El helper quedó instalado; A3 no incluyó el `uninstall` opcional.
+
+- K2/K4: `/tmp/e8-priv-user.tgz`, SHA-256 `b3bb97fb9c6613fded5c2ef72bcb2b601ca84b8a8da3a4ac66f4e100912fe539`.
+- A1/A3 (entregado por el operador): `/tmp/e8-priv-admin.tgz`, SHA-256 `662b5cd89622f60a44064e109e013187da87ea0d6123cc5fbff6fe890dea0f2a`.
 
 **Intento del 2026-12-07 (12:28Z)**: no válido, sin efectos. `kali` (uid 1001, propietario del
 checkout, ejecuta la consola) **no tiene sudo**; `gh0st.byt3` (uid 1000, grupo sudo) **no puede leer
