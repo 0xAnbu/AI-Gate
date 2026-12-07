@@ -144,6 +144,15 @@ consola como usuario ordinario en loopback. `scripts/e9_model_errors.py` resume 
 modelo por condición con denominadores. Documentos: `docs/DEMO.md`, `docs/VALIDATION.md` (D-064,
 D-065).
 
+### 3.2h. Tutoriales interactivos (E10)
+
+`src/aigate/dashboard/tour_content.py` (inventario de 87 funcionalidades, registro de selectores,
+clics permitidos y 10 tutoriales con 88 pasos), `tour.py` (validación, serialización y montaje),
+`tour_runtime.js` (overlay, spotlight, tarjeta, teclado, accesibilidad y persistencia en
+`localStorage`), estilos en `aigate.css` y `tour.render()` en `app.py`. Tres niveles
+(introducción, sección, flujos) con centro de ayuda y botón contextual. Matriz en
+`docs/TOUR_COVERAGE.md`, guía en `docs/TOURS.md` (D-067…D-071).
+
 ### 3.3. Datos
 
 | Componente | Estado |
@@ -273,6 +282,8 @@ D-065).
 | 21 | Un cgroup no permite reglas nftables por proceso; la regla cubre todo el namespace | No se crean selectores de política por cgroup/PID ni se rellena el PID de los eventos Zeek | Documentado y probado (D-063, CG14) |
 | 22 | La demo pública es tráfico de laboratorio (servicio local), no de un agente LLM | No sirve como evidencia de detección de agentes reales | Marcada como `LAB_DEMO` en datos y consola (D-064) |
 | 23 | La instalación se validó en un clon limpio sobre un host que ya tenía `zeek`, `nft`, `ip` y `tcpdump` | No acredita un sistema operativo limpio | Declarado; la falta de dependencia se reporta con instrucción accionable |
+| 24 | El progreso de los tutoriales vive en el navegador (`localStorage`) | No se sincroniza entre equipos ni perfiles | Decisión D-071; se reinicia desde el centro de ayuda |
+| 25 | Los tutoriales dependen de `streamlit==1.67.0` para sus selectores, igual que el sistema visual | Una actualización puede degradarlos | `scripts/tour_browser_check.py` lo detecta; los selectores están en un único registro |
 
 ## 6. Decisiones
 
@@ -316,3 +327,4 @@ declaran.
 | E8: consola web operativa (Tráfico/Reglas), concurrencia, idempotencia persistente, verificación independiente, identidad visual Abrigo (V01–V18) | **Implementada y validada en navegador con kernel real, incluido el helper instalado vía sudo** |
 | E9: instalación con un comando (E9.1), demo pública desde captura real, análisis de errores, identidad de ejecución y ausencia de regresiones | **Cumplido** en lo verificado: clon limpio con consola 200 en loopback, demo `events=4/flows=4/features/ml` idempotente, 98 manifiestos íntegros, recorrido E8 20/20, CG01–CG05/CG09/CG10 en kernel real |
 | E9: validación con cliente de IA real | **Pendiente** de decisión de egreso; no se declara `E9_DONE` sustituyéndolo por un fixture |
+| Tutoriales (E10): cobertura completa de la UI, tres niveles, ayuda contextual, persistencia y navegación entre vistas, pestañas y modales | **Cumplido**: 87/87 funcionalidades cubiertas, 14 pruebas de contenido y **24/24 comprobaciones en Chromium real** (`docs/evidence/tour/browser-check.json`), sin cambios en los datos del operador |

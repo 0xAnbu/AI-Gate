@@ -226,6 +226,28 @@ revisado propiedad de `root` (`scripts/enforcer_install.sh`) y el namespace se l
 `scripts/e7_lab.sh`, según la sección D-047 de [`docs/HANDOFF.md`](docs/HANDOFF.md). El launcher no
 duplica ni ejecuta ese procedimiento.
 
+## Tutoriales interactivos
+
+La consola incluye un onboarding guiado —spotlight, overlay y tarjetas junto al elemento— con
+**tres niveles**: introducción general, un tutorial por sección (Tráfico y cada pestaña de Reglas)
+y flujos de trabajo completos. Se abre desde el botón **?** de la esquina inferior derecha o desde
+el centro de ayuda, que lista todos los tutoriales con su estado y permite empezar, reanudar,
+repetir o reiniciar el progreso.
+
+- El tutorial **no hace nada por ti**: no aplica reglas, no borra y no habla con el helper. Los
+  únicos clics automáticos son abrir desplegables/diálogos, cambiar de pestaña o de vista.
+- El progreso se guarda en tu navegador (`localStorage`); no viaja al servidor.
+- Cualquier tutorial se puede omitir, cerrar con `Esc` o repetir después.
+
+Documentación técnica para añadir o modificar tutoriales y la matriz de cobertura:
+[`docs/TOURS.md`](docs/TOURS.md) y [`docs/TOUR_COVERAGE.md`](docs/TOUR_COVERAGE.md).
+
+```bash
+.venv/bin/python -m pytest -q tests/unit/test_dashboard_tour.py   # coherencia y cobertura
+.venv/bin/python scripts/tour_matrix.py                          # regenera la matriz
+.venv/bin/python scripts/tour_browser_check.py                   # recorrido real en Chromium
+```
+
 ## Identidad del contexto de ejecución (cgroups v2)
 
 Complementa al network namespace: acredita **qué grupo de procesos** ejecuta el agente, no por
@@ -354,6 +376,8 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - [`docs/DASHBOARD.md`](docs/DASHBOARD.md) — consola web E8: arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación y pruebas.
 - [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — sistema de diseño «Abrigo burdeos»: texturas, tokens, superficies, estados, contraste y selectores de Streamlit.
 - [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md) — pasos reproducibles a mano desde las capturas hasta el modelo.
+- [`docs/TOURS.md`](docs/TOURS.md) — tutoriales interactivos: arquitectura, contrato de un paso, cómo añadir/modificar/borrar y verificación.
+- [`docs/TOUR_COVERAGE.md`](docs/TOUR_COVERAGE.md) — matriz de cobertura funcionalidad → tutorial → paso (generada).
 - [`docs/DEMO.md`](docs/DEMO.md) — recorrido de la demo pública: captura local real, Zeek, features, ML opcional y consola.
 - [`docs/VALIDATION.md`](docs/VALIDATION.md) — qué está demostrado, con qué evidencia, fallos corregidos y condiciones en que dejan de valer las garantías.
 - [`docs/PROCESS_IDENTITY.md`](docs/PROCESS_IDENTITY.md) — identidad del contexto de ejecución (cgroups v2): contrato, estados, operación y límites.

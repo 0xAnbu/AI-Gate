@@ -1134,6 +1134,16 @@ sustituida. **P-41 sigue pendiente y fuera de E9**: separar la autoridad del ope
 agente no se ha aprobado ni implementado. No se registra ninguna aprobación adicional: los
 puntos que E9 no puede decidir por sí mismo se listan como pendientes en `docs/HANDOFF.md`.
 
+## Tutoriales interactivos (E10, 2026-12-07)
+
+| Decisión | Resolución | Alcance, consecuencias y límites |
+|---|---|---|
+| D-067 | Motor propio, sin dependencias nuevas | Se descartaron Driver.js, Shepherd.js y React Joyride: la consola no es una SPA con rutas propias y esas bibliotecas traerían un bundler y un tema ajenos al sistema visual «Abrigo». El motor son dos archivos (contenido declarativo + runtime) y usa los tokens CSS existentes. |
+| D-068 | Contenido declarativo separado del motor | `tour_content.py` (inventario, registro de selectores, clics permitidos, 10 tutoriales/88 pasos) frente a `tour.py` (validación y montaje). Añadir un tutorial no toca el motor; la suite falla si un `id` se repite, un selector no es seguro o una funcionalidad del inventario queda sin cubrir. |
+| D-069 | Runtime en iframe *same-origin* oculto | En Streamlit 1.67 se probaron las tres vías de JavaScript: `st.html(unsafe_allow_javascript=True)` descarta el `<script>` cuando el cuerpo es grande (la configuración no llegaba al DOM), `components.v1.html` está deprecado y `components.v2` exige un contrato de datos no documentado para este uso. El `st.iframe` de HTML propio (no deprecado, *same-origin* y con `allow-scripts`) aloja el runtime, que es idempotente y se reengancha por `MutationObserver`. |
+| D-070 | Identificadores estables, nunca texto ni posición | Los objetivos se resuelven por `.st-key-<key>` (que Streamlit genera desde `key=`), `data-testid` estables y contenedores de key fija para widgets con clave dinámica. El runtime estampa `data-aigate-tour-target` para el resto del sistema y para las pruebas. Se añadieron `key=` a cinco desplegables y al botón de envío del editor (sin cambiar el diseño) para tener anclas fiables. |
+| D-071 | Progreso en el navegador y tutoriales opcionales | Estados `not_started`, `in_progress`, `skipped` y `completed` en `localStorage` (no hay preferencias de usuario en el servidor). Un tutorial omitido o completado nunca se vuelve a ofrecer solo; se puede repetir desde el centro de ayuda. Ningún paso ejecuta acciones con efecto real: los únicos clics automáticos están en una lista blanca validada (abrir desplegables y diálogos, cambiar de pestaña o de vista). |
+
 ## Decisiones pendientes
 
 Estas decisiones **no** se han tomado y requieren revisión o aprobación:

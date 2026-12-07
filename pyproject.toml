@@ -31,7 +31,7 @@ include = ["aigate*"]
 
 [tool.setuptools.package-data]
 "aigate.capture" = ["*.json"]
-"aigate.dashboard" = ["*.css", "assets.json", "static/*.webp"]
+"aigate.dashboard" = ["*.css", "*.js", "assets.json", "static/*.webp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -44,3 +44,10 @@ target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+# Contenido de los tutoriales (E10): son datos declarativos en español; partir frases o
+# inventarios largos por el límite de columna solo empeora la revisión del texto.
+[tool.ruff.lint.per-file-ignores]
+"src/aigate/dashboard/tour_content.py" = ["E501"]
+# El guion de navegador evalúa fragmentos JS largos: partirlos los vuelve ilegibles.
+"scripts/tour_browser_check.py" = ["E501"]

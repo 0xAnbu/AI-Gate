@@ -135,6 +135,39 @@ cambios en E8).
 | `make dashboard` (sin helper) + sondas `curl` | usuario `kali`, loopback | `docs/evidence/e8/web-security.txt`: 101 mismo origen; 403 Host/Origin ajenos; API de agentes 403; `make dashboard --address 0.0.0.0` rechazado |
 | `pre-commit run --all-files` (con los ficheros nuevos marcados), `git diff --check` | hooks | Todos los hooks Passed (ruff, formato, yaml/json/toml, EOF, espacios, claves privadas, ficheros grandes, pytest 334 passed); sin errores de espacios |
 
+## CICLO ACTUAL: TUTORIALES INTERACTIVOS (post-E9)
+
+Entrega independiente sobre `c6eb0e1` que **no** modifica la lógica de E9: añade onboarding guiado.
+
+| Plano | Estado |
+|---|---|
+| Contenido | 10 tutoriales / 88 pasos / 87 funcionalidades del inventario, todas cubiertas |
+| Motor | `tour.py` + `tour_runtime.js`; validación de ids, selectores seguros y cobertura |
+| Consola | `tour.render()` monta el runtime; botón «?» y centro de ayuda; estilos en `aigate.css` |
+| Navegador real | `scripts/tour_browser_check.py` → **24/24** (`docs/evidence/tour/browser-check.json` + capturas) |
+| Pruebas | `tests/unit/test_dashboard_tour.py` (14) + suite completa sin regresiones |
+| Datos | El tutorial no escribe nada: `var/policy` y `var/console` intactos (comprobado por huella) |
+
+Decisiones: D-067 (motor propio, sin Driver.js/Shepherd/Joyride), D-068 (contenido declarativo
+separado), D-069 (runtime en iframe same-origin oculto tras descartar `st.html` y componentes
+v1/v2), D-070 (identificadores estables y `key=` añadidas a 5 desplegables y al envío del editor),
+D-071 (progreso en `localStorage`, nunca se repite un tutorial omitido/completado).
+
+Defectos reales encontrados y corregidos durante la implementación: el saneado de `st.html`
+descartaba el `<script>` grande (configuración perdida); tras cambiar de vista el contexto JS del
+iframe se destruía y el tutorial quedaba con manejadores muertos (ahora se retoma el paso y se
+reconstruye la interfaz); el foco no entraba en la tarjeta porque la comprobación de modales no
+miraba la visibilidad y los reruns lo devolvían al `body` (foco síncrono + reintentos + guarda);
+las pestañas podían no estar pintadas al pedir el cambio (espera activa).
+
+Primera acción recomendada para revisar este ciclo:
+
+```bash
+make check && .venv/bin/python -m pytest -q tests/unit/test_dashboard_tour.py
+.venv/bin/python scripts/tour_matrix.py --check
+.venv/bin/python scripts/tour_browser_check.py    # 24/24 y capturas en docs/evidence/tour/
+```
+
 ## COMANDOS Y RESULTADOS (ciclo E9)
 
 | Comando | Procedencia | Resultado |

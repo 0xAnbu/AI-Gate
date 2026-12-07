@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from aigate.dashboard import rules, services, state, theme, traffic
+from aigate.dashboard import rules, services, state, theme, tour, traffic
 
 st.set_page_config(
     page_title="AIGate — Consola",
@@ -17,6 +17,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 theme.inject()
+tour.render()
 
 
 def _lab_node(cons: services.Console) -> str:

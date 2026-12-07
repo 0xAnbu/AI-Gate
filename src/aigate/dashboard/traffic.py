@@ -450,7 +450,7 @@ def _detail(decision: dict[str, Any], loaded: LoadedSource) -> None:
         )
         rows = [[theme.esc(i)] for i in enforcement["impediments"]]
         theme.html_block(theme.table(("Impedimentos y limitaciones",), rows, wrap=True))
-    with st.expander("Traza de evaluación (resultado por regla hasta la ganadora)"):
+    with st.expander("Traza de evaluación (resultado por regla hasta la ganadora)", key="trace"):
         st.json(decision["trace"], expanded=False)
 
 
@@ -461,7 +461,7 @@ def _execution_panel(execution: dict[str, Any]) -> None:
     enforcement, que sigue siendo el network namespace.
     """
     status = execution["status"]
-    with st.expander(f"Contexto de ejecución · {status}", expanded=False):
+    with st.expander(f"Contexto de ejecución · {status}", expanded=False, key="exec-context"):
         record = execution.get("record") or {}
         observation = execution.get("observation") or {}
         process = record.get("process") or {}
@@ -638,7 +638,7 @@ def render() -> None:
                 st.rerun()
     decisions = result["decisions"] if result else []
     shown = decisions
-    metrics_slot = st.container()
+    metrics_slot = st.container(key="metrics-traffic")
     left, right = st.columns([1.9, 1])
     with left:
         with st.container(key="panel-traffic"):
