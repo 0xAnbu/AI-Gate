@@ -2,7 +2,7 @@
 
 > Registro de decisiones técnicas y de sus consecuencias. Cada entrada explica el concepto aplicado al proyecto, no teoría genérica.
 >
-> Última actualización: 2026-12-01
+> Última actualización: 2026-12-07
 
 ---
 
@@ -1034,11 +1034,9 @@ nombre observado son evidencias distintas.
 
 ---
 
-## Propuestas de E7 — pendientes de aprobación
+## Propuestas históricas de E7
 
-**Fecha:** 2026-12-06. **Estado:** integradas en `main` `0534bde` (PR #6) y **pendientes de aprobación
-del usuario**; no son decisiones aceptadas hasta que se registren como D-0xx. P-30 queda **sustituida
-en parte por P-32 y P-33** (correctivo E7.1). Detalle técnico en `docs/POLICY.md` §10.
+**Fecha:** 2026-12-06. Implementadas en `0534bde` (PR #6). Resolución definitiva abajo.
 
 | ID | Propuesta | Motivo |
 |---|---|---|
@@ -1049,11 +1047,9 @@ en parte por P-32 y P-33** (correctivo E7.1). Detalle técnico en `docs/POLICY.m
 | P-30 | **Estado y recuperación:** `expected_effective` = `{revision, digest}` vigente (o `null`) obligatorio en apply/rollback/cleanup; `request_id` idempotente (reintento → respuesta registrada); registro `pending` antes del kernel y reconciliación al reabrir (kernel = operación nueva → efectiva; = anterior → no aplicada; otro → restaurar la última buena). Rollback = reinstalar la revisión efectiva anterior desde el historial del helper (pila); cleanup = borrar solo la tabla propia; la restauración lógica sigue siendo `PolicyStore.restore` (sin efecto de red) | Serialización y reintentos sin doble cambio; el estado comunicado concuerda con lo verificable en el kernel tras un fallo entre kernel y registro |
 | P-31 | **Laboratorio E7:** namespace `aigate-e7`, `veth-h-e7` 10.203.7.1/30 ↔ `veth-n-e7` 10.203.7.2/30, sin NAT ni `ip_forward`; fixture HTTP en 18080 (excepción) y 18443 (bloqueado) de la misma IP; agente representado por el FIXTURE `fixtures/agent_probe.py` (con un hijo), lanzado como el usuario ordinario dentro del namespace | Destino y transporte inequívocos y alcanzables sin proveedor externo; los datos de E6 (`192.0.2.10`, 443/8443) eran sintéticos |
 
-### Propuestas del correctivo E7.1 — pendientes de aprobación
+### Propuestas históricas del correctivo E7.1
 
-**Fecha:** 2026-12-06. **Estado:** integradas en `main` `aebd615` (PR #7, implementación `845d705`) y
-**pendientes de aprobación**; validación privilegiada con sudo pendiente (ver `docs/HANDOFF.md`).
-La integración del código no aprueba las propuestas.
+**Fecha:** 2026-12-06. Implementadas en `aebd615` (PR #7). La integración no constituye aprobación.
 
 | ID | Propuesta | Motivo |
 |---|---|---|
@@ -1061,10 +1057,9 @@ La integración del código no aprueba las propuestas.
 | P-33 | **`request_id` ligado a la huella de la petición:** registro `accepted` junto con `pending` antes del kernel, `done` con su respuesta; mismo id + otra huella → `request_id_conflict`; repetición → respuesta histórica marcada (`replayed`, `historical`) más el bloque `current`; ventana de 500 peticiones | Cierra E7-C03: un reintento nunca oculta una petición distinta ni confunde histórico con actual |
 | P-34 | **Recuperación con propiedad y versión del helper:** una tabla `aigate_policy` ajena nunca se borra ni se sobrescribe (`recovery = foreign_table`); restauración no verificable → `failed_unverified` + `restore_unverified`; cada error y recuperación lleva `action`; cada respuesta lleva `helper_version` (huella de `nft.py`, `scope.py`, `helper.py`) para comparar instalada ↔ checkout; `enforcer.version` en la instalación; estado de E7 (formato 1) migrado sin inventar namespace (`legacy_unbound` → rebind) | Cierra E7-C01 (tabla ajena) y deja trazable qué código privilegiado produjo cada evidencia |
 
-### Propuestas de E8 — pendientes de aprobación
+### Propuestas históricas de E8
 
-**Fecha:** 2026-12-06. **Estado:** implementadas en la rama `entrega-8-consola-web` y **pendientes de
-aprobación**; no son decisiones aceptadas. Detalle en `docs/DASHBOARD.md` y `docs/DESIGN_SYSTEM.md`.
+**Fecha:** 2026-12-06. Resolución definitiva abajo. Detalle en `docs/DASHBOARD.md` y `docs/DESIGN_SYSTEM.md`.
 
 | ID | Propuesta | Motivo |
 |---|---|---|
@@ -1074,6 +1069,47 @@ aprobación**; no son decisiones aceptadas. Detalle en `docs/DASHBOARD.md` y `do
 | P-38 | **Superficie web**: Streamlit solo en loopback, `allowedHosts` 127.0.0.1/localhost, XSRF/CORS activos, API de agentes desactivada, sin telemetría; transporte `sudo` por defecto y `userns-lab` (núcleo en proceso) solo dentro de un namespace de usuario para el laboratorio sin sudo | Autoridad mínima y DNS rebinding; laboratorio reproducible sin privilegios sin abrir un camino genérico |
 | P-39 | **Identidad visual Abrigo**: texturas originales extraídas del HTML (dos WebP byte a byte; el PNG de las tarjetas a WebP q95, PSNR 40,2 dB, por el límite de 1 MiB), servidas con `enableStaticServing`; tablas HTML del prototipo en vez de `st.dataframe`; iconos como máscaras CSS; selectores internos fijados a `streamlit==1.67.0` | Fidelidad al prototipo sin peticiones externas ni Base64 repetido |
 | P-40 | **`PolicyStore.restore(..., expected_version)`** comprobado en el mismo bloqueo que `expected_head` (CLI `restore --expect-version`) | Una pestaña antigua no puede descartar cambios pendientes del borrador (E8-C02) |
+
+## Resoluciones de E7, E7.1 y E8 (2026-12-07)
+
+Las aprobaciones siguientes proceden del usuario, no de la integración del código. Las propuestas
+históricas anteriores conservan el contexto; si hay discrepancia, manda esta resolución.
+
+| Decisión | Origen y resolución | Alcance, consecuencias y límites |
+|---|---|---|
+| D-047 | P-26 · aceptada con condiciones | Helper actual, propiedad de root, sudoers para un único ejecutable sin argumentos. Instalación y actualización solo desde una copia revisada en una ubicación protegida contra escrituras del operador y del agente. El procedimiento está en `docs/HANDOFF.md`. |
+| D-048 | P-27 · aceptada con condiciones | El cliente construye el plan E6; el helper comprueba formato, integridad, ámbito y objetos permitidos, no toda la semántica E6 de forma independiente. El operador autorizado pertenece al modelo de confianza. |
+| D-049 | P-28 · aceptada | Acreditar proceso y fijar el namespace por descriptor, rechazar el host y mostrar los procesos que comparten el filtro. La protección es del perímetro del namespace, no por proceso individual. |
+| D-050 | P-29 · aceptada | Tabla propia y transacción validada. Solo conexiones nuevas salientes que cruzan el perímetro; no loopback ni conexiones establecidas. No se toca una tabla ajena. |
+| D-051 | P-31 · aceptada | Laboratorio aislado sin NAT ni forwarding; fixture con hijo, puertos TCP/18080 y TCP/18443 y control externo. No acredita el comportamiento de un agente LLM real. |
+| D-052 | P-32 · aceptada | Token de época, generación, revisión y digest; estado vinculado al namespace. `rebind` explícito, sin instalar reglas. No reconciliar contra otro namespace ni el host. |
+| D-053 | P-33 · aceptada con condiciones | `request_id` ligado a la huella de la petición. Ventana de 500 entradas mutantes; las `accepted` no se descartan. Si no se sabe que un resultado antiguo sigue retenido, no reenviar a ciegas: conservar la petición y respuesta disponibles, consultar estado/recuperación y correlacionar el kernel, el token y el diario. Si no se puede atribuir el resultado, mantenerlo indeterminado y no abrir otra mutación desde la consola mientras siga sin resolver. Consultar el estado no acredita por sí solo el resultado histórico; nunca renovar token ni id para intentar resolver el envío original. |
+| D-054 | P-34 · aceptada | Persistir `pending` antes de mutar y reconciliar interrupciones; distinguir restauración verificada de no verificada; rollback desde el historial efectivo, cleanup solo de objetos propios, restauración lógica del almacén sin tocar la red. Preservar tabla ajena y exponer versión y acciones de recuperación. |
+| D-055 | P-35 · aceptada con condiciones | Registro operativo local persistente previo al envío, confirmación de un solo consumo y resolución explícita con la misma petición cuando sea seguro (D-053). No es un registro forense inmutable; ningún componente forense adicional entra en el MVP. |
+| D-056 | P-36 · aceptada | Reconciliar agente, id, digest y plan; una revisión externa o discrepante no autoriza APPLY. |
+| D-057 | P-37 · aceptada | «Bloqueo verificado» exige estado estable y coherente, timeout de agente e hijo, control externo conectado, contador creciente y línea base alcanzable. La decisión BLOCK no basta. |
+| D-058 | P-38 · aceptada con condiciones | Solo administración local por operador confiable. Loopback, allowlist de hosts, CORS y XSRF reducen superficie, pero no autentican al operador ni aíslan frente a procesos locales. El transporte `userns-lab` es solo para laboratorio. |
+| D-059 | P-39 · aceptada con condiciones | Identidad Abrigo completa para uso local; no se autoriza distribuir las texturas originales ni sus derivados sin derechos confirmados. Preparar cualquier distribución desde un árbol revisado con recursos propios o licenciados, sin incluir texturas privadas, HTML con Base64 ni capturas que las incorporen. La retirada de una rama futura no elimina las copias públicas anteriores. |
+| D-060 | P-40 · aceptada | `restore` comprueba `expected_version` y `expected_head` dentro del mismo bloqueo; no descarta cambios de otra sesión en silencio. |
+
+**P-30 queda sustituida**, no pendiente ni aprobada por separado. D-052, D-053 y D-054 consolidan
+la recuperación de operaciones interrumpidas, rollback del historial efectivo, cleanup limitado a
+objetos propios y su separación respecto a la restauración lógica de `PolicyStore`.
+
+### Modelo de amenazas del MVP (D-047–D-050, D-058)
+
+El MVP observa y controla tráfico de un namespace de laboratorio bajo un operador local confiable.
+El administrador custodia la instalación y la configuración privilegiadas. La consola, el almacén
+de políticas y el acceso autorizado al helper no constituyen una frontera entre procesos con las
+mismas capacidades. No se afirma resistencia frente a un agente comprometido que pueda actuar con
+la identidad, permisos o autoridad del operador.
+
+### P-41 — Separar la autoridad del operador y del agente
+
+**Estado:** propuesta pendiente, fuera de E9. Usuarios distintos para operador y agente controlado,
+almacén de políticas inaccesible al agente, ninguna invocación del helper autorizada para el agente
+y protección de la autoridad de enforcement, incluida la interfaz de administración. La aceptación
+deberá demostrar que un proceso en el rol del agente no puede ejercer ni modificar esa autoridad.
 
 ---
 

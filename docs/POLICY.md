@@ -326,10 +326,10 @@ data/manifests/v2/<session_id>.yaml --agent lab-agent [--model models/flow-class
 
 ## 10. Aplicación en el namespace del agente (E7 + correctivo E7.1)
 
-Código en `src/aigate/enforcement/`. Propuestas P-26…P-31 (E7) y P-32…P-34 (E7.1) en
-`docs/DECISIONS.md`, **pendientes de aprobación**. MONITOR, SIMULATE y guardar un borrador siguen sin
-efectos de red; solo `apply`, `rollback`, `cleanup`, `rebind` y la reconciliación del helper tocan
-nftables, y solo dentro del namespace autorizado y fijado para esa petición.
+Código en `src/aigate/enforcement/`. Decisiones D-047…D-054 en `docs/DECISIONS.md`.
+MONITOR, SIMULATE y guardar un borrador siguen sin efectos de red; solo `apply`, `rollback`,
+`cleanup`, `rebind` y la reconciliación del helper tocan nftables, dentro del namespace autorizado
+y fijado. El helper delimita la autoridad de red; no reevalúa toda la semántica E6.
 
 ### 10.1. Piezas
 
@@ -340,8 +340,8 @@ nftables, y solo dentro del namespace autorizado y fijado para esa petición.
 | `scope.py` | root (stdlib) | Abre y fija el namespace; acredita el proceso del agente (§10.3) |
 | `helper.py` (`Enforcer`, `main`, `HELPER_VERSION`) | root (stdlib) | Valida cliente y petición, serializa por agente, vincula el namespace, reconcilia, aplica, verifica y registra |
 | `demo.py` | usuario | Recorrido E7 completo sobre la fachada (lo usan `scripts/e7_demo.py` y el laboratorio sin sudo) |
-| `scripts/enforcer_install.sh` | sudo, una vez | Copia de root, configuración, regla sudoers sin argumentos, huellas y `enforcer.version`; `check` compara instalada ↔ checkout y prueba la regla como el usuario autorizado de la configuración. `install --user NOMBRE`: un administrador autoriza a otro usuario local (no root, propietario del checkout), p. ej. el operador sin sudo que ejecuta la consola |
-| `scripts/e7_lab.sh` | sudo | Namespace `aigate-e7`, veth local, tabla ajena testigo `inet lab_foreign` y FIXTURE del agente como usuario (`--user NOMBRE`, mismas condiciones); root no escribe en `/run/user/<uid>` |
+| `scripts/enforcer_install.sh` | root desde clon revisado y protegido | Copia de root, configuración, sudoers sin argumentos, huellas y `enforcer.version`; `check` compara la instalada con la revisada y prueba la regla como la cuenta autorizada. Véase D-047 en `docs/HANDOFF.md`. |
+| `scripts/e7_lab.sh` | root desde el mismo clon | Namespace `aigate-e7`, veth local, tabla testigo `inet lab_foreign` y fixture ejecutado como usuario ordinario (`--user`). Root no escribe en `/run/user/<uid>`. |
 
 ### 10.2. Protocolo (una petición JSON por stdin, una respuesta por stdout)
 
@@ -416,6 +416,11 @@ revisión» anterior a un apply + cleanup quedan obsoletos aunque el contenido c
   reintento idéntico se ejecuta de nuevo.
 - Ventana: últimas 500 peticiones mutantes (las `accepted` no se descartan); diario 200 eventos;
   historial de rollback 20 revisiones.
+- Si una operación antigua sigue sin resolver y se desconoce si su id permanece en la ventana,
+  **no pulsar Resolver a ciegas**. Guardar la petición original, consultar `status` y recuperación,
+  y contrastar el token, estado efectivo y evidencias. Si no puede determinarse el resultado,
+  conservarlo como indeterminado y no enviar otra mutación desde la consola. No cambiar el
+  `request_id` ni reemplazar el token para hacer pasar el reenvío. Véase D-053.
 
 ### 10.7. Recuperación segura
 

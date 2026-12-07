@@ -12,10 +12,12 @@ No es un detector universal de tráfico generado por IA. Es un gateway experimen
 - **Entrega 4 — Features:** **integrada.** Once features por flujo con ventanas de 60 s y artefacto privado reproducible (`make features`, [`docs/FEATURES.md`](docs/FEATURES.md)).
 - **Entrega 5 — Modelo:** **integrada** (PR #4, `db94b0c`). Random forest con pesos por sesión elegido en desarrollo; test por sesiones: FPR 29/88, FNR 5/271, ROC-AUC 0,963; no generaliza a un proveedor no visto. Bundle privado e inferencia por CLI (`make train`, [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md)). Procedimiento manual de datos y modelo en [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md).
 - **Entrega 6 — Motor de políticas:** **integrada** (PR #5, `08fc74b`; correctivo en `cb7a816`). Reglas whitelist/blacklist/deterministas/ML (D-039) con validación por campo, evaluación explicable (MONITOR), simulación entre revisiones (SIMULATE), plan de traducibilidad para E7 que excluye bloqueos en conflicto con excepciones no representables, y almacén de revisiones con historial y restauración (`python -m aigate.policy`, [`docs/POLICY.md`](docs/POLICY.md)).
-- **Entrega 7 — Enforcement:** **integrada** (PR #6, `0534bde`); **correctivo E7.1 integrado** (PR #7, `aebd615`); **validación con el helper instalado vía sudo pendiente del operador.** Un helper mínimo propiedad de root, invocado por una regla sudo sin argumentos, aplica el plan de una revisión guardada como tabla nftables propia en el namespace del agente, acredita en vivo el agente y su namespace, verifica, registra y permite rollback y cleanup. E7.1 fija y vincula el namespace en cada petición (nunca el host, nunca una tabla ajena), añade un token de generación, `request_id` ligado al contenido, `rebind` explícito y la versión del helper en cada respuesta. Fachada sin privilegios para E8 en `aigate.enforcement.client`; recorrido y escenarios adversos verdes con kernel real en un namespace de usuario ([`docs/POLICY.md`](docs/POLICY.md) §10, [`docs/HANDOFF.md`](docs/HANDOFF.md)).
-- **Entrega 8 — Consola web:** **implementada en `entrega-8-consola-web`; validación privilegiada pendiente.** Consola Streamlit con la identidad visual «Abrigo burdeos» (texturas originales del prototipo): vista **Tráfico** (fuentes, MONITOR, filtros, detalle explicable, replay) y vista **Reglas** (editor de whitelist/blacklist, revisiones con precondiciones, simulación, plan, aplicación confirmada e idempotente, verificación independiente, rollback e historial). Recorrido completo probado en navegador real contra kernel y nftables reales en un namespace de usuario ([`docs/DASHBOARD.md`](docs/DASHBOARD.md), [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md)).
+- **Entrega 7 — Enforcement:** **integrada**, incluido E7.1 (`aebd615`); recorrido privilegiado **19/19** con helper `e4bb55d55e63d4c1`. El helper aplica un plan tipado solo en el namespace de laboratorio acreditado; permite verificación, rollback y cleanup.
+- **Entrega 8 — Consola web:** **validación técnica cerrada** (`E8_DONE`, C01). Tráfico, edición y simulación de reglas, aplicación confirmada, verificación independiente e historial. Evidencia y correspondencia con los commits en [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
-![Consola E8 — Reglas: excepción y bloqueo verificados](docs/evidence/e8/11-aplicada-bloqueo-verificado.webp)
+**Alcance:** administración local por operador confiable. No hay aislamiento frente a un agente que
+comparta las capacidades del operador; loopback, CORS y XSRF no son autenticación. La identidad
+«Abrigo burdeos» se aprobó para uso local, no para redistribuir texturas ni sus derivados (D-059).
 
 La documentación detallada del estado está en [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) y [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
@@ -217,11 +219,14 @@ make dashboard                                                # consola web E8 e
 make dashboard-lab                                            # consola E8 en el laboratorio userns (kernel real, sin sudo): http://127.0.0.1:8599
 unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out e8.json  # recorrido E8 sin navegador
 unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py  # E7 con kernel real, sin sudo
-.venv/bin/python scripts/e7_demo.py preflight                 # E7 tras sudo scripts/enforcer_install.sh install y e7_lab.sh up
+.venv/bin/python scripts/e7_demo.py preflight                 # después de preparar el laboratorio según D-047
 .venv/bin/python scripts/e7_demo.py extract EVIDENCIA.json     # resumen de una evidencia guardada, sin re-ejecutar
 pre-commit run --all-files          # hooks configurados; revisa archivos trackeados
 zeek --version                      # zeek version 9.0.1
 ```
+
+Instala o actualiza el helper solo desde el [clon revisado bajo custodia de root](docs/HANDOFF.md#instalación-y-actualización-bajo-custodia-del-administrador-d-047).
+No ejecutes scripts privilegiados del checkout modificable por el operador o el agente.
 
 Los tests de infraestructura validan, entre otras cosas, que `pyproject.toml` usa dependencias estáticas, que runtime y desarrollo están separados, que los subpaquetes se importan, que existen los directorios esperados, que `.gitignore` protege datos sensibles y que Makefile, pre-commit y CI contienen los controles requeridos. La comprobación de Zeek se omite automáticamente si Zeek no está instalado, para que la CI pueda ejecutarse en un runner sin Zeek.
 

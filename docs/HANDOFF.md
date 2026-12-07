@@ -12,7 +12,7 @@
 ## ENTREGA ACTUAL
 
 **E8 — Consola web operativa con identidad visual «Abrigo burdeos».**
-Estado: **`E8_DONE`** (validación técnica cerrada; revisión y merge pendientes).
+Estado: **`E8_DONE`** para el alcance validado en C01; este cierre no ejecuta E9.
 
 | Plano | Estado |
 |---|---|
@@ -23,11 +23,10 @@ Estado: **`E8_DONE`** (validación técnica cerrada; revisión y merge pendiente
 | Navegador real | Recorrido H.1 completo por clics en Chromium contra la consola en el laboratorio userns |
 | Validación visual | V01–V18 con evidencias (`docs/DESIGN_SYSTEM.md` §11) |
 | **Validación privilegiada (helper vía sudo)** | **Superada** (C01, evidencias abajo) |
-| CI | No existe hasta el push |
-| Integración | Pendiente de revisión y merge por el usuario |
+| CI | No se comprobó CI remota en este cierre |
+| Integración | `59fdffe` ya es alcanzable desde `origin/main` y `origin/entrega-8-consola-web`; el presente cierre no hace push ni merge |
 
-No se declara E7.1 completamente validada ni E8 DONE: falta la prueba con el helper instalado vía
-sudo y el namespace real `aigate-e7`. No se ha empezado E9.
+La aprobación de decisiones y las condiciones de distribución constan por separado.
 
 ## QUÉ HACE E8
 
@@ -46,13 +45,45 @@ Detalle funcional: `docs/DASHBOARD.md`. Diseño: `docs/DESIGN_SYSTEM.md`.
 
 | ID | Resultado |
 |---|---|
-| C01 | **Pendiente (sudo)**. Bloque actualizado abajo, con `pipefail` y códigos de salida conservados |
+| C01 | **Superado (sudo)** para el código identificado en «Validación privilegiada» |
 | C02 | Reproducido (`restore` con el HEAD visto borraba la edición pendiente de otra pestaña) y corregido: `PolicyStore.restore(..., expected_version)` dentro del mismo `flock`; CLI `restore --expect-version`; test `test_restore_from_an_old_tab…`. La web pasa siempre revisión y versión del borrador |
 | C03 | `operations.Journal`: confirmación persistida con la petición exacta (`request_id = e8-<id>`), consumo atómico, operación en disco antes del envío, `flock` por envío, bloqueo de nuevas confirmaciones con una operación sin resolver, reenvío idéntico. Probado: doble clic, rerun, recarga, dos procesos, reinicio, timeout antes y después, envío en curso |
 | C04 | Solo `Consultar estado`, previsualizar, el estado posterior a una operación y la verificación llaman al helper; `reconciled` se muestra y se registra en «Recuperaciones» |
 | C05 | Correlación por id + digest + huella del plan del agente; externa/discrepante/no reconciliada → APPLY deshabilitado y no se ofrece como base |
 | C06 | Sondas fijas del laboratorio E7 + token estable + contadores + control externo + línea base; `connection_verified` no se usa |
-| C07 | Estado documental actualizado: E7.1 integrado en `aebd615`; P-26…P-34 y P-35…P-40 siguen **propuestas** |
+| C07 | Resoluciones D-047…D-060; P-30 sustituida y P-41 fuera de E9 (`docs/DECISIONS.md`) |
+
+## Instalación y actualización bajo custodia del administrador (D-047)
+
+No ejecutar `sudo` sobre scripts del checkout del operador o del agente. Una comprobación de
+`git status` en ese checkout no evita que se modifiquen los archivos entre revisión y ejecución.
+En una shell del administrador, usar un **clon independiente propiedad de root**, sin permisos de
+escritura para grupo u otros, bajo `/opt` o un padre igualmente protegido. El fixture del laboratorio
+necesita lectura y recorrido por el usuario ordinario (directorios `0755`, ficheros `0644` o `0755`).
+Clonar desde el origen aprobado, no desde un checkout local modificable ni una copia con enlaces.
+
+```bash
+# Como root; definir REV con el SHA completo previamente revisado y usar un directorio nuevo.
+(
+  set -eu
+  umask 022
+  R=/opt/aigate-reviewed
+  git clone -- https://github.com/0xAnbu/AI-Gate.git "$R"
+  git -C "$R" switch --detach "${REV:?falta el SHA completo revisado}"
+  test "$(git -C "$R" rev-parse HEAD)" = "$REV"
+  status="$(git -C "$R" status --porcelain --untracked-files=all)"
+  test -z "$status"
+  "$R/scripts/enforcer_install.sh" install --user kali
+  "$R/scripts/enforcer_install.sh" check
+)
+```
+
+En cada actualización, preparar y revisar otro clon protegido en un directorio nuevo; no reinstalar
+durante una mutación ni con una operación sin resolver. Registrar SHA, `helper_version`, verificación
+de huellas instaladas y resultado de la comprobación sudoers. `check` sin laboratorio puede devolver
+`scope_netns_missing`: eso no sustituye la acreditación del agente. El instalador comprueba el origen
+una vez ya ejecutado; esa comprobación no hace seguro invocar un script no confiable como root.
+
 
 ### Archivos
 
@@ -90,10 +121,23 @@ cambios en E8).
 
 **A1, K2 y A3 superados (2026-12-07).** A1 instaló la versión `e4bb55d55e63d4c1`
 para `kali`, verificó la configuración de sudoers y capturó la tabla testigo (7 líneas) y el
-ruleset vacío del host, ambos con `EXIT=0`. `DIRTY=1`; el instalador registró
-`enforcement_dirty_files=0` y verificó la copia instalada.
-K2: `PREFLIGHT OK`; E7.1 pasó 19/19 tras corregir la comprobación que asumía un historial
-vacío (el helper conservaba historial de un ensayo anterior). En Chromium, la revisión `r0001`
+ruleset vacío del host, ambos con `EXIT=0`. El instalador registró `enforcement_dirty_files=0`
+y verificó byte a byte los módulos copiados. `DIRTY=1` se reconstruye como el HTML sin seguimiento
+`docs/AIGate-e8-interactive.html`: era el único `??` registrado tras `8aac275`, y K0 acotó su
+`dirty=0` a `src scripts`. A1 conservó el recuento, no la lista de rutas; la atribución es una
+reconstrucción, no una captura directa de A1. No intervino en el helper ni en la consola Streamlit.
+El blob del HTML anterior conservado en el commit local descartado `fd2037d2` coincide con la
+copia previa a la edición (`4dd75b1f797b9a8ec8e88ff9bb11b364340b4444218432ab879ff80dab404e33`).
+
+K2: `PREFLIGHT OK`; E7.1 pasó 19/19 tras corregir únicamente el criterio de verificación del
+historial persistido. El primer JSON (`enforcement_dirty=false`) registra el fallo de ese criterio;
+el segundo (`enforcement_dirty=true`) registra el cambio en `src/aigate/enforcement/demo.py:349`,
+incluido en `59fdffeca8f38d8e2a565da3a6bf95249c0a9f79`. Entre `8aac275` y `59fdffe` no cambiaron
+el helper, la consola, el cliente ni los scripts privilegiados: solo ese criterio, documentación y
+la demo autónoma. Ambos JSON, el manifiesto A3 y las operaciones web coinciden en la versión
+`e4bb55d55e63d4c1`. Los cambios posteriores del procedimiento de instalación no están cubiertos
+por la ejecución privilegiada histórica; no cambian los módulos ni la semántica validada.
+En Chromium, la revisión `r0001`
 mostró excepción verificada TCP/18080 y bloqueo verificado TCP/18443, con control externo
 conectado. Después de revertir, ambos puertos mostraron conectividad verificada; la revisión
 guardada persistió al recargar. A3 confirmó `FOREIGN_OK`, `HOST_OK`, `IPFWD_OK`,
@@ -103,6 +147,8 @@ las capturas en `EXIT=0`. El helper quedó instalado; A3 no incluyó el `uninsta
 
 - K2/K4: `/tmp/e8-priv-user.tgz`, SHA-256 `b3bb97fb9c6613fded5c2ef72bcb2b601ca84b8a8da3a4ac66f4e100912fe539`.
 - A1/A3 (entregado por el operador): `/tmp/e8-priv-admin.tgz`, SHA-256 `662b5cd89622f60a44064e109e013187da87ea0d6123cc5fbff6fe890dea0f2a`.
+Se verificaron ambas huellas y se compararon las capturas archivadas: cada par de reglas testigo
+coincide byte a byte; las tres capturas del host están vacías con código de salida cero.
 
 **Intento del 2026-12-07 (12:28Z)**: no válido, sin efectos. `kali` (uid 1001, propietario del
 checkout, ejecuta la consola) **no tiene sudo**; `gh0st.byt3` (uid 1000, grupo sudo) **no puede leer
@@ -124,12 +170,8 @@ retiró). En A3, `FOREIGN_OK` comparó dos ficheros vacíos de comandos fallidos
 compara capturas con `EXIT=0` (y la de la tabla testigo no vacía). Dato real: `nft -s list ruleset`
 del host con `EXIT=0` y 0 líneas → el host no tiene reglas nftables.
 
-**Corrección** (`enforcer_install.sh install --user NOMBRE`, `e7_lab.sh … --user NOMBRE`): el
-administrador autoriza y prepara el laboratorio para **otro** usuario local, que debe existir, no ser
-root y ser el propietario del checkout. Vale con `sudo` desde `gh0st.byt3` o desde una shell de root;
-en esta, `--user` es obligatorio. `check` prueba la regla como el usuario autorizado de la
-configuración instalada. Rechazos comprobados (namespace de usuario): `--user root`, usuario
-inexistente, `gh0st.byt3`, argumento desconocido, shell de root sin `--user`.
+**Reproducción futura:** usar el procedimiento D-047 de arriba para preparar `R`. El registro
+histórico se conserva como evidencia, no como permiso para reinstalar desde el checkout de `kali`.
 
 **Reparto y orden**: K0 → **A1** → K2 → A3 → K4. ADMIN (`gh0st.byt3` o root) solo hace lo que
 necesita privilegios, desde `/tmp`, con rutas absolutas y en `/tmp/e8-priv-admin`; `kali` escribe en
@@ -152,7 +194,7 @@ U=/tmp/e8-priv; mkdir -m 0700 "$U" && echo EVIDENCE_DIR_OK
 } > "$U/identity.txt"; cat "$U/identity.txt"
 
 # === A0 (ADMIN) — pegar en CADA shell de administrador antes de A1/A3 =========
-cd /tmp; R=/home/kali/Development/Firewall/AI-Gate; A=/tmp/e8-priv-admin
+cd /tmp; R=/opt/aigate-reviewed; A=/tmp/e8-priv-admin
 cap_host() { sudo nft -s list ruleset > "$A/$1.nft" 2>"$A/$1.err"; echo $? > "$A/$1.exit"; echo "$1 EXIT=$(cat "$A/$1.exit") lines=$(wc -l < "$A/$1.nft")"; }
 cap_foreign() { sudo ip netns exec aigate-e7 nft -s list table inet lab_foreign > "$A/$1.nft" 2>"$A/$1.err"; echo $? > "$A/$1.exit"; echo "$1 EXIT=$(cat "$A/$1.exit") lines=$(wc -l < "$A/$1.nft")"; }
 same() { [ "$(cat "$A/$1.exit" 2>/dev/null)" = 0 ] && [ "$(cat "$A/$2.exit" 2>/dev/null)" = 0 ] && cmp -s "$A/$1.nft" "$A/$2.nft"; }
@@ -171,15 +213,15 @@ mkdir -m 0700 "$A" && echo ADMIN_DIR_OK
   sudo test -e /var/lib/aigate-enforcer && echo "PREEXISTING_STATE (no se borrará)" && touch "$A/state.preexisting"
   echo COLLISION_CHECK_DONE
 } > "$A/collisions.txt"; cat "$A/collisions.txt"
-# Se ejecutarán como root scripts y código de un checkout que kali puede escribir:
-# comprobar justo antes que HEAD es el revisado y que no hay cambios sin commitear.
-sudo -u kali git -C "$R" log -1 --format='HEAD=%H %s'; echo "DIRTY=$(sudo -u kali git -C "$R" status --porcelain | wc -l)"
+# R apunta a un clon protegido de root (D-047), no al checkout de kali. Comprobar antes de continuar:
+sudo git -C "$R" log -1 --format='HEAD=%H %s'
+sudo git -C "$R" status --porcelain --untracked-files=all
 cap_host host-before
 sudo "$R/scripts/enforcer_install.sh" install --user kali > "$A/install.log" 2>&1; echo "install EXIT=$?"; cat "$A/install.log"
 sudo "$R/scripts/e7_lab.sh" up --user kali > "$A/lab-up.log" 2>&1; echo "lab-up EXIT=$?"; cat "$A/lab-up.log"
 cap_foreign foreign-before
 sudo "$R/scripts/enforcer_install.sh" check > "$A/check.log" 2>&1; echo "check EXIT=$?"; cat "$A/check.log"
-# Criterio: ningún COLLISION_*, DIRTY=0, host-before EXIT=0, install/lab-up/check EXIT=0,
+# Criterio: ningún COLLISION_*, SHA revisado, estado Git vacío y capturas/comandos con EXIT=0;
 # foreign-before EXIT=0 con líneas > 0, «respuesta del helper como kali (uid 1001)» y «sudo rechaza
 # argumentos … correcto». Si algo falla, PARA aquí y devuelve la salida. Si todo pasa → avisa
 # «laboratorio listo» (el agente hace K2 como kali).
@@ -230,9 +272,7 @@ install/lab-up/check `EXIT=0`, regla probada «como kali (uid 1001)», sudo que 
 `HOST_OK_AFTER_CLEANUP`. `HOST_OK` puede fallar si otro software modifica el firewall del host
 durante el ensayo: indicarlo.
 
-**Reanudación**: con esa salida, el agente registra la validación privilegiada en
-`PROJECT_STATUS.md` §4 y, si todo pasa, declara `E8_DONE`. Con «laboratorio listo» tras A1, el agente
-ejecuta K2 (incluido el recorrido web con capturas) como `kali`.
+Este bloque sirve para reproducir el recorrido en otro laboratorio; no repetir K2 ni A3 para este cierre.
 
 ## CONTRATO PARA E9
 
@@ -247,31 +287,31 @@ ejecuta K2 (incluido el recorrido web con capturas) como `kali`.
 
 ## DECISIONES
 
-P-26…P-31 (E7), P-32…P-34 (E7.1) y **P-35…P-40** (E8) son **propuestas pendientes de aprobación**
-(`docs/DECISIONS.md`). Se preservan D-039 y D-041…D-046. La integración del código no aprueba las
-propuestas.
+P-26…P-40 resueltas en D-047…D-060. P-30 queda sustituida; P-41 (separación operador/agente)
+sigue como propuesta, fuera de E9. La validación no equivale a aprobación de arquitectura
+ni a autorización para distribuir recursos gráficos.
 
 ## PROBLEMAS Y LÍMITES CONOCIDOS
 
 | # | Límite | Impacto |
 |---|---|---|
-| 1 | Validación con el helper vía sudo no ejecutada (el agente no tiene sudo) | E7.1 y E8 no se cierran |
-| 2 | El recorrido web con kernel real usa `LocalTransport` en un namespace de usuario | Mismo núcleo `Enforcer`; no prueba sudoers ni la configuración de root |
+| 1 | C01 validó el helper desde el procedimiento anterior | La instalación futura exige copia protegida (D-047) |
+| 2 | El laboratorio userns usa `LocalTransport` | El ensayo C01 separado sí probó sudoers y la configuración de root |
 | 3 | El filtro afecta a todo proceso del namespace (también el `sleep` que lo mantiene en el laboratorio userns) | Enumerado en cada estado y en la confirmación |
 | 4 | Selectores CSS fijados a `streamlit==1.67.0` | Estilo, no función; repetir el recorrido visual al actualizar |
-| 5 | Derechos de distribución de las texturas sin confirmar | Antes de publicar (E10) |
+| 5 | Texturas sin derechos confirmados ya alcanzables públicamente desde `main` y `entrega-8-consola-web` (`59fdffe`) | No republicar; separar recursos para cualquier distribución (D-059) |
 | 6 | La consola arranca el fixture HTTP del laboratorio (sin privilegios) al verificar si no responde | Se termina al salir la consola |
 | 7 | Ventana de deduplicación de `request_id` del helper: 500 peticiones mutantes | Heredado de E7.1 |
 
 ## HORAS DE ESTE CICLO
 
 Agente: ≈ 2026-12-06 17:20Z → 18:30Z (≈ 1,2 h de reloj). Humano: no medido. Horas efectivas
-acumuladas del proyecto: no registradas; saldo desconocido. Coste 0 €. Estimación restante para
-cerrar E8: la validación privilegiada (≈ 0,3 h del operador + ≈ 0,3 h del agente).
+acumuladas del proyecto: no registradas; saldo desconocido. Coste 0 €. La validación privilegiada terminó.
 
 ## SIGUIENTE ENTREGA
 
-**E9 — Validación y demo**, tras la validación privilegiada, la revisión y el merge de E8.
+**E9 — Validación y demo.** Recorrido propuesto: captura redistribuible → Zeek → inventario →
+replay MONITOR → SIMULATE; APPLY/rollback se demuestran con conexiones nuevas. P-41 queda fuera.
 
 ## PRIMERA ACCIÓN RECOMENDADA (revisor)
 
@@ -281,7 +321,6 @@ git switch entrega-8-consola-web && git status --short && git log --oneline -3
 make check
 unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out /tmp/e8.json | tail -3
 make dashboard-lab     # abrir http://127.0.0.1:8599 y seguir docs/DASHBOARD.md §10
-# después, el bloque «VALIDACIÓN PRIVILEGIADA PENDIENTE»
 ```
 
 ---

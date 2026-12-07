@@ -52,7 +52,17 @@ def rules_app() -> None:
     rules.render()
 
 
-def test_rules_view_offers_no_network_action_without_accredited_helper() -> None:
+def test_rules_view_offers_no_network_action_without_accredited_helper(
+    tmp_path, monkeypatch
+) -> None:
+    from aigate.dashboard import services
+    from aigate.enforcement.client import SudoTransport
+
+    # A C01 run can leave a real helper installed. Exercise the missing-executable path
+    # through the real transport without touching that installation.
+    monkeypatch.setattr(
+        services, "SudoTransport", lambda: SudoTransport(helper_path=str(tmp_path / "no-helper"))
+    )
     at = AppTest.from_function(rules_app, default_timeout=60)
     at.session_state["tab"] = "Aplicación"
     at.run()

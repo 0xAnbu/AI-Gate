@@ -281,13 +281,15 @@ de datos que entra en HTML pasa por `theme.esc`.
 
 ## 11. Limitaciones
 
-- La validación con el helper instalado vía sudo (frontera sudoers, configuración de root, namespace
-  real `aigate-e7`) sigue pendiente del operador; el recorrido con kernel real se hizo en un
-  namespace de usuario con el mismo núcleo `Enforcer` (`LocalTransport`).
+- C01 validó el helper vía sudo con el namespace real `aigate-e7`; el recorrido userns es una
+  alternativa de laboratorio, no una prueba de sudoers (`docs/HANDOFF.md`).
+- Administración local de un operador confiable. Loopback, CORS y XSRF no autentican ni aíslan
+  otros procesos locales. El diario operativo no es un registro forense (D-055 y D-058).
 - El filtro afecta a todos los procesos del namespace del agente; «solo mi agente» = solo el
   namespace acreditado (POLICY §10.3).
-- `request_id` se deduplica en el helper en una ventana de 500 peticiones mutantes.
+- `request_id` se deduplica en una ventana de 500 peticiones mutantes. Operación antigua sin
+  resolver: consultar y correlacionar antes de considerar un reenvío (D-053, POLICY §10.6).
 - Los selectores CSS dependen de `streamlit==1.67.0` (DESIGN_SYSTEM §8).
 - El replay reproduce MONITOR sobre eventos ya evaluados; la ingesta PCAP/PCAPNG completa es de E9.
-- Las texturas del prototipo requieren confirmar derechos de distribución antes de publicar
-  (DESIGN_SYSTEM §2).
+- Las texturas Abrigo se aprueban para uso local; no distribuir texturas o derivados sin derechos
+  confirmados (D-059 y DESIGN_SYSTEM §2).

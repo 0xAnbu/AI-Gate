@@ -4,9 +4,8 @@
 #   sudo scripts/e7_lab.sh status [--user NOMBRE]  # qué existe y qué procesos comparten el namespace
 #   sudo scripts/e7_lab.sh down [--user NOMBRE]    # solo si el namespace es de este laboratorio: mata sus procesos y lo borra
 #
-# --user: el usuario sin privilegios que ejecuta el agente y la consola (por defecto, quien invoca
-# sudo). Debe existir, no ser root y ser el propietario del checkout; su sesión debe tener
-# /run/user/<uid>. Permite que un administrador con sudo prepare el laboratorio para otro usuario.
+# --user: cuenta ordinaria del agente y la consola (por defecto, quien invoca sudo).
+# Su sesión debe tener /run/user/<uid>. Ejecutar desde la misma copia protegida que el instalador.
 #
 # Topología: host veth-h-e7 10.203.7.1/30 <-> veth-n-e7 10.203.7.2/30 en el namespace
 # aigate-e7. Sin NAT ni ip_forward: solo un enlace local para llegar al fixture del host.
@@ -48,8 +47,7 @@ done
 USER_UID="$(id -u -- "$LAB_USER" 2>/dev/null)" || die "el usuario $LAB_USER no existe"
 USER_GID="$(id -g -- "$LAB_USER")"
 [[ $USER_UID != 0 ]] || die "el agente no puede ejecutarse como root"
-[[ $(stat -c %u "$REPO") == "$USER_UID" ]] \
-    || die "el checkout $REPO no pertenece a $LAB_USER: indica el propietario con --user"
+[[ $(stat -c %u "$REPO") == 0 ]] || die "usa la copia revisada bajo custodia de root (docs/HANDOFF.md)"
 readonly COMMAND LAB_USER USER_UID USER_GID
 readonly RUN_DIR="/run/user/$USER_UID/aigate-e7"
 
@@ -109,8 +107,8 @@ table inet lab_foreign {
 }
 EOF
 
-    # El fixture es código del usuario y se ejecuta como el usuario, sin capacidades; la
-    # redirección al log la abre ese mismo proceso, no root.
+    # El fixture de la copia revisada se ejecuta como usuario ordinario, sin capacidades;
+    # la redirección al log la abre ese mismo proceso, no root.
     ip netns exec "$NS" setpriv --reuid="$USER_UID" --regid="$USER_GID" --init-groups --reset-env \
         /bin/sh -c 'umask 077; exec setsid /usr/bin/python3 -I "$1" --socket "$2/agent.sock" --info "$2/agent.json" >>"$2/agent.log" 2>&1 </dev/null' \
         sh "$REPO/fixtures/agent_probe.py" "$RUN_DIR" &

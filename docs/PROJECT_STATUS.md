@@ -4,12 +4,12 @@
 >
 > Verificación: 2026-12-07
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
-> Rama `entrega-8-consola-web` sobre `main` `aebd615` (merge del PR #7, correctivo E7.1 `845d705`).
-> Estado E8: **`E8_DONE`** (validación técnica cerrada; revisión y merge pendientes).
+> Rama `entrega-8-consola-web`. En la revisión remota de cierre, `main` y la rama E8 apuntaban a `59fdffe`.
+> Estado E8: **`E8_DONE`** para el alcance validado. E9 no iniciada; distribución de Abrigo no autorizada.
 
 ---
 
-## 1. Auditoría
+## 1. Auditoría histórica de recogida de datos (E3)
 
 ```text
 BRANCH:              entrega-3-recogida-de-datos
@@ -115,7 +115,7 @@ extract_abrigo_assets}.py`, `fixtures/policy/events-lab-e7.json` (FIXTURE). MONI
 `restore`, C02); APPLY/rollback/cleanup/rebind por confirmación persistida → operación única →
 envío idempotente (`operations.Journal`, C03), reconciliación visible (C04), revisión efectiva
 correlacionada por id + digest + plan (C05) y verificación con sondas fijas, token estable, contadores,
-control externo y línea base (C06). Propuestas P-35…P-40.
+control externo y línea base (C06). Decisiones definitivas D-055…D-060.
 
 ### 3.3. Datos
 
@@ -199,7 +199,7 @@ control externo y línea base (C06). Propuestas P-35…P-40.
 | `make check` | todo | Ruff y formato correctos, **296 passed, 0 skipped** |
 | `unshare -rnm --fork … scripts/e7_userns_lab.py` | kernel 7.1.5 y nftables 1.1.7 reales, sin sudo | Recorrido 16/16: línea base; apply verificado; agente e hijo alcanzan 18080 y `timeout` en 18443; externo alcanza ambos; contadores drop/accept ≥2; reintento `replayed` y `already_effective`; 5 rechazos sin mutar; sustitución por revisión con conflicto retira el drop; rollback; reapertura coherente; cleanup repetible; huellas de host simulado y tabla ajena intactas. Escenarios: fallo kernel→registro reconciliado, kernel desconocido restaurado, namespace sustituido → `failed_restored`, namespace = host, uid no autorizado y tabla ajena rechazados |
 | Copia instalada simulada (`/usr/bin/python3 -IB`) | sin root | Solo stdlib + 3 módulos propios; `not_root` y rechazo de argumentos |
-| Recorrido con sudo (`enforcer_install.sh`, `e7_lab.sh`, `e7_demo.py run`) | **laboratorio privilegiado** | **Pendiente del operador** (bloque en `docs/HANDOFF.md`) |
+| Recorrido con sudo (`enforcer_install.sh`, `e7_lab.sh`, `e7_demo.py run`) | **laboratorio privilegiado** | **19/19**, helper `e4bb55d55e63d4c1` instalado desde `8aac275`; criterio del historial incluido en `59fdffe` |
 | CI | — | La de `cb7a816` la reporta el revisor como verde; la de E7 no existe hasta el push |
 
 **Entrega 8 (2026-12-06), rama `entrega-8-consola-web` sobre `aebd615`:**
@@ -215,8 +215,9 @@ control externo y línea base (C06). Propuestas P-35…P-40.
 | Navegador real (Chromium) contra `make dashboard-lab` | kernel real en userns, sin sudo | Recorrido H.1 completo por clics (capturas `docs/evidence/e8/01`–`16`); 0 peticiones a hosts externos |
 | `make dashboard` sin helper | usuario `kali`, loopback | Arranca; MONITOR/SIMULATE operativos; APPLY no disponible con motivo (`helper_missing`); WebSocket con Host/Origin ajenos → 403; API de agentes → 403 (`docs/evidence/e8/web-security.txt`) |
 | Datos privados (replay + modelo E5) | corpus local | Sesión `20261201T100224Z-openai-codex-f1-r1`: 32 flujos, ML `ok` 32/32 (`7642d40f828abe3a`), etiqueta experimental de la sesión mostrada aparte |
-| Validación con helper instalado vía sudo (C01) | **laboratorio privilegiado** | **Pendiente del operador** (`docs/HANDOFF.md`) |
-| CI | — | No existe hasta el push |
+| Validación con helper instalado vía sudo (C01) | **laboratorio privilegiado** | Recorrido web con excepción, bloqueo y control externo verificados; rollback recuperó ambos puertos; A3 preservó host y tabla testigo y retiró el laboratorio (`docs/HANDOFF.md`). No se repitieron K2 ni A3 para el cierre documental. |
+| CI | — | No comprobada en el cierre de resoluciones |
+| Cierre de resoluciones: `bash -n` de ambos scripts y `make check` | Sin sudo | Ruff y formato correctos; **334 passed**. La prueba UI de helper ausente ya no depende de la instalación real del host. El rechazo del checkout no protegido se observó con `unshare -r`; no se ejecutó una instalación real con el nuevo procedimiento. |
 
 ## 5. Problemas conocidos
 
@@ -240,11 +241,11 @@ control externo y línea base (C06). Propuestas P-35…P-40.
 | 16 | Validación privilegiada de E7.1 y E8 | — | **Cerrada**: E7.1 19/19, recorrido web, tabla testigo y host preservados, laboratorio retirado (`docs/HANDOFF.md`) |
 | 17 | El filtro de E7 afecta a todos los procesos del namespace del agente | «Solo mi agente» = solo el namespace acreditado | Documentado (`POLICY.md` §10.3) y enumerado en cada respuesta |
 | 18 | Los selectores CSS de la consola dependen de Streamlit 1.67.0 | Una actualización puede degradar el estilo (no la función) | Lista en `docs/DESIGN_SYSTEM.md` §8; repetir el recorrido visual al actualizar |
-| 19 | Derechos de distribución de las texturas del prototipo sin confirmar | Bloquea la publicación pública (E10), no el uso local | Documentado en `docs/DESIGN_SYSTEM.md` §2 |
+| 19 | Texturas del prototipo y HTML que las incrusta ya publicados, sin derechos confirmados | No autoriza distribución nueva; mantener Abrigo local y separar los recursos privados de cualquier distribución | D-059 y `docs/HANDOFF.md` |
 
 ## 6. Decisiones
 
-D-001…D-046 en `docs/DECISIONS.md`. Nuevas del cierre y la ampliación: D-022 manifiesto v2,
+D-001…D-060 en `docs/DECISIONS.md`. Decisiones de recogida y ampliación: D-022 manifiesto v2,
 D-023 identidad de modelo frente a servicio de red, D-024 ruta dual de DeepSeek, D-025 frontera de
 features, D-026 unidad de aprendizaje, D-027 independencia por sesión, D-028 procedencia no
 predictiva, D-029 inventario único, D-030 controles por sesiones nuevas, D-031 `HUMAN_REFERENCE`
@@ -257,9 +258,8 @@ E6 (revisadas por el usuario el 2026-12-06): D-041 precedencia por nivel, D-042 
 D-043 ámbito histórico coherente, D-044 traducción parcial y criterio para E7, D-045 almacén y ruta,
 D-046 dominios y procedencia SNI/Host.
 
-Propuestas sin aprobar: P-26…P-31 (E7), P-32…P-34 (E7.1) y P-35…P-40 (E8: registro persistente de
-operaciones, correlación de la revisión efectiva, criterio de bloqueo verificado, superficie web,
-identidad visual, `restore` con versión del borrador).
+E7–E8: D-047…D-060 resuelven P-26…P-40 con las condiciones registradas; P-30 queda sustituida.
+P-41 (autoridad de operador separada de la del agente) queda pendiente y fuera de E9.
 
 Pendientes: ISCXVPN2016, actividad que genera ruido base y `agent_client` en los controles que no lo
 declaran.
@@ -281,5 +281,5 @@ declaran.
 | E5: partición por sesión, comparación justa, D-036, proveedor no visto, bundle e inferencia verificados | **Cumplido e integrado** en `db94b0c` (PR #4) |
 | E6: motor común CLI/API, precedencia, evidencia ausente, D-039, traducibilidad de la revisión, simulación, revisiones resistentes a reinicio, fallo y concurrencia | **Cumplido e integrado** en `08fc74b` (PR #5) |
 | Correctivo E6: plan sin `drop` que alcance tráfico protegido por una regla previa no representable; excepciones con agente concreto y antes del `drop` | **Cumplido e integrado** en `cb7a816` |
-| E7: aplicar, verificar, rechazar antes de mutar, reintentos, fallo y reinicio, rollback, cleanup, host y reglas ajenas preservados, desde la fachada de E8 | **Integrada en `0534bde`; correctivo E7.1 implementado y validado con kernel real sin sudo; validación privilegiada pendiente** |
+| E7: aplicar, verificar, rechazar antes de mutar, reintentos, fallo y reinicio, rollback, cleanup, host y reglas ajenas preservados, desde la fachada de E8 | **Integrada; recorrido privilegiado 19/19 y C01 superado**, además de los escenarios comprobados en userns |
 | E8: consola web operativa (Tráfico/Reglas), concurrencia, idempotencia persistente, verificación independiente, identidad visual Abrigo (V01–V18) | **Implementada y validada en navegador con kernel real, incluido el helper instalado vía sudo** |

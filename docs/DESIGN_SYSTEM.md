@@ -32,8 +32,18 @@ Diferencia medida de la recodificación: PSNR 40,22 dB, error absoluto medio 1,7
 RGB 69,18/7,08/19,05 → 69,35/7,34/18,93. Se sirven con `server.enableStaticServing`
 (`/app/static/…`): sin CDN, sin Base64 por componente, sin peticiones externas.
 
-**Derechos.** Antes de una publicación pública (E10) hay que confirmar los derechos de distribución
-de estas imágenes; no bloquea el uso local de E8.
+**Derechos (D-059).** Uso local aprobado; distribución no autorizada hasta confirmar los derechos.
+GitHub expone las tres texturas desde `e820042`, alcanzable en las ramas públicas `main` y
+`entrega-8-consola-web`. Ambas apuntaban a `59fdffe` al comprobarlo, que además contiene
+`docs/demo/AIGate-e8-interactive.html` con los mismos tres WebP incrustados byte a byte. Eliminar
+un archivo de la punta de una rama no lo elimina del historial público.
+
+Para una distribución, mantener la paleta, jerarquía, componentes e iconos; separar el perfil
+Abrigo local (texturas originales, HTML incrustado y capturas que las muestran) del paquete
+redistribuible. Sustituir solo las texturas por recursos propios o con licencia acreditada y
+regenerar el HTML y las capturas desde el perfil distribuible. No exportar el árbol actual como
+paquete público. Gestionar aparte la exposición histórica con el propietario del repositorio;
+este cierre no reescribe ramas ni promete eliminar copias externas.
 
 ## 3. Tokens
 

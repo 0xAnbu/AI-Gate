@@ -5,22 +5,17 @@
 #   sudo scripts/enforcer_install.sh check [--user NOMBRE]     # huellas y prueba de la regla sudo como el usuario
 #   sudo scripts/enforcer_install.sh uninstall                 # retira helper, configuración y regla (no el estado)
 #
-# Mecanismo (D-047, propuesta): el usuario autorizado queda habilitado para ejecutar exactamente
-# /usr/local/libexec/aigate-enforcer SIN argumentos (sudoers ""), con la petición JSON por stdin.
-# Por defecto es quien invoca sudo; con --user, el administrador autoriza a OTRO usuario local
-# (p. ej. el operador sin sudo que ejecuta la consola). Ese usuario debe existir, no ser root y
-# ser el propietario del checkout: la consola y el agente se ejecutan como él. El helper es una
-# copia propiedad de root de src/aigate/enforcement/{__init__,nft,scope,helper}.py (solo
-# biblioteca estándar) ejecutada con /usr/bin/python3 -I, de modo que root nunca importa código
-# del checkout ni del .venv del usuario. Tras cambiar el código hay que reinstalar: la copia
-# instalada es la que manda. «check» compara la copia instalada con el checkout y muestra la
-# versión (enforcer.version, helper_version).
+# D-047: el administrador ejecuta este script solo desde una copia revisada, protegida frente
+# al usuario ordinario (docs/HANDOFF.md). --user identifica la cuenta autorizada, no al dueño de
+# la copia. sudoers permite solo el helper sin argumentos; JSON por stdin. El helper instalado
+# es una copia de root con biblioteca estándar, sin importar código del entorno del operador.
+# Para actualizar, reinstalar desde la nueva copia revisada y comprobar versión y huellas.
 #
 # La regla de AIGate es mínima, pero no limita otros permisos sudo que el usuario ya tenga
 # (p. ej. pertenecer al grupo sudo): esos son independientes y no los gestiona este script.
 set -euo pipefail
 
-readonly REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly LIB_ROOT="/usr/local/lib/aigate-enforcer"
 readonly LIB="$LIB_ROOT/aigate_enforcer"
 readonly WRAPPER="/usr/local/libexec/aigate-enforcer"
@@ -55,16 +50,30 @@ done
 
 validate_target() {
     [[ -n $TARGET_USER ]] || die "desde una shell de root indica el usuario autorizado: install --user NOMBRE"
-    [[ $TARGET_USER =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "nombre de usuario no admitido: $TARGET_USER (usa --user con el propietario del checkout)"
+    [[ $TARGET_USER =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "nombre de usuario no admitido: $TARGET_USER"
     TARGET_UID="$(id -u -- "$TARGET_USER" 2>/dev/null)" || die "el usuario $TARGET_USER no existe"
     [[ $TARGET_UID != 0 ]] || die "el usuario autorizado no puede ser root"
-    [[ $(stat -c %u "$REPO") == "$TARGET_UID" ]] \
-        || die "el checkout $REPO no pertenece a $TARGET_USER: autoriza al propietario del checkout (--user)"
     readonly TARGET_USER TARGET_UID
 }
 
+reviewed_source() {
+    local dir="$REPO" unsafe
+    while :; do
+        [[ $(stat -c %u -- "$dir") == 0 && -z $(find "$dir" -maxdepth 0 -perm /022 -print) ]] \
+            || die "origen no protegido: $dir"
+        [[ $dir != / ]] || break
+        dir="$(dirname -- "$dir")"
+    done
+    unsafe="$(find "$REPO" -xdev \( ! -uid 0 -o -perm /022 -o -type l \) -print -quit)"
+    [[ -z $unsafe ]] || die "origen no protegido: $unsafe"
+    [[ -d $REPO/.git ]] || die "se requiere un clon Git independiente bajo custodia de root"
+}
+
 cmd_install() {
-    local nft
+    local nft sha dirty code
+    sha="$(git -C "$REPO" rev-parse --verify HEAD)" || die "no se puede acreditar HEAD"
+    dirty="$(git -C "$REPO" status --porcelain --untracked-files=all)" || die "no se puede comprobar el árbol"
+    [[ -z $dirty ]] || die "la copia revisada contiene cambios locales"
     nft="$(command -v nft)" || die "nft no está instalado"
     nft="$(readlink -f "$nft")"
     [[ $(stat -c %u "$nft") == 0 ]] || die "$nft no pertenece a root"
@@ -109,14 +118,10 @@ EOF
     visudo -cqf "$tmp" || { rm -f "$tmp"; die "regla sudoers inválida"; }
     install -o root -g root -m 0440 "$tmp" "$SUDOERS"
     rm -f "$tmp"
-    # Versión: git se consulta como el usuario (repo suyo); la huella del código la calcula la
-    # copia de root ya instalada, no el checkout.
-    local sha dirty code
-    sha="$(sudo -u "$TARGET_USER" git -C "$REPO" rev-parse HEAD 2>/dev/null || echo desconocido)"
-    dirty="$( { sudo -u "$TARGET_USER" git -C "$REPO" status --porcelain -- src/aigate/enforcement 2>/dev/null || true; } | wc -l)"
+    # La huella se obtiene de la copia instalada; el commit de la copia revisada de root.
     code="$(installed_version)"
     install -o root -g root -m 0644 /dev/stdin "$VERSION_FILE" <<EOF
-{"git_head": "$sha", "enforcement_dirty_files": $dirty, "helper_version": "$code", "authorized_user": "$TARGET_USER", "installed_by": "$INVOKER"}
+{"git_head": "$sha", "enforcement_dirty_files": 0, "helper_version": "$code", "authorized_user": "$TARGET_USER", "installed_by": "$INVOKER"}
 EOF
     (cd / && sha256sum "$WRAPPER" "$LIB"/*.py "$CONF" "$SUDOERS" "$VERSION_FILE") >"$SUMS"
     chmod 0644 "$SUMS"
@@ -168,8 +173,8 @@ cmd_uninstall() {
 }
 
 case "$COMMAND" in
-    install) validate_target; cmd_install ;;
-    check) cmd_check ;;
-    uninstall) cmd_uninstall ;;
+    install) reviewed_source; validate_target; cmd_install ;;
+    check) reviewed_source; cmd_check ;;
+    uninstall) reviewed_source; cmd_uninstall ;;
     *) die "uso: sudo $0 install [--user NOMBRE] | check | uninstall" ;;
 esac
