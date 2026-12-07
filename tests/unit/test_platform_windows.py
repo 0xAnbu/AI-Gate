@@ -362,6 +362,7 @@ def _powershell_report(path: Path) -> dict[str, object]:
         [POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", command],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=120,
         env={**os.environ, "AIGATE_PS_SCRIPT": str(path)},
         check=False,

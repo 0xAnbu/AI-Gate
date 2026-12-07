@@ -272,6 +272,7 @@ def test_kernel_real_scope_identity_and_cleanup(tmp_path):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
     )
     foreign = subprocess.Popen(["sleep", "1.2"])
     record = None

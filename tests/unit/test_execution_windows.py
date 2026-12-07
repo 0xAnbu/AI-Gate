@@ -453,6 +453,7 @@ def _cli(*arguments: str) -> subprocess.CompletedProcess[str]:
         [sys.executable, "-m", "aigate.execution", *arguments],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
         cwd=ROOT,
     )

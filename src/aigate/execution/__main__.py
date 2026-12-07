@@ -86,18 +86,15 @@ def _stop_unit(unit: str) -> int:
 
 
 def _record_backend(path: Path) -> ModuleType:
-    """Módulo que entiende el registro de ``path``.
+    """Módulo que entiende el registro de ``path``, según el campo ``format`` del propio registro.
 
-    En Windows, siempre el suyo. Fuera de Windows se respeta el campo ``format`` del propio
-    registro: ver un registro de otro host es legítimo (la observación dirá ``UNAVAILABLE``
-    sin el kernel que le corresponde); acreditarlo, no.
+    Ver un registro de otro host es legítimo (la observación dirá ``UNAVAILABLE`` sin el kernel
+    que le corresponde); acreditarlo no. Lanzar siempre usa el backend de la plataforma.
     """
-    if WINDOWS:  # pragma: no cover - solo se ejecuta en Windows
-        return winidentity
     try:
         document = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
     except OSError, ValueError:
-        return identity
+        return winidentity if WINDOWS else identity
     if isinstance(document, dict) and document.get("format") == winidentity.FORMAT:
         return winidentity
     return identity

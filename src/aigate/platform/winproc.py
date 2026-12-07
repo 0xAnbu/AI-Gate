@@ -227,7 +227,12 @@ def _token_sid(process_handle: int, info_class: int) -> str:
         buffer = ctypes.create_string_buffer(size.value)
         if not advapi32.GetTokenInformation(token, info_class, buffer, size, ctypes.byref(size)):
             raise _error("GetTokenInformation")
-        return sid_to_string(ctypes.cast(buffer, ctypes.c_void_p))
+        # ``TOKEN_USER`` empieza con ``SID_AND_ATTRIBUTES``: el SID está **detrás** de un
+        # puntero, no en los primeros bytes del búfer (leerlos como SID da WinError 1337).
+        sid_pointer = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p))[0]
+        if not sid_pointer:
+            raise _error("GetTokenInformation (SID vacío)")
+        return sid_to_string(ctypes.c_void_p(sid_pointer))
     finally:
         kernel32.CloseHandle(token)
 

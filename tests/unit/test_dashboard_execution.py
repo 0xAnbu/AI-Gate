@@ -112,6 +112,7 @@ def test_dead_execution_after_a_verified_launch(console, tmp_path):
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert launcher.returncode == 0, launcher.stderr
@@ -150,6 +151,7 @@ def test_live_execution_is_verified_from_the_console(console):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
     )
     try:
         deadline = time.monotonic() + 8

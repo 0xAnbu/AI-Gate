@@ -80,6 +80,7 @@ def test_concurrent_processes_consume_a_confirmation_once(journal) -> None:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
         )
         for _ in "ab"
     ]

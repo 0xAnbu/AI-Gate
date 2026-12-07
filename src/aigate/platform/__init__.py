@@ -119,7 +119,7 @@ def run_dir(fallback: Path) -> Path:
     """
     if WINDOWS:
         return Path(fallback) / "run"
-    return Path(f"/run/user/{os.getuid()}/aigate-e7")
+    return Path(f"/run/user/{current_uid()}/aigate-e7")
 
 
 def process_start_time(pid: int) -> int:
@@ -193,7 +193,7 @@ def trust_problem(path: Path, *, privileged: bool = False) -> str | None:
         return winproc.trust_problem(path, privileged=privileged)
     if privileged and info.st_uid != 0:
         return f"{path}: debe ser de root"
-    if not privileged and info.st_uid != os.getuid():
+    if not privileged and info.st_uid != current_uid():
         return f"{path}: pertenece a otro usuario"
     if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
         return f"{path}: escribible por grupo u otros"

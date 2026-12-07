@@ -36,6 +36,7 @@ def _cli(module: str, *args: str) -> subprocess.CompletedProcess:
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         env={**os.environ, "PYTHONPATH": str(ROOT / "src") + os.pathsep + str(ROOT)},
     )
 
@@ -291,6 +292,7 @@ def test_private_products_are_ignored_by_git() -> None:
         ["git", "-C", str(ROOT), "check-ignore", "--no-index", *paths],
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     if result.returncode == 128:
         pytest.skip("sin repositorio git")
