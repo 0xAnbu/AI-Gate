@@ -253,10 +253,16 @@ Todo con `.venv` (Python 3.14.8) en Linux:
 | `tests/unit/test_platform_windows.py` | 35 passed (confianza, bloqueos, capacidades, los seis `.ps1` parseados con el parser real de `pwsh`) |
 | `tests/unit/test_enforcement_engine.py` | 7 passed (selección por plataforma, config Windows, `pin` rechaza SID de host) |
 | `python -m aigate.dashboard --port 8599` + navegador | consola en `/_stcore/health` = `ok`, sin errores de consola, barra lateral con la tarjeta **Backend activo** (plataforma, transporte, ejecución, enforcement, ámbito) |
+| CI `windows-latest` (GitHub Actions, Windows Server 2025, Python 3.14) | **476 passed, 26 skipped**, 0 fallos: `ruff check` y `ruff format --check` limpios |
+| CI `ubuntu-latest` | 542 passed, `ruff check` y `ruff format --check` limpios |
 | `python -m aigate.execution --help` / `show` | operativos; salida con `backend` |
 
-Lo que **no** se ha ejecutado: nada de Windows. No hay VM, WSL, Docker ni host Windows; tampoco
-privilegios durante el desarrollo.
+Sí se ha ejecutado la suite completa en Windows real (runner `windows-latest` del CI): imports de
+`ctypes`, `GetProcessTimes`, lectura de ACL con `GetNamedSecurityInfo`/`GetAce`, `CheckTokenMembership`,
+bloqueos `msvcrt`, LockDir de Streamlit, CLI en consola cp1252, `pcap2conn` y los adaptadores. Lo que
+**no** se ejecuta ni allí son las operaciones que exigen Administrador o un kernel concreto: instalar
+filtros WFP, crear Job Objects, servir el Named Pipe y lanzar `pktmon`/ETW (las pruebas las cubren con
+dobles). No hay VM, WSL, Docker ni host Windows propio; tampoco privilegios durante el desarrollo.
 
 ### 5.1. Lo que enseñó el runner `windows-latest`
 
@@ -294,15 +300,14 @@ Todo lo que exige Windows real sigue `UNVERIFIED`:
 - sesión ETW de `Microsoft-Windows-Kernel-Network` y el CSV de `tracerpt`;
 - ACL del Named Pipe, ACL del directorio de estado y `GetNamedPipeClientProcessId`;
 - `New-LocalUser`, tarea programada y `enforcer.json` consumido por `winhelper` (los `.ps1` solo se
-  han parseado, nunca ejecutado);
-- Streamlit en Windows (rutas, ficheros estáticos, loopback);
-- el job de `windows-latest` del CI (se demostrará en el primer push autorizado).
+  han parseado, nunca ejecutado); Streamlit sí se ejecuta en el runner (AppTest) con sus rutas.
 
 ## 7. Problemas conocidos
 
-1. **Todo el camino Windows está sin ejecutar.** Las pruebas usan adaptadores falsos con la misma
-   interfaz que el adaptador real; eso valida la lógica (transacciones, verificación, framing,
-   bloqueos), no las llamadas al kernel.
+1. **Las operaciones del kernel que exigen Administrador no se han ejecutado.** La suite pasa en
+   Windows real, pero WFP, Job Objects, el Named Pipe y Pktmon se ejercitan con dobles con la misma
+   interfaz: eso valida la lógica (transacciones, verificación, framing, bloqueos), no la llamada al
+   kernel. Los `.ps1` de instalación solo se han parseado.
 2. **`OpenProcessToken` sobre `PROCESS_QUERY_LIMITED_INFORMATION`.** `winproc.process_sid` abre el
    proceso con ese derecho; si alguna versión lo rechazara para tokens, hay que subir a
    `PROCESS_QUERY_INFORMATION` (una línea) y reevaluar los privilegios del lanzador.
@@ -367,9 +372,10 @@ Orden recomendado, cada paso con su comprobación:
 | Helper privilegiado por Named Pipe | `IMPLEMENTED`, `TESTED` con doble · `UNVERIFIED` en Windows |
 | Consola, persistencia, bloqueos | `IMPLEMENTED`, `TESTED` en Linux |
 | Instalación y arranque PowerShell | `IMPLEMENTED`; solo parseados · `UNVERIFIED` en Windows |
-| CI Linux + Windows | `IMPLEMENTED`; el runner Windows queda por ejecutar |
+| CI Linux + Windows | `IMPLEMENTED` y **en verde en los dos runners** (`ubuntu-latest` 542 passed; `windows-latest` 476 passed, 26 skipped) |
 
-Nada está `BLOCKED`: lo que falta no es código, es la primera ejecución en Windows. La selección de
+Nada está `BLOCKED`: la suite pasa en Windows real y lo que falta no es código, es la primera
+ejecución **funcional** (instalar WFP de verdad, crear jobs, servir el pipe, capturar con Pktmon). La selección de
 backend es automática en las dos plataformas (`aigate.platform`, `engine.select`,
 `aigate.execution.identity_backend`, `client.build_default_transport`), la consola usa el backend
 correspondiente y muestra cuál es, y las limitaciones conocidas están en §7.
