@@ -149,10 +149,17 @@ actualiza Streamlit, repetir el recorrido visual de `docs/DASHBOARD.md` §10.
 | `stBaseButton-*`, `stButton` | Botones textiles (38 px de alto, 9/14 de relleno, 13 px) |
 | `stSelectbox [role=group]`, `stMultiSelect [role=group]`, `stTextInput [role=group]`, `stNumberInputContainer`, `stWidgetLabel` | Campos: 40 px de alto, radio 8, mismo degradado textil que el prototipo; etiquetas de 12,5 px |
 | `stNumberInputStepDown`, `stNumberInputStepUp` | Flechas del campo numérico reducidas (24 px) para que el control mida 40 px |
-| `[role=listbox]`, `[role=option]` | Desplegables y opciones (react-aria) |
-| `stMultiSelect [role=group] > div > span`, `stMultiSelectTag` | Etiquetas del multiselect |
+| `stSelectboxDropdown`, `stSelectboxVirtualDropdown`, `stMultiSelectDropdown`, `[role=listbox]`, `[role=option]` | Desplegables y opciones (react-aria), con el aspecto de `.ms-pop`/`option` del prototipo |
+| `stMultiSelectTagsContainer` (+ `> [role=group]` disuelto con `display: contents`) y `span[data-tag]` | Etiquetas del multiselect como `.tag` (chip de 12 px) dentro de la caja `.ms-btn` |
+| `stMultiSelect > div > [role=group]::after`, `stSelectbox > div > [role=group]::after` | Caret de 8 px del prototipo (se oculta el icono grande de Streamlit) |
 | `stTabs [role=tablist]`, `stTab` | Pestañas segmentadas |
 | `stExpander`, `stAlertContainer`, `stAlertContent*`, `stJson`, `stCode`, `stForm`, `stFileUploaderDropzone`, `stDialog`, `div[role=dialog]`, `stToast`, `stButtonGroup` | Resto de componentes |
+
+El multiselect tiene tres nodos distintos que hay que tratar por separado: la caja
+(`> div > [role=group]`), el contenedor de etiquetas (`stMultiSelectTagsContainer`, cuyo
+`[role=group]` interior se disuelve para no pintar una segunda caja) y los chips
+(`span[data-tag]`). El panel (`stMultiSelectDropdown`) se estiliza como `.ms-pop` y sus filas
+como `label` del prototipo.
 
 Los campos de Streamlit 1.67 se pintan con **react-aria** (`[role=group]`, `label[data-testid=stWidgetLabel]`,
 `[data-testid=stNumberInputContainer]`), no con BaseWeb: las reglas `[data-baseweb=…]` de E8 quedaron

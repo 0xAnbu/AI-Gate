@@ -155,9 +155,12 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 .metric {
   border: 1px solid #c99bad65; border-radius: 13px; box-shadow: var(--shadow); padding: 17px 18px 15px; min-height: 133px;
   background: #460710; --scale: 820px; --pos: 12% 34%;
+  /* Las cifras de 37 px pueden exceder su caja de línea con algunas fuentes: la tarjeta no
+   * recorta nunca su contenido (la textura lleva el mismo radio, así que no se ve el borde). */
+  overflow: visible !important;
 }
 .metric::before {
-  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
   background-color: transparent; background-image: var(--metric-cloth);
   background-size: var(--scale, 850px auto); background-position: var(--pos, center); background-repeat: no-repeat;
   background-blend-mode: normal; filter: none; transform: var(--transform, none);
@@ -172,8 +175,10 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 .metric:nth-child(2) .metric-icon { background-position: center, 72% 12%; }
 .metric:nth-child(3) .metric-icon { background-position: center, 90% 55%; }
 .metric-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 7px; margin-top: 4px; }
-.number { font-size: 37px; line-height: 1.1; font-weight: 760; letter-spacing: -1.7px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.number { font-size: 37px; line-height: 1.2; font-weight: 760; letter-spacing: -1.7px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .metric-bottom .trend { white-space: normal; text-align: right; }
+/* La tinta de las cifras puede exceder su caja de línea: ninguna pieza posterior debe taparla. */
+.metric-bottom { position: relative; z-index: 1; }
 .metric .number.textcloth { background-image: linear-gradient(115deg, #fff4f7e0, #ffd6e0d0), var(--rose); }
 .metric-note, .trend {
   line-height: 1.3;
@@ -291,7 +296,7 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
  * Las medidas copian el prototipo (.inp/.sel): 40 px de alto, padding 8/11, radio 8 y el mismo
  * degradado textil sobre --rose. */
 [data-testid="stSelectbox"] [role="group"],
-[data-testid="stMultiSelect"] [role="group"],
+[data-testid="stMultiSelect"] > div > [role="group"],
 [data-testid="stTextInput"] [role="group"],
 [data-testid="stTextArea"] [role="group"],
 [data-testid="stNumberInput"] [data-testid="stNumberInputContainer"],
@@ -302,7 +307,7 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
   background-size: 100%, 530px !important; background-position: center, 24% 80% !important;
 }
 [data-testid="stSelectbox"] [role="group"]:focus-within,
-[data-testid="stMultiSelect"] [role="group"]:focus-within,
+[data-testid="stMultiSelect"] > div > [role="group"]:focus-within,
 [data-testid="stTextInput"] [role="group"]:focus-within,
 [data-testid="stTextArea"] [role="group"]:focus-within,
 [data-testid="stNumberInput"] [data-testid="stNumberInputContainer"]:focus-within {
@@ -312,7 +317,22 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 [data-testid="stTextInput"] input, [data-testid="stNumberInput"] input {
   font-size: 14px !important; color: #f8e6eb !important;
 }
-[data-testid="stSelectbox"] [role="group"], [data-testid="stMultiSelect"] [role="group"] { padding-left: 11px; padding-right: 6px; }
+[data-testid="stSelectbox"] [role="group"], [data-testid="stMultiSelect"] > div > [role="group"] { padding-left: 11px; padding-right: 32px; }
+/* El contenedor de etiquetas del multiselect no debe parecer otro campo: se disuelve para que
+ * los chips sean hijos directos de la caja (como `.ms-btn` del prototipo). */
+[data-testid="stMultiSelectTagsContainer"] > [role="group"] {
+  display: contents !important; background: none !important; background-image: none !important;
+  border: 0 !important; min-height: 0 !important; padding: 0 !important; box-shadow: none !important;
+}
+/* Caret del prototipo (.ms-btn::after / .selwrap::after); se oculta el icono grande de Streamlit. */
+[data-testid="stSelectbox"] > div > [role="group"] { position: relative; }
+[data-testid="stSelectbox"] > div > [role="group"]::after {
+  content: ''; position: absolute; right: 12px; top: 50%; width: 8px; height: 8px;
+  border-right: 1.6px solid #e9c3cf; border-bottom: 1.6px solid #e9c3cf;
+  transform: translateY(-70%) rotate(45deg); pointer-events: none;
+}
+[data-testid="stSelectbox"] > div > [role="group"] button svg,
+[data-testid="stMultiSelect"] > div > [role="group"] button svg { display: none !important; }
 [data-testid="stTextInput"] [role="group"] { padding-left: 11px; padding-right: 11px; }
 [data-testid="stNumberInput"] [data-testid="stNumberInputContainer"] { padding: 0 6px 0 11px; }
 [data-testid="stNumberInputStepDown"], [data-testid="stNumberInputStepUp"] {
@@ -329,11 +349,49 @@ input::placeholder, textarea::placeholder { color: #c99fac !important; }
 [role="option"] { font-size: 13px; border-radius: 6px; }
 [role="option"]:hover, [role="option"][data-focused="true"] { background: #4a1a2a !important; }
 [role="option"][aria-selected="true"] { background: #5e142d !important; }
-[data-testid="stMultiSelect"] [role="group"] > div > span,
-[data-testid="stMultiSelectTag"], [data-baseweb="tag"] {
-  background: #5e142d !important; border: 1px solid #f3a5b850 !important; border-radius: 6px !important;
-  font-size: 12px !important; padding: 2px 4px 2px 8px !important;
+/* Multiselect = prototipo `.ms-btn` (caja con etiquetas y chevron) + `.ms-pop` (panel) +
+ * `.tag` (chip). Streamlit 1.67: `[role=group]` es la caja, las etiquetas son `span[data-tag]`
+ * y el panel es `[data-testid="stMultiSelectDropdown"]`. */
+[data-testid="stMultiSelect"] > div > [role="group"] {
+  position: relative; align-items: center; flex-wrap: wrap; gap: 6px; cursor: text;
+  padding: 5px 32px 5px 8px; min-height: 40px;
 }
+[data-testid="stMultiSelect"] > div > [role="group"]::after {
+  content: ''; position: absolute; right: 12px; top: 50%; width: 8px; height: 8px;
+  border-right: 1.6px solid #e9c3cf; border-bottom: 1.6px solid #e9c3cf;
+  transform: translateY(-70%) rotate(45deg); pointer-events: none;
+}
+[data-testid="stMultiSelectTagsContainer"] { gap: 6px; align-items: center; }
+[data-testid="stMultiSelect"] span[data-tag] {
+  display: inline-flex; align-items: center; gap: 5px; background: #5e142d !important;
+  border: 1px solid #f3a5b850 !important; border-radius: 6px !important; padding: 2px 4px 2px 8px !important;
+  color: #f8e6eb !important; font-size: 12px !important; line-height: 1.5 !important; min-height: 0 !important; height: auto !important;
+}
+[data-testid="stMultiSelect"] span[data-tag] > span { font-size: 12px !important; color: #f8e6eb !important; }
+[data-testid="stMultiSelect"] span[data-tag] [role="button"],
+[data-testid="stMultiSelect"] span[data-tag] button,
+[data-testid="stMultiSelect"] span[data-tag] svg {
+  background: none !important; border: 0 !important; color: #ffd6de !important;
+  padding: 0 3px !important; font-size: 14px !important; line-height: 1 !important; width: 12px; height: 12px;
+}
+[data-testid="stSelectboxVirtualDropdown"], [data-testid="stMultiSelectDropdown"] {
+  background: #23101a !important; border: 1px solid #c7859680 !important; border-radius: 9px !important;
+  box-shadow: 0 14px 34px #000c; padding: 4px; max-height: 260px; overflow: auto;
+}
+[data-testid="stSelectboxVirtualDropdown"] [role="listbox"],
+[data-testid="stMultiSelectDropdown"] [role="listbox"] { background: transparent !important; border: 0; padding: 0; }
+[data-testid="stSelectboxVirtualDropdown"] [role="option"],
+[data-testid="stMultiSelectDropdown"] [role="option"] {
+  display: flex; gap: 9px; align-items: center; padding: 8px 10px; border-radius: 6px;
+  font-size: 13px !important; line-height: 1.4; cursor: pointer;
+}
+[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover,
+[data-testid="stMultiSelectDropdown"] [role="option"]:hover { background: #4a1a2a !important; }
+[data-testid="stSelectboxVirtualDropdown"] [role="option"][aria-selected="true"],
+[data-testid="stMultiSelectDropdown"] [role="option"][aria-selected="true"] {
+  background: #4a1a2a !important; color: #fff1f4 !important;
+}
+[data-testid="stMultiSelectDropdown"] [role="option"] input[type="checkbox"] { accent-color: #e7a3b6; }
 [data-testid="stCheckbox"] label span, [data-baseweb="checkbox"] > div:first-child { border-color: #d899ae8c; }
 /* Botones: medidas del prototipo (.btn) */
 [data-testid="stButton"] button[data-testid^="stBaseButton-"] {
