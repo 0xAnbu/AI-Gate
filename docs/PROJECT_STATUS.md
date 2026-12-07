@@ -1,11 +1,16 @@
 # PROJECT STATUS — AIGate
 
-> Estado real del repositorio tras implementar la Entrega 8 (consola web) sobre E7.1 integrada.
+> Estado real del repositorio tras implementar la Entrega 9 (validación, demo, instalación y
+> cgroups v2) sobre E8 integrada.
 >
 > Verificación: 2026-12-07
 > Repositorio: `/home/kali/Development/Firewall/AI-Gate`
-> Rama `entrega-8-consola-web`. En la revisión remota de cierre, `main` y la rama E8 apuntaban a `59fdffe`.
-> Estado E8: **`E8_DONE`** para el alcance validado. E9 no iniciada; distribución de Abrigo no autorizada.
+> Base: `main` en `4f5460695ef4c4e62d986fad499e6c83dd7053be` (merge de E8; CI verde, run 47844257373).
+> Rama de trabajo: `entrega-9-validacion-demo` (sin push ni merge).
+> Estados: **`E9_IMPLEMENTED`**, **`E9_VALIDATED`** en lo que no depende de datos/egreso privados,
+> **`E9.1_DONE`** (checkout limpio en host con dependencias de sistema), **`CGROUPS_DONE`**.
+> Lo que falta para `E9_DONE` completo está en `docs/VALIDATION.md` §6 y `docs/HANDOFF.md`.
+> Distribución de Abrigo no autorizada (D-059).
 
 ---
 
@@ -35,8 +40,9 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 5 — Modelo | **Integrada** en `db94b0c` (PR #4): protocolo por sesión, LR/RF/prior × pesos, D-036, proveedor no visto, bundle verificado e inferencia por CLI (`docs/MODEL_CARD.md`) |
 | 6 — Motor de políticas | **Integrada** en `08fc74b` (PR #5); correctivo del plan integrado en `cb7a816` |
 | 7 — Enforcement | **Integrada en `0534bde` (PR #6); E7.1 integrada en `aebd615` (PR #7), validación privilegiada 19/19** con helper vía sudo |
-| 8 — Consola web | **Implementada y validada en `entrega-8-consola-web`** (`E8_DONE`): recorrido H.1 en Chromium con helper instalado vía sudo, más evidencia de preservación y limpieza (C01; `docs/HANDOFF.md`) |
-| 9–10 | Pendientes |
+| 8 — Consola web | **Integrada en `main`** (`59fdffe`, cierre en `4f54606`; `E8_DONE`): recorrido H.1 en Chromium con helper instalado vía sudo, más evidencia de preservación y limpieza (C01; `docs/HANDOFF.md`) |
+| 9 — Validación integral, demo, instalación y cgroups v2 | **Implementada y validada en `entrega-9-validacion-demo`**: instalación con un comando (E9.1), demo pública desde captura real, análisis de errores del modelo e identidad de ejecución por cgroups v2 (`docs/VALIDATION.md`). Pendiente para `E9_DONE`: validación con cliente de IA real (requiere decisión de egreso) |
+| 10 — Publicación y defensa | Pendiente (siguiente ciclo) |
 
 ## 3. Estado por componente
 
@@ -116,6 +122,36 @@ extract_abrigo_assets}.py`, `fixtures/policy/events-lab-e7.json` (FIXTURE). MONI
 envío idempotente (`operations.Journal`, C03), reconciliación visible (C04), revisión efectiva
 correlacionada por id + digest + plan (C05) y verificación con sondas fijas, token estable, contadores,
 control externo y línea base (C06). Decisiones definitivas D-055…D-060.
+
+### 3.2f. Identidad del contexto de ejecución (E9, cgroups v2)
+
+`src/aigate/execution/{__init__,cgroup,identity,__main__}.py` (nuevo): detección de soporte,
+contrato versionado `schema_version: 1`, observación actual por `/proc` y CLI
+`python -m aigate.execution {launch,verify,show,stop}`. Lanzamiento con unidades transitorias del
+gestor de usuario (`systemd-run --user --scope --collect --expand-environment=no`; systemd ≥ 254),
+sin privilegios nuevos y sin tocar `/sys/fs/cgroup`. Estados `VERIFIED`, `NOT_RUNNING`, `MISMATCH`,
+`UNAVAILABLE`, `STALE`, `UNSUPPORTED`. Integración de solo lectura en la consola
+(`Console.execution_view()`, chip y bloque «Contexto de ejecución», `AIGATE_EXECUTION_RECORD`).
+Diseño y límites: `docs/PROCESS_IDENTITY.md` (D-062, D-063).
+
+### 3.2g. Demo pública e instalación (E9/E9.1)
+
+`scripts/e9_demo.py` (`prepare`/`clean`) captura tráfico local real en un namespace de usuario con
+veth y servidores propios, lo procesa con Zeek y reutiliza los contratos de manifiesto, inventario,
+features, eventos E6 y consola; procedencia `LAB_DEMO`, sin ML obligatorio y separada del corpus
+(`var/demo/`, ignorado por Git). `scripts/ai-gate-launcher.sh` (`make up`) instala y arranca la
+consola como usuario ordinario en loopback. `scripts/e9_model_errors.py` resume los errores del
+modelo por condición con denominadores. Documentos: `docs/DEMO.md`, `docs/VALIDATION.md` (D-064,
+D-065).
+
+### 3.2h. Tutoriales interactivos (E10)
+
+`src/aigate/dashboard/tour_content.py` (inventario de 87 funcionalidades, registro de selectores,
+clics permitidos y 10 tutoriales con 88 pasos), `tour.py` (validación, serialización y montaje),
+`tour_runtime.js` (overlay, spotlight, tarjeta, teclado, accesibilidad y persistencia en
+`localStorage`), estilos en `aigate.css` y `tour.render()` en `app.py`. Tres niveles
+(introducción, sección, flujos) con centro de ayuda y botón contextual. Matriz en
+`docs/TOUR_COVERAGE.md`, guía en `docs/TOURS.md` (D-067…D-071).
 
 ### 3.3. Datos
 
@@ -242,6 +278,12 @@ control externo y línea base (C06). Decisiones definitivas D-055…D-060.
 | 17 | El filtro de E7 afecta a todos los procesos del namespace del agente | «Solo mi agente» = solo el namespace acreditado | Documentado (`POLICY.md` §10.3) y enumerado en cada respuesta |
 | 18 | Los selectores CSS de la consola dependen de Streamlit 1.67.0 | Una actualización puede degradar el estilo (no la función) | Lista en `docs/DESIGN_SYSTEM.md` §8; repetir el recorrido visual al actualizar |
 | 19 | Texturas del prototipo y HTML que las incrusta ya publicados, sin derechos confirmados | No autoriza distribución nueva; mantener Abrigo local y separar los recursos privados de cualquier distribución | D-059 y `docs/HANDOFF.md` |
+| 20 | Validación con un cliente de IA real dentro del perímetro no ejecutada en E9 | El bloqueo se acredita con fixture de laboratorio y con procesos reales, no con un cliente LLM | Laboratorio sin egreso (D-051) y sin `sudo` sin contraseña; requiere decisión de alcance (`docs/VALIDATION.md` §6) |
+| 21 | Un cgroup no permite reglas nftables por proceso; la regla cubre todo el namespace | No se crean selectores de política por cgroup/PID ni se rellena el PID de los eventos Zeek | Documentado y probado (D-063, CG14) |
+| 22 | La demo pública es tráfico de laboratorio (servicio local), no de un agente LLM | No sirve como evidencia de detección de agentes reales | Marcada como `LAB_DEMO` en datos y consola (D-064) |
+| 23 | La instalación se validó en un clon limpio sobre un host que ya tenía `zeek`, `nft`, `ip` y `tcpdump` | No acredita un sistema operativo limpio | Declarado; la falta de dependencia se reporta con instrucción accionable |
+| 24 | El progreso de los tutoriales vive en el navegador (`localStorage`) | No se sincroniza entre equipos ni perfiles | Decisión D-071; se reinicia desde el centro de ayuda |
+| 25 | Los tutoriales dependen de `streamlit==1.67.0` para sus selectores, igual que el sistema visual | Una actualización puede degradarlos | `scripts/tour_browser_check.py` lo detecta; los selectores están en un único registro |
 
 ## 6. Decisiones
 
@@ -283,3 +325,6 @@ declaran.
 | Correctivo E6: plan sin `drop` que alcance tráfico protegido por una regla previa no representable; excepciones con agente concreto y antes del `drop` | **Cumplido e integrado** en `cb7a816` |
 | E7: aplicar, verificar, rechazar antes de mutar, reintentos, fallo y reinicio, rollback, cleanup, host y reglas ajenas preservados, desde la fachada de E8 | **Integrada; recorrido privilegiado 19/19 y C01 superado**, además de los escenarios comprobados en userns |
 | E8: consola web operativa (Tráfico/Reglas), concurrencia, idempotencia persistente, verificación independiente, identidad visual Abrigo (V01–V18) | **Implementada y validada en navegador con kernel real, incluido el helper instalado vía sudo** |
+| E9: instalación con un comando (E9.1), demo pública desde captura real, análisis de errores, identidad de ejecución y ausencia de regresiones | **Cumplido** en lo verificado: clon limpio con consola 200 en loopback, demo `events=4/flows=4/features/ml` idempotente, 98 manifiestos íntegros, recorrido E8 20/20, CG01–CG05/CG09/CG10 en kernel real |
+| E9: validación con cliente de IA real | **Pendiente** de decisión de egreso; no se declara `E9_DONE` sustituyéndolo por un fixture |
+| Tutoriales (E10): cobertura completa de la UI, tres niveles, ayuda contextual, persistencia y navegación entre vistas, pestañas y modales | **Cumplido**: 87/87 funcionalidades cubiertas, 14 pruebas de contenido y **24/24 comprobaciones en Chromium real** (`docs/evidence/tour/browser-check.json`), sin cambios en los datos del operador |

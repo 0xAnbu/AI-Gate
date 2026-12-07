@@ -107,6 +107,19 @@ histórico **no** se correlaciona con un filtro instalado después.
 pausar / reiniciar / velocidad, con `st.fragment(run_every=1 s)` (sin bucles bloqueantes). Muestra
 origen histórico, estado, tiempo reproducido y modo; nunca instala reglas.
 
+**Procedencia de la fuente (E9).** Si el documento de eventos declara `provenance.kind`, la vista lo
+muestra en «Fuente y modo» (campo «Procedencia») y añade un chip cuando es `LAB_DEMO`
+(`LAB_DEMO · LABORATORIO`): la demo pública nunca se presenta como tráfico de un agente LLM.
+
+**Contexto de ejecución (E9, cgroups v2).** Chip en la barra superior (`CONTEXTO <estado>`) y bloque
+desplegable al final de la vista con agente configurado, `execution_id`, estado observado ahora,
+estado registrado en el lanzamiento, cgroup, namespace (nombre e identidad), proceso principal
+(pid y `start_time`), número de procesos observados y hora de la última comprobación, además de las
+limitaciones de atribución. Procede de `Console.execution_view()`: **solo lectura**, sin privilegios,
+leyendo el registro `0600` de `$AIGATE_EXECUTION_RECORD` (por defecto `var/console/execution.json`).
+Estados: `VERIFIED`, `NOT_RUNNING`, `MISMATCH`, `UNAVAILABLE`, `STALE`, `UNSUPPORTED`. Sin cgroups
+la vista sigue operativa y lo dice (`docs/PROCESS_IDENTITY.md`).
+
 ## 5. Vista Reglas
 
 **Borrador y reglas.** Tabla con tipo/acción, ámbito, prioridad, selectores, estado y avisos de

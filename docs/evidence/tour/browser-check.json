@@ -1,0 +1,132 @@
+{
+  "generated_at": "2026-12-07T18:20:56Z",
+  "url": "http://127.0.0.1:60483",
+  "passed": true,
+  "cases": [
+    {
+      "case": "I01 oferta de primer acceso",
+      "passed": true,
+      "detail": "aviso no modal con «Empezar tutorial» / «Ahora no»"
+    },
+    {
+      "case": "I02 inicio manual desde el aviso",
+      "passed": true,
+      "detail": "tarjeta visible y progreso informado"
+    },
+    {
+      "case": "I03 indicador de progreso",
+      "passed": true,
+      "detail": "Paso 1 de 8 · Primeros pasos · 13 %"
+    },
+    {
+      "case": "I04 siguiente y anterior",
+      "passed": true,
+      "detail": "avance a 2 y retroceso a 1"
+    },
+    {
+      "case": "I05 spotlight sobre el elemento real",
+      "passed": true,
+      "detail": "el anillo coincide con el sidebar"
+    },
+    {
+      "case": "I05b overlay oscurece el resto",
+      "passed": true,
+      "detail": "1 franjas, 83% de la ventana oscurecida"
+    },
+    {
+      "case": "I06 saltar sección",
+      "passed": true,
+      "detail": "«TRÁFICO · CABECERA» → «TRÁFICO · FUENTE»"
+    },
+    {
+      "case": "I07 cierre con Esc y reanudable",
+      "passed": true,
+      "detail": "guardado en el paso 2"
+    },
+    {
+      "case": "I08 persistencia tras recargar",
+      "passed": true,
+      "detail": "estado in_progress"
+    },
+    {
+      "case": "I09 no se repite la oferta rechazada/en curso",
+      "passed": true,
+      "detail": "el aviso automático no vuelve a aparecer"
+    },
+    {
+      "case": "I10 centro de ayuda",
+      "passed": true,
+      "detail": "10 tutoriales y acción «Reanudar» disponible"
+    },
+    {
+      "case": "I11 finalizar tutorial",
+      "passed": true,
+      "detail": "estado completed"
+    },
+    {
+      "case": "I12 omitir tutorial",
+      "passed": true,
+      "detail": "estado skipped"
+    },
+    {
+      "case": "I13 navegación entre vistas y pestañas",
+      "passed": true,
+      "detail": "URL /reglas y pestaña 1 seleccionada"
+    },
+    {
+      "case": "I14 compatibilidad con modales",
+      "passed": true,
+      "detail": "el editor de reglas se abre sobre el tutorial"
+    },
+    {
+      "case": "I15 elemento ausente por contexto",
+      "passed": true,
+      "detail": "el paso sin elemento real se salta solo; el recorrido sigue en «La última operación, exacta»"
+    },
+    {
+      "case": "I16 foco dentro del diálogo al abrir un paso",
+      "passed": true,
+      "detail": "foco en True"
+    },
+    {
+      "case": "I17 navegación con teclado",
+      "passed": true,
+      "detail": "«Observación del perímetro» → «De dónde salen los datos»"
+    },
+    {
+      "case": "I18 semántica accesible",
+      "passed": "polite",
+      "detail": "{\"role\": \"dialog\", \"modal\": \"true\", \"label\": true, \"live\": \"polite\"}"
+    },
+    {
+      "case": "I19 sin desbordamiento ni solapamiento",
+      "passed": true,
+      "detail": "88 pasos revisados"
+    },
+    {
+      "case": "I20 ventana estrecha (390×844)",
+      "passed": true,
+      "detail": "tarjeta de 366 px"
+    },
+    {
+      "case": "I21 movimiento reducido",
+      "passed": true,
+      "detail": "transition-duration 0s"
+    },
+    {
+      "case": "I22 ningún clic fuera de la lista segura",
+      "passed": true,
+      "detail": "prepare/cleanup verificados"
+    },
+    {
+      "case": "I23 sin errores de JavaScript",
+      "passed": true,
+      "detail": "0 errores"
+    },
+    {
+      "case": "I24 sin cambios en datos del operador",
+      "passed": true,
+      "detail": "var/policy y var/console intactos"
+    }
+  ]
+}

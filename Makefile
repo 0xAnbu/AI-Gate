@@ -2,7 +2,7 @@ PYTHON ?= .venv/bin/python
 RUFF ?= .venv/bin/ruff
 PRE_COMMIT ?= .venv/bin/pre-commit
 
-.PHONY: install install-dev lint format format-check test check features train dashboard dashboard-lab pre-commit-install pre-commit clean
+.PHONY: install install-dev lint format format-check test check features train up dashboard dashboard-lab pre-commit-install pre-commit clean
 
 install:
 	$(PYTHON) -m pip install -e .
@@ -32,6 +32,11 @@ features:
 # Modelo E5 desde el artefacto de features. Publica el bundle privado en models/flow-classifier/.
 train:
 	$(PYTHON) -m aigate.models.train $(TRAIN_ARGS)
+
+# Instalación y arranque en un comando (E9.1): .venv, datos públicos de demo y consola.
+# Sin sudo y sin reglas de red; toda la lógica vive en el script publicado.
+up:
+	bash scripts/ai-gate-launcher.sh $(UP_ARGS)
 
 # Consola web E8 en 127.0.0.1:8501, como usuario ordinario (sin helper, modelo ni corpus: MONITOR/SIMULATE).
 dashboard:

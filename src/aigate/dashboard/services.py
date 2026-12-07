@@ -38,6 +38,17 @@ from aigate.enforcement.client import (
 )
 from aigate.enforcement.helper import HELPER_VERSION, Enforcer, NftRunner, load_config
 from aigate.enforcement.nft import PlanError
+from aigate.execution.cgroup import detect as execution_support
+from aigate.execution.identity import (
+    IdentityError,
+    load_record,
+)
+from aigate.execution.identity import (
+    summarize as summarize_execution,
+)
+from aigate.execution.identity import (
+    verify as verify_execution,
+)
 from aigate.features.dataset import DatasetError, load_inventory
 from aigate.policy import api
 from aigate.policy.events import Event, EvidenceError, load_events
@@ -51,6 +62,7 @@ CONSOLE_ENV: Final = "AIGATE_CONSOLE_DIR"
 TRANSPORT_ENV: Final = "AIGATE_ENFORCER_TRANSPORT"
 LAB_CONFIG_ENV: Final = "AIGATE_ENFORCER_LAB_CONFIG"
 RUN_DIR_ENV: Final = "AIGATE_LAB_RUN_DIR"
+EXECUTION_RECORD_ENV: Final = "AIGATE_EXECUTION_RECORD"
 TRANSPORTS: Final = ("sudo", "userns-lab")
 UPLOAD_MAX_BYTES: Final = 5 * 1024 * 1024
 UPLOAD_SUFFIXES: Final = (".json", ".jsonl", ".yaml", ".yml")
@@ -94,6 +106,7 @@ class ConsoleConfig:
     transport: str = "sudo"
     lab_config: Path | None = None
     agent: str = AGENT
+    execution_record: Path | None = None
 
     @property
     def processed_root(self) -> Path:
@@ -119,6 +132,11 @@ class ConsoleConfig:
     def uploads_dir(self) -> Path:
         return self.console_dir / "uploads"
 
+    @property
+    def execution(self) -> Path:
+        """Registro de identidad de la ejecución del agente (solo lectura desde la consola)."""
+        return self.execution_record or self.console_dir / "execution.json"
+
     def lab(self) -> demo.LabConfig:
         """Destino y sondas del laboratorio E7: fijos en el servidor (no los elige la web)."""
         return demo.LabConfig(
@@ -143,6 +161,7 @@ class ConsoleConfig:
             run_dir=_absolute(env, RUN_DIR_ENV) or Path(f"/run/user/{os.getuid()}/aigate-e7"),
             transport=transport,
             lab_config=lab_config,
+            execution_record=_absolute(env, EXECUTION_RECORD_ENV),
         )
 
 
@@ -188,6 +207,8 @@ class LoadedSource:
     fingerprint: str
     notes: list[str] = field(default_factory=list)
     session: dict[str, str] | None = None
+    #: ``provenance`` declarada por el fichero de eventos (``LAB_DEMO``, ``FIXTURE``…), si la hay.
+    provenance: dict[str, Any] | None = None
 
     @property
     def interval(self) -> tuple[float, float] | None:
@@ -251,8 +272,10 @@ def load_traffic(cfg: ConsoleConfig, source: Source, manifest_agent: bool = True
     try:
         if source.kind == "fixture":
             events = api.load_source(events_path=cfg.fixtures_dir / source.key)
+            provenance = _document_provenance(cfg.fixtures_dir / source.key)
         elif source.kind == "upload":
             events = api.load_source(events_path=cfg.uploads_dir / source.key)
+            provenance = _document_provenance(cfg.uploads_dir / source.key)
         else:
             manifest = cfg.manifests_dir / f"{source.key}.yaml"
             if not manifest.is_file():
@@ -266,7 +289,21 @@ def load_traffic(cfg: ConsoleConfig, source: Source, manifest_agent: bool = True
             session = next((r for r in inventory_rows(cfg) if r["session_id"] == source.key), None)
     except (EvidenceError, DatasetError, StoreError, OSError, ValueError) as error:
         raise ConsoleError(f"no se pudo cargar {source.label}: {error}") from error
-    return LoadedSource(source, events, now_iso(), _fingerprint(events), notes, session)
+    if provenance and provenance.get("kind"):
+        notes.append(f"procedencia {provenance['kind']}: {provenance.get('note') or 'sin nota'}")
+    return LoadedSource(source, events, now_iso(), _fingerprint(events), notes, session, provenance)
+
+
+def _document_provenance(path: Path) -> dict[str, Any] | None:
+    """``provenance`` del documento de eventos (solo JSON objeto), sin romper si falta."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError, UnicodeDecodeError:
+        return None
+    if not isinstance(document, dict):
+        return None
+    provenance = document.get("provenance")
+    return provenance if isinstance(provenance, dict) else None
 
 
 def store_upload(cfg: ConsoleConfig, filename: str, data: bytes) -> Source:
@@ -603,6 +640,58 @@ class Console:
             "checks": checks,
             "apply_ready": record is not None and not blocking(checks, "apply") and not unresolved,
             "unresolved": unresolved,
+        }
+
+    # -- contexto de ejecución (cgroups v2, B.7 de E9) --
+
+    def execution_view(self) -> dict[str, Any]:
+        """Identidad del contexto de ejecución: configurada, registrada y observada **ahora**.
+
+        Solo lectura y sin privilegios: lee un registro 0600 escrito por el lanzador y vuelve
+        a observar ``/proc``. No consulta al helper ni muta nada. Distingue explícitamente lo
+        declarado por la configuración (``agent``), lo registrado en el lanzamiento
+        (``record``) y lo observado en este instante (``observation``): sin observación no hay
+        ``VERIFIED``. Si el entorno no admite cgroups v2 se degrada a ``UNSUPPORTED`` y el
+        resto de la consola sigue funcionando igual.
+        """
+        support = execution_support()
+        path = self.cfg.execution
+        view: dict[str, Any] = {
+            "supported": support.ok,
+            "support_reason": support.reason,
+            "record_path": str(path),
+            "status": "UNSUPPORTED" if not support.ok else "NOT_RUNNING",
+            "reason": support.reason if not support.ok else "sin ejecución registrada",
+            "record": None,
+            "observation": None,
+            "limitations": [],
+        }
+        if not path.is_file():
+            return view
+        try:
+            record = load_record(path)
+        except IdentityError as error:
+            return view | {"status": "UNAVAILABLE", "reason": f"registro no válido: {error}"}
+        view["record"] = record
+        if not support.ok:
+            return view | {
+                "status": "STALE",
+                "reason": (
+                    f"cgroups no disponible ahora ({support.reason}): vigencia no garantizable"
+                ),
+            }
+        observation = verify_execution(record, support=support)
+        summary = summarize_execution(record, observation)
+        status = observation.status
+        if status == "UNAVAILABLE":
+            status = "STALE"  # la comprobación falla: lo registrado no se puede reafirmar
+        return view | {
+            "status": status,
+            "reason": observation.reason,
+            "observation": observation.as_dict(),
+            "execution_id": record["execution_id"],
+            "agent": record["agent"],
+            "limitations": summary["limitations"],
         }
 
     # -- confirmaciones --

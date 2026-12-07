@@ -337,7 +337,9 @@ def rule_editor() -> None:
         )
         _field_error("_general")
         submitted = st.form_submit_button(
-            "Añadir al borrador" if adding else "Guardar cambios en el borrador", type="primary"
+            "Añadir al borrador" if adding else "Guardar cambios en el borrador",
+            type="primary",
+            key="ed_submit",
         )
     if submitted:
         _submit_rule(cons)
@@ -1106,7 +1108,7 @@ def _simulation_tab(cons: Console, bits: dict[str, Any]) -> None:
                     theme.callout(theme.esc(f"{w['rule_id']}: {w['message']}"), "warn")
                 )
         theme.html_block(theme.callout(theme.esc(plan["summary"]["meaning"]), "info"))
-    with st.expander("Tabla selector → decisión → mecanismo → limitación"):
+    with st.expander("Tabla selector → decisión → mecanismo → limitación", key="plan-table"):
         rows = [[theme.esc(r[k]) for k in r] for r in plan["selector_table"]]
         theme.html_block(theme.table(tuple(plan["selector_table"][0]), rows))
 
@@ -1426,7 +1428,7 @@ def _operations_panel(cons: Console, view: dict[str, Any]) -> None:
                     ]
                 )
             )
-            with st.expander("Petición y respuesta exactas"):
+            with st.expander("Petición y respuesta exactas", key="last-op"):
                 st.json({"request": op["request"], "response": response}, expanded=False)
 
 
@@ -1539,7 +1541,7 @@ def _evidence_panel(cons: Console, view: dict[str, Any]) -> None:
             if delta
             else '<p class="muted">Sin contadores AIGate (no hay tabla propia instalada)</p>'
         )
-        with st.expander("Evidencia completa (JSON)"):
+        with st.expander("Evidencia completa (JSON)", key="evidence-json"):
             st.json(evidence, expanded=False)
 
 

@@ -24,6 +24,23 @@ KIND_CHIP = {
     "upload": "FICHERO CARGADO",
     "replay": "REPLAY HISTÓRICO",
 }
+#: Estados del contexto de ejecución (B.7 de E9) con el tono visual de cada uno.
+EXECUTION_TONE = {
+    "VERIFIED": "ok",
+    "NOT_RUNNING": "",
+    "MISMATCH": "fail",
+    "UNAVAILABLE": "warn",
+    "STALE": "warn",
+    "UNSUPPORTED": "",
+}
+EXECUTION_MEANING = {
+    "VERIFIED": "pertenencia al cgroup y al namespace comprobada en el instante indicado",
+    "NOT_RUNNING": "la ejecución terminó o no existe",
+    "MISMATCH": "la pertenencia observada no es la registrada",
+    "UNAVAILABLE": "no se pudo leer la evidencia",
+    "STALE": "comprobación anterior: su vigencia no puede garantizarse ahora",
+    "UNSUPPORTED": "este entorno no ofrece cgroups v2 con gestor de usuario",
+}
 
 
 def _when(ts: float | None) -> str:
@@ -165,6 +182,19 @@ def _source_panel(cons: Console, loaded: LoadedSource | None, error: str | None)
             items = [
                 ("Origen", theme.esc(KIND_CHIP[loaded.source.kind].lower())),
                 ("Detalle", theme.esc(loaded.source.detail)),
+                *(
+                    [
+                        (
+                            "Procedencia",
+                            theme.esc(
+                                f"{(loaded.provenance or {}).get('kind')} · "
+                                f"{(loaded.provenance or {}).get('session_id') or 'sin sesión'}"
+                            ),
+                        )
+                    ]
+                    if loaded.provenance and loaded.provenance.get("kind")
+                    else []
+                ),
                 (
                     "Intervalo",
                     theme.esc(f"{_when(interval[0])} → {_when(interval[1])}")
@@ -420,8 +450,60 @@ def _detail(decision: dict[str, Any], loaded: LoadedSource) -> None:
         )
         rows = [[theme.esc(i)] for i in enforcement["impediments"]]
         theme.html_block(theme.table(("Impedimentos y limitaciones",), rows, wrap=True))
-    with st.expander("Traza de evaluación (resultado por regla hasta la ganadora)"):
+    with st.expander("Traza de evaluación (resultado por regla hasta la ganadora)", key="trace"):
         st.json(decision["trace"], expanded=False)
+
+
+def _execution_panel(execution: dict[str, Any]) -> None:
+    """Contexto de ejecución del agente (cgroups v2): registrado frente a observado ahora.
+
+    Solo evidencia: la pertenencia al cgroup no atribuye flujos ni amplía el perímetro de
+    enforcement, que sigue siendo el network namespace.
+    """
+    status = execution["status"]
+    with st.expander(f"Contexto de ejecución · {status}", expanded=False, key="exec-context"):
+        record = execution.get("record") or {}
+        observation = execution.get("observation") or {}
+        process = record.get("process") or {}
+        cgroup = record.get("cgroup") or {}
+        namespace = record.get("network_namespace") or {}
+        recorded = record.get("verification") or {}
+        agent = record.get("agent") or {}
+        rows = [
+            ["Agente configurado", theme.cell(agent.get("name") or "—")],
+            ["Identificador de ejecución", theme.cell(str(record.get("execution_id") or "—"))],
+            [
+                "Estado observado ahora",
+                theme.cell(f"{status} · {execution['reason']}"),
+            ],
+            [
+                "Registrado en el lanzamiento",
+                theme.cell(
+                    f"{recorded.get('status') or '—'} · {recorded.get('observed_at') or '—'}"
+                ),
+            ],
+            ["Cgroup (v2)", theme.cell(str(cgroup.get("path") or "—"))],
+            [
+                "Namespace de red",
+                theme.cell(f"{namespace.get('name') or '—'} · {namespace.get('identity') or '—'}"),
+            ],
+            [
+                "Proceso principal",
+                theme.cell(
+                    f"pid {process.get('pid', '—')} · start {process.get('start_time_ticks', '—')}"
+                ),
+            ],
+            ["Procesos observados", theme.cell(str(observation.get("processes", "—")))],
+            ["Última comprobación", theme.cell(str(observation.get("observed_at") or "—"))],
+        ]
+        theme.html_block(theme.table(("Campo", "Valor"), rows, caption="Contexto de ejecución"))
+        theme.html_block(
+            '<p class="hint">'
+            + theme.esc(EXECUTION_MEANING.get(status, ""))
+            + ". La pertenencia al cgroup acredita el contexto, no la conexión: el enforcement "
+            "sigue aplicándose al network namespace, y dos procesos del mismo namespace "
+            "comparten perímetro.</p>"
+        )
 
 
 def _replay(loaded: LoadedSource, decisions: list[dict[str, Any]]) -> None:
@@ -518,6 +600,7 @@ def render() -> None:
     cfg = cons.cfg
     state.show_flash()
     loaded, error = state.loaded_source(cfg)
+    execution = cons.execution_view()
     ref = st.session_state.get("monitor_ref", "head")
     if ref != "head" and ref not in {h["id"] for h in cons.store.history()}:
         ref = st.session_state["monitor_ref"] = "head"
@@ -528,6 +611,14 @@ def render() -> None:
         [
             theme.chip("MODO MONITOR", "ok"),
             theme.chip(source_chip),
+            *(
+                [theme.chip("LAB_DEMO · LABORATORIO", "warn")]
+                if (loaded and (loaded.provenance or {}).get("kind") == "LAB_DEMO")
+                else []
+            ),
+            theme.chip(
+                f"CONTEXTO {execution['status']}", EXECUTION_TONE.get(execution["status"]) or None
+            ),
             theme.chip("LOOPBACK · SIN PRIVILEGIOS"),
         ],
     )
@@ -547,7 +638,7 @@ def render() -> None:
                 st.rerun()
     decisions = result["decisions"] if result else []
     shown = decisions
-    metrics_slot = st.container()
+    metrics_slot = st.container(key="metrics-traffic")
     left, right = st.columns([1.9, 1])
     with left:
         with st.container(key="panel-traffic"):
@@ -639,6 +730,7 @@ def render() -> None:
             _detail(by_id[detail], loaded)
     if loaded and decisions:
         _replay(loaded, decisions)
+    _execution_panel(execution)
     theme.footer(
         "AIGate · AI-aware Network Security Gateway",
         f"Fuente {loaded.source.label if loaded else '—'} · actualizado "

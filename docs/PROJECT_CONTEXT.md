@@ -76,6 +76,12 @@ AGENTE / HUMANO / AUTOMATIZACIÓN
          MONITORIZACIÓN
 ```
 
+En paralelo al pipeline, desde E9: **cgroups v2 → identidad del grupo de procesos** (quién
+ejecuta), **network namespace → perímetro de red** (por dónde sale y a quién filtra nftables) y
+**Zeek → observación del tráfico** que cruza ese perímetro. La identidad de ejecución es evidencia
+complementaria: no sustituye al perímetro ni atribuye conexiones individuales (`eBPF` queda para
+AIGate v2).
+
 ### 3.1. Responsabilidades
 
 | Componente | Responsabilidad | Estado actual |
@@ -91,6 +97,7 @@ AGENTE / HUMANO / AUTOMATIZACIÓN
 | `scripts/` | Automatización de laboratorio y escenarios. | `lab_session.sh`, `capture_session.sh`, `_write_capture_manifest.py` y `dataset.sh` usados para generar las 44 sesiones del inventario. |
 | `fixtures/` | Prompts, workspace inicial y servidor local de F3. | Implementado y con 3 tests del servidor. |
 | `tests/` | Tests unitarios, de integración, de pipeline, de políticas y de firewall. | 25 tests: 10 de infraestructura, 12 del manifiesto y 3 del fixture local. |
+| `execution/` | Identidad del contexto de ejecución: cgroup v2, proceso, descendientes y namespace. | Implementado (E9): `cgroup.py` (detección, unidades propias, `systemd-run --user --scope`, UID real fuera del userns), `identity.py` (contrato `schema_version: 1` y observación actual por `/proc`), CLI `python -m aigate.execution`. Complementa al namespace; **no** atribuye conexiones. Ver `docs/PROCESS_IDENTITY.md` (D-062, D-063). |
 | `dashboard/` | Consola web: monitorización, gestión de reglas y aplicación verificable. | Implementado (E8, rama `entrega-8-consola-web`): `app.py` (navegación), `traffic.py` y `rules.py` (vistas), `services.py` (única integración con E5/E6/E7.1), `operations.py` (confirmaciones y operaciones persistentes e idempotentes), `verification.py` (sondas fijas y veredicto correlacionado), `theme.py` + `aigate.css` + `static/` (sistema visual Abrigo). `make dashboard`. Propuestas P-35…P-40. Ver `docs/DASHBOARD.md` y `docs/DESIGN_SYSTEM.md`. |
 
 ### 3.2. Invariantes de diseño
@@ -101,6 +108,8 @@ AGENTE / HUMANO / AUTOMATIZACIÓN
 - La política por defecto es `ALLOW + LOG` para tráfico desconocido o no clasificado; `REVIEW` cuando la evidencia es insuficiente; solo se bloquea con regla explícita.
 - El modo `APPLY` requiere privilegios, un namespace de laboratorio autorizado y validaciones explícitas. No se modifican las reglas globales del host.
 - Un PCAP offline no permite bloquear retroactivamente una conexión terminada; la demostración exige repetir una conexión equivalente tras aplicar la regla.
+- El **network namespace** es la frontera de enforcement y **nftables** el mecanismo. Los cgroups solo acreditan identidad de ejecución: no hay reglas por proceso y dos procesos del mismo namespace comparten perímetro (D-063).
+- La consola distingue decisión, regla instalada y bloqueo verificado; también distingue evidencia vigente de histórica y configuración declarada de identidad observada.
 
 ## 4. Stack tecnológico y versiones validadas
 
@@ -243,6 +252,28 @@ Comprobado el 2026-12-01 (recogida principal y verificación de estado):
 - `data/processed/dataset_sessions.tsv` reúne 44 sesiones y 727 flujos `conn`, cifra idéntica a la de `DATASET_CARD.md`.
 - Los 8 controles no tienen manifiesto v1, `logs_sha256` es nulo en los 44 manifiestos y `flow_provenance_counts` está vacío en los 44; la identidad del modelo solo consta en `command.stderr`.
 
+Comprobado el 2026-12-07 (Entrega 9):
+
+- Base integrada `main` = `4f5460695ef4c4e62d986fad499e6c83dd7053be` (merge de E8) con CI verde
+  (run 47844257373); rama de trabajo `entrega-9-validacion-demo`.
+- `bash scripts/ai-gate-launcher.sh` (`make up`) instala y arranca la consola en `127.0.0.1:8501`
+  como usuario ordinario; verificado desde un `git clone` local sin `.venv` ni `var/`, con `/` y
+  `/_stcore/health` a `200` y segunda ejecución idempotente.
+- `python scripts/e9_demo.py prepare` genera la demo pública desde una captura real de laboratorio
+  (veth en `unshare -rnm`, `tcpdump`, `zeek -C`): 1 sesión, 4 flujos, 11 features, `ml: ok` con el
+  bundle instalado; PCAPNG verificado con `editcap` y reproceso.
+- cgroups v2: `cgroup2fs` unificado, gestor de usuario de systemd activo, `systemd 262` (≥ 254,
+  requisito de `--expand-environment=no`); `stat -fc %T /sys/fs/cgroup` → `cgroup2fs`;
+  `/sys/fs/cgroup/cgroup.controllers` → `cpuset cpu io memory hugetlb pids rdma misc`. El scope
+  propio queda en `/user.slice/user-1001.slice/user@1001.service/app.slice/aigate-<id>.scope`.
+- Corpus íntegro: `sanitize_dataset.py verify` → 98 manifiestos v2, 0 fallos.
+- `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough` → `PASS 20/20` con
+  `helper_version` `e4bb55d55e63d4c1` (idéntica a la del helper instalado en `/etc/aigate/enforcer.version`).
+- El host no permite `sudo` sin contraseña desde la sesión del agente; el laboratorio userns no
+  tiene egreso (D-051). Ambas cosas bloquean la validación con un cliente de IA real.
+- `zeek 9.0.1`, `tcpdump 4.99.6`, `nftables 1.1.7`, `iproute2 7.2.0`, `Python 3.14.8` siguen siendo
+  las versiones efectivas; `chromium` disponible para verificación visual.
+
 ## 8. Estado documental
 
 La Entrega 1 se completó según el prompt maestro, pero sus artefactos no están presentes en `docs/`; el contexto disponible es `context/MASTER-PROMPT.md`. No se deben inventar documentos de planificación que no existan.
@@ -251,7 +282,7 @@ La Entrega 2 deja creados `PROJECT_CONTEXT.md`, `PROJECT_STATUS.md`, `DECISIONS.
 
 La sub-entrega 3.1 añade `DATA_CAPTURE.md`, que contiene el diseño experimental completo y **no** datos. El 2026-11-18 el usuario aprobó las propuestas P-01…P-08 y P-10, rechazó P-09 y seleccionó ISCXVPN2016 Non-VPN; esas decisiones están registradas como D-013…D-020 en `DECISIONS.md`.
 
-La recogida del 2026-12-01 añade `DATASET_CARD.md` con datos reales y D-021. La muestra externa ISCXVPN2016 Non-VPN sigue sin obtenerse, por lo que la sub-entrega 3.3 permanece abierta. La Entrega 5 añade `MODEL_CARD.md`; `TEST_PLAN.md` y `DEMO_RUNBOOK.md` siguen sin contenido que documentar hasta las entregas 9 y 10.
+La recogida del 2026-12-01 añade `DATASET_CARD.md` con datos reales y D-021. La muestra externa ISCXVPN2016 Non-VPN sigue sin obtenerse, por lo que la sub-entrega 3.3 permanece abierta. La Entrega 5 añade `MODEL_CARD.md`. La Entrega 8 añadió `DASHBOARD.md` y `DESIGN_SYSTEM.md`. La **Entrega 9** añade `DEMO.md` (runbook de la demo pública, que cubre la función prevista de `DEMO_RUNBOOK.md`), `VALIDATION.md` (capacidades demostradas, evidencias, fallos y límites: cubre la función prevista de `TEST_PLAN.md`) y `PROCESS_IDENTITY.md` (identidad de ejecución por cgroups v2). `docs/evidence/e9/` contiene las evidencias sanitizadas. No se crean documentos de planificación adicionales.
 
 ## 9. Documentos relacionados
 
@@ -260,6 +291,10 @@ La recogida del 2026-12-01 añade `DATASET_CARD.md` con datos reales y D-021. La
 - `docs/DATA_CAPTURE.md` — diseño experimental del dataset (Entrega 3): clientes, costes, aislamiento, captura, escenarios, etiquetado, manifiestos y riesgos.
 - `docs/DATA_PROCESS.md` — pasos reproducibles desde las capturas aceptadas hasta el artefacto de features (cierre de E3 y Entrega 4) y el modelo (Entrega 5, §12): `sanitize_dataset.py`, `make features`, `make train`, inferencia y verificación.
 - `docs/MODEL_CARD.md` — modelo de E5: protocolo, métricas, D-036, proveedor no visto, limitaciones y contrato para E6.
+- `docs/DASHBOARD.md` — consola web E8: arquitectura, fuentes, reglas, simulación, aplicación y pruebas.
+- `docs/DEMO.md` — demo pública E9 desde captura real: requisitos, comando, artefactos y límites.
+- `docs/VALIDATION.md` — E9: qué está demostrado, con qué evidencia, fallos corregidos y condiciones de validez.
+- `docs/PROCESS_IDENTITY.md` — cgroups v2: contrato de identidad, estados, operación y relación con el enforcement.
 - `docs/POLICY.md` — motor de políticas de E6: reglas, precedencia, evidencia y ámbito, aplicabilidad para E7, simulación, revisiones y CLI; aplicación E7/E7.1 (§10) y su consumo desde la consola (§11).
 - `docs/DASHBOARD.md` — consola web E8: arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación, pruebas y limitaciones.
 - `docs/DESIGN_SYSTEM.md` — identidad visual «Abrigo burdeos»: texturas originales y hashes, tokens, superficies, estados, contraste, anchos y selectores de Streamlit.

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-import multiprocessing
+import json
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -58,21 +60,34 @@ def test_double_confirm_and_rerun_send_once(journal) -> None:
     assert len(journal.operations()) == 1
 
 
-def _consume(root: str, conf_id: str, out) -> None:
-    out.put(Journal(root).consume(conf_id)[1])
+#: Dos procesos **de sistema** compiten por consumir la misma confirmación. Se usa
+#: ``subprocess`` y no ``multiprocessing`` para que la prueba no dependa de la maquinaria de
+#: ``spawn`` (reimportación del módulo de test, hilo que vacía la cola al salir), que bajo carga
+#: producía fallos intermitentes sin ninguna relación con el producto.
+_CONSUME = (
+    "import json, sys\n"
+    "from aigate.dashboard.operations import Journal\n"
+    "print(json.dumps(Journal(sys.argv[1]).consume(sys.argv[2])[1]))\n"
+)
 
 
 def test_concurrent_processes_consume_a_confirmation_once(journal) -> None:
     conf = journal.prepare("cleanup", "lab-agent", request_for(), {})
-    ctx = multiprocessing.get_context("spawn")
-    out = ctx.Queue()
-    procs = [ctx.Process(target=_consume, args=(str(journal.root), conf["id"], out)) for _ in "ab"]
-    for p in procs:
-        p.start()
-    created = sorted(out.get(timeout=30) for _ in procs)
-    for p in procs:
-        p.join(timeout=30)
-    assert created == [False, True]
+    procs = [
+        subprocess.Popen(
+            [sys.executable, "-c", _CONSUME, str(journal.root), conf["id"]],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for _ in "ab"
+    ]
+    results = []
+    for proc in procs:
+        out, err = proc.communicate(timeout=60)
+        assert proc.returncode == 0 and not err.strip(), err
+        results.append(json.loads(out))
+    assert sorted(results) == [False, True]  # exactamente una creación de la operación
     assert len(journal.operations()) == 1
 
 
