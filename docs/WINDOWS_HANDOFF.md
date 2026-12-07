@@ -6,6 +6,8 @@ el punto de reanudación: arquitectura, decisiones, comandos, qué está impleme
 acreditar.
 
 - Rama: `feature/windows-portability` (base `e14ac1b`, `entrega-9-validacion-demo`).
+- Commits: `5821ce0` (código y pruebas), `96b7143` (documentación).
+- Pull request: [#10](https://github.com/0xAnbu/AI-Gate/pull/10) (abierto, sin merge).
 - Objetivo de la plataforma: **Windows 11 x86-64**, Python ≥ 3.14, solo biblioteca estándar para
   las capas del sistema (sin dependencias nuevas).
 
