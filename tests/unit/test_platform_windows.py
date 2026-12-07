@@ -73,6 +73,8 @@ def test_trust_problem_rejects_a_symlink(tmp_path) -> None:
 
 @pytest.mark.parametrize("mode", [0o660, 0o606, 0o666])
 def test_trust_problem_rejects_group_or_world_writable(tmp_path, mode) -> None:
+    if sys.platform == "win32":  # pragma: no cover - Windows no tiene bits de grupo/mundo
+        pytest.skip("el modo POSIX no existe en Windows: allí la privacidad es la ACL")
     path = tmp_path / "bundle.bin"
     path.write_text("x")
     path.chmod(0o600)
