@@ -258,6 +258,27 @@ Todo con `.venv` (Python 3.14.8) en Linux:
 Lo que **no** se ha ejecutado: nada de Windows. No hay VM, WSL, Docker ni host Windows; tampoco
 privilegios durante el desarrollo.
 
+### 5.1. Lo que enseñó el runner `windows-latest`
+
+El primer push ejecutó por primera vez el código en Windows real (GitHub Actions). Encontró cuatro
+defectos que ninguna prueba con dobles podía ver, todos arreglados y con prueba:
+
+1. `winproc.sid_to_string` envolvía un `c_void_p` en otro → `TypeError: cannot be converted to
+   pointer` en **toda** comprobación de confianza (ACL del bundle, de la configuración y del estado).
+2. `winproc._token_sid` leía el búfer de `TOKEN_USER` como si fuera un SID; ese búfer empieza con
+   un puntero al SID → `WinError 1337`.
+3. `ctypes.wintypes` no expone `SECURITY_ATTRIBUTES` ni `OVERLAPPED` en Python 3.14: el servidor y
+   el transporte del Named Pipe fallaban al cargar la API. Ahora se declaran en `winpipe.py`.
+4. Las CLI con salida JSON (`ensure_ascii=False`) abortaban con `UnicodeEncodeError` en consola
+   cp1252 al imprimir un `→`: `platform.enable_utf8_stdio()` al arrancar cada una.
+
+También aparecieron supuestos POSIX en las pruebas (bits del modo, `os.getuid()` en la rama POSIX
+de `platform`, decodificación cp1252 del stdout de las CLI, cadenas con acentos). Todo corregido:
+las pruebas piden UTF-8 explícito, la privacidad se comprueba con `platform.trust_problem` y los
+laboratorios de Linux se declaran como tales. En Windows, los ficheros del `runner` pertenecen a
+Administradores (propietario por defecto del token), así que la confianza sin privilegios acepta ese
+propietario y sigue rechazando escritura de principios amplios.
+
 ## 6. Funcionalidades no validadas
 
 Todo lo que exige Windows real sigue `UNVERIFIED`:
