@@ -26,6 +26,7 @@
 /* ---- Fondo general: tejido rosado oscurecido, fijo (prototipo .app) -------------------- */
 [data-testid="stApp"] {
   color: var(--ink);
+  font-size: 14px;
   font-family: var(--font);
   background-color: #17090d;
   background-image: linear-gradient(115deg, #100509c9, #240c14b8 48%, #100509d9), var(--rose);
@@ -89,7 +90,8 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
   border: 1px solid #d997aa88; border-radius: 12px; box-shadow: 0 5px 16px #0c0207aa, inset 0 0 12px #f6a0ad18;
   --fabric: var(--rose); --scale: 330px; --pos: 86% 22%; --shade: #6f183638; --shade2: #2e08118c;
 }
-.brandmark .ic { color: #ffe0e7; filter: drop-shadow(0 1px 3px #34000d); }
+.brandmark .ic {
+  width: 18px; height: 18px; color: #ffe0e7; filter: drop-shadow(0 1px 3px #34000d); }
 .brandname { font-size: 24px; letter-spacing: -1.3px; font-weight: 800; line-height: 1; }
 .brand small { display: block; color: #e6c6cf; font-size: 10px; letter-spacing: 1.6px; margin-top: 7px; }
 .nav-label { font-size: 10.5px; letter-spacing: 1.9px; text-transform: uppercase; font-weight: 700; color: #e0bcc6; margin: 10px 12px 6px; }
@@ -110,6 +112,7 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 [data-testid="stSidebar"] [data-testid="stPageLink"] p { font-size: 14px; color: inherit; font-weight: 550; }
 [data-testid="stLayoutWrapper"]:has(> .st-key-sidebar-bottom), .st-key-sidebar-bottom { margin-top: auto; }
 .node {
+  padding: 12px;
   padding: 12px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 12px;
   --fabric: var(--rose); --scale: 480px; --pos: 11% 72%; --shade: #220710b8; --shade2: #1a070ae0;
 }
@@ -122,11 +125,12 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 .version { margin: 10px 4px 0; text-align: center; color: #cfa7b3; font-size: 10px; letter-spacing: .8px; }
 
 /* ---- Barra superior y cabecera (prototipo .topbar / .hero) ------------------------------ */
-.topbar { height: 62px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #d28ba42b; gap: 12px; margin-bottom: 4px; }
+.topbar { height: 62px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #d28ba42b; gap: 12px; margin-bottom: 16px; }
 .crumb { display: flex; align-items: center; gap: 8px; color: #e0bcc7; font-size: 12.5px; }
 .crumb strong { color: #f8e3e9; font-weight: 600; }
 .top-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; justify-content: flex-end; }
 .chip {
+  line-height: 1.2;
   display: inline-flex; align-items: center; gap: 7px; font-size: 10.5px; font-weight: 650; letter-spacing: .25px; white-space: nowrap;
   padding: 6px 10px; border: 1px solid #dca2b343; border-radius: 7px;
   background-image: linear-gradient(#220910b8, #220910b8), var(--rose); background-size: 100%, 380px; background-position: center, 77% 84%;
@@ -139,7 +143,7 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
   background-image: linear-gradient(90deg, #1d070de0 0%, #2c0915a0 49%, #24071336 100%), linear-gradient(0deg, #19070d91, transparent), var(--cloth);
   background-size: 100% 100%, 100% 100%, cover; background-position: center, center, 50% 39%;
 }
-.eyebrow { display: flex; align-items: center; gap: 8px; font-size: 10.5px; font-weight: 750; letter-spacing: 2px; text-transform: uppercase; color: #efbfcc; }
+.eyebrow { display: flex; align-items: center; gap: 8px; font-size: 10.5px; font-weight: 750; letter-spacing: 2px; text-transform: uppercase; color: #efbfcc; line-height: 1.2; }
 .eyebrow::before { content: ''; height: 1px; width: 20px; background: #efbfcc; }
 .hero-title { font-size: 34px; line-height: 1.14; margin: 10px 0 6px; font-weight: 760; letter-spacing: -1.25px; }
 .hero-sub { margin: 0; color: #ecd2da; font-size: 13px; max-width: 640px; line-height: 1.5; text-shadow: 0 1px 2px #1a0309; }
@@ -172,6 +176,7 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 .metric-bottom .trend { white-space: normal; text-align: right; }
 .metric .number.textcloth { background-image: linear-gradient(115deg, #fff4f7e0, #ffd6e0d0), var(--rose); }
 .metric-note, .trend {
+  line-height: 1.3;
   font-size: 11px; color: #ffe9ee; margin-top: 7px; display: inline-block;
   background: #2a050ea8; border-radius: 5px; padding: 2px 6px; text-shadow: 0 1px 2px #1a0005;
 }
@@ -190,15 +195,15 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
   border-bottom: 1px solid var(--line);
   background-image: linear-gradient(90deg, #3b0d1a8c, #1d080fc4), var(--rose); background-size: 100% 100%, 790px; background-position: center, var(--hp, 71% 21%);
 }
-.panel-head h2, .panel-head h3 { margin: 0; padding: 0; font-size: 17px; letter-spacing: -.3px; font-weight: 720; }
-.panel-head p { margin: 5px 0 0; color: #e2c0ca; font-size: 11.5px; }
+.panel-head h2, .panel-head h3 { margin: 0; padding: 0; font-size: 17px; letter-spacing: -.3px; font-weight: 720; line-height: 1.2; }
+.panel-head p { margin: 5px 0 0; color: #e2c0ca; font-size: 11.5px; line-height: 1.35; }
 .panel-head .tools { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 [class*="st-key-panel-side"] .panel-head { --hp: 17% 69%; }
 [class*="st-key-panel-policy"] .panel-head { --hp: 90% 88%; }
 [class*="st-key-panel-events"] .panel-head { --hp: 45% 88%; }
-.section-title { font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #ecc6d1; margin: 6px 0 2px; }
+.section-title { font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #ecc6d1; margin: 4px 0 0; }
 .muted { color: var(--muted); font-size: 12px; }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 12.5px; margin: 4px 0; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 12.5px; margin: 0; }
 .kv dt { color: #dcb6c1; } .kv dd { margin: 0; color: #f8e6eb; word-break: break-word; }
 .kv code { font-size: 11.5px; }
 .empty {
@@ -216,10 +221,12 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 .tablewrap { overflow-x: auto; margin: 0 -16px; max-height: 560px; overflow-y: auto; }
 .tablewrap table { width: 100%; border-collapse: collapse; white-space: nowrap; font-size: 12px; text-align: left; color: #f6e2e8; }
 .tablewrap th {
+  line-height: normal;
   position: sticky; top: 0; z-index: 1; font-size: 10px; letter-spacing: .65px; text-transform: uppercase; color: #e6c3cd; font-weight: 700;
   background: #2c0f1bf2;
 }
-.tablewrap th, .tablewrap td { padding: 10px 12px; border-bottom: 1px solid #c8899c26; }
+.tablewrap th, .tablewrap td {
+  line-height: normal; padding: 10px 12px; border-bottom: 1px solid #c8899c26; }
 .tablewrap th:first-child, .tablewrap td:first-child { padding-left: 17px; }
 .tablewrap td:last-child, .tablewrap th:last-child { padding-right: 17px; }
 .tablewrap tbody tr {
@@ -235,10 +242,11 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 .tablewrap table.wrap { white-space: normal; }
 .tablewrap table.wrap td { overflow-wrap: anywhere; vertical-align: top; }
 .tablewrap .stack { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-.tablefoot { display: flex; justify-content: space-between; color: #dab3bf; font-size: 11.5px; padding-top: 8px; }
+.tablefoot { display: flex; justify-content: space-between; gap: 10px; color: #dab3bf; font-size: 11.5px; }
 
 /* ---- Badges de estado: color + texto + icono (prototipo .badge) ------------------------ */
 .badge {
+  line-height: 1.2;
   display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 3px 7px; font-size: 10.5px; font-weight: 750; letter-spacing: .3px;
   border: 1px solid #f3a5b850; color: #ffd6de;
   background-image: linear-gradient(#5e142d70, #320b17b0), var(--rose); background-size: 100%, 220px; background-position: center, 70% 22%;
@@ -278,21 +286,60 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
   border-color: #e5c4a0c0 !important; box-shadow: 0 0 0 1px #e5c4a040, 0 4px 15px #1a000a80, inset 0 1px 0 #ffd9b040;
   --buttonshade: #8a3f2a55; --buttonshade2: #4a1a1488;
 }
-[data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div, [data-testid="stNumberInputContainer"] {
-  border-radius: 8px !important; border: 1px solid #cc90a055 !important;
+/* Campos: en Streamlit 1.67 los widgets se pintan con react-aria (`[role="group"]`,
+ * `label[data-testid="stWidgetLabel"]`, `[data-testid="stNumberInputContainer"]`), no con BaseWeb.
+ * Las medidas copian el prototipo (.inp/.sel): 40 px de alto, padding 8/11, radio 8 y el mismo
+ * degradado textil sobre --rose. */
+[data-testid="stSelectbox"] [role="group"],
+[data-testid="stMultiSelect"] [role="group"],
+[data-testid="stTextInput"] [role="group"],
+[data-testid="stTextArea"] [role="group"],
+[data-testid="stNumberInput"] [data-testid="stNumberInputContainer"],
+[data-testid="stDateInput"] [role="group"] {
+  min-height: 40px; border-radius: 8px !important; border: 1px solid #cc90a055 !important;
+  background-color: #1b0a10 !important;
   background-image: linear-gradient(#17070cdd, #17070cdd), var(--rose) !important;
-  background-size: 100%, 530px !important; background-position: center, 24% 80% !important; background-color: #1b0a10 !important;
+  background-size: 100%, 530px !important; background-position: center, 24% 80% !important;
 }
-[data-baseweb="input"] > div, [data-baseweb="base-input"], [data-baseweb="textarea"] > div, [data-testid="stNumberInputContainer"] > div { background: transparent !important; }
-[data-baseweb="input"]:focus-within, [data-baseweb="select"] > div:focus-within, [data-baseweb="textarea"]:focus-within { border-color: #edb3c2 !important; box-shadow: 0 0 0 1px #edb3c2; }
+[data-testid="stSelectbox"] [role="group"]:focus-within,
+[data-testid="stMultiSelect"] [role="group"]:focus-within,
+[data-testid="stTextInput"] [role="group"]:focus-within,
+[data-testid="stTextArea"] [role="group"]:focus-within,
+[data-testid="stNumberInput"] [data-testid="stNumberInputContainer"]:focus-within {
+  border-color: #edb3c2 !important; box-shadow: 0 0 0 1px #edb3c2;
+}
+[data-testid="stSelectbox"] input, [data-testid="stMultiSelect"] input,
+[data-testid="stTextInput"] input, [data-testid="stNumberInput"] input {
+  font-size: 14px !important; color: #f8e6eb !important;
+}
+[data-testid="stSelectbox"] [role="group"], [data-testid="stMultiSelect"] [role="group"] { padding-left: 11px; padding-right: 6px; }
+[data-testid="stTextInput"] [role="group"] { padding-left: 11px; padding-right: 11px; }
+[data-testid="stNumberInput"] [data-testid="stNumberInputContainer"] { padding: 0 6px 0 11px; }
+[data-testid="stNumberInputStepDown"], [data-testid="stNumberInputStepUp"] {
+  min-height: 24px; height: 24px; width: 24px; border: none !important; background: transparent !important; box-shadow: none !important;
+}
+[data-testid="stNumberInputStepDown"] svg, [data-testid="stNumberInputStepUp"] svg { width: 14px; height: 14px; }
 input, textarea { color: #f8e6eb !important; caret-color: #f2b5c6; }
 input::placeholder, textarea::placeholder { color: #c99fac !important; }
-[data-testid="stWidgetLabel"] p, label p { color: #f2d7df !important; font-size: 12.5px !important; font-weight: 600 !important; }
+[data-testid="stWidgetLabel"] { min-height: 0; margin-bottom: 2px; }
+[data-testid="stWidgetLabel"] p, label p { color: #f2d7df !important; font-size: 12.5px !important; font-weight: 600 !important; line-height: 1.2 !important; }
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p, .stCaption { color: #dcbbc5 !important; font-size: 12px !important; }
-[data-baseweb="popover"] [role="listbox"], [data-baseweb="menu"] { background: #23101a !important; border: 1px solid #c7859655; }
-[data-baseweb="popover"] li[aria-selected="true"], [data-baseweb="menu"] li:hover { background: #4a1a2a !important; }
-[data-baseweb="tag"] { background: #5e142d !important; border: 1px solid #f3a5b850; }
+/* Desplegables y etiquetas del multiselect (react-aria) */
+[role="listbox"] { background: #23101a !important; border: 1px solid #c7859655; border-radius: 9px; padding: 4px; }
+[role="option"] { font-size: 13px; border-radius: 6px; }
+[role="option"]:hover, [role="option"][data-focused="true"] { background: #4a1a2a !important; }
+[role="option"][aria-selected="true"] { background: #5e142d !important; }
+[data-testid="stMultiSelect"] [role="group"] > div > span,
+[data-testid="stMultiSelectTag"], [data-baseweb="tag"] {
+  background: #5e142d !important; border: 1px solid #f3a5b850 !important; border-radius: 6px !important;
+  font-size: 12px !important; padding: 2px 4px 2px 8px !important;
+}
 [data-testid="stCheckbox"] label span, [data-baseweb="checkbox"] > div:first-child { border-color: #d899ae8c; }
+/* Botones: medidas del prototipo (.btn) */
+[data-testid="stButton"] button[data-testid^="stBaseButton-"] {
+  padding: 9px 14px !important; font-size: 13px !important; line-height: 1.2 !important;
+}
+[data-testid="stButton"] button[data-testid^="stBaseButton-"] p { font-size: 13px !important; line-height: 1.2; }
 /* Segmentos / pestañas (prototipo .segments) */
 [data-testid="stTabs"] [role="tablist"] {
   gap: 4px; border: 1px solid #d08da044; padding: 4px; border-radius: 9px; background: #13060bc0; flex-wrap: wrap;
@@ -520,4 +567,16 @@ div[role="dialog"] h2, div[role="dialog"] [data-testid="stHeading"] h2 { font-si
 }
 
 /* Anfitrión del motor de tutoriales: invisible y fuera del flujo (mantiene vivo el iframe). */
-.st-key-tour-host { position: absolute !important; left: -10000px; top: 0; width: 1px; height: 1px; overflow: hidden; }
+/* `fixed` en vez de un desplazamiento negativo: un `left:-10000px` amplía el área desplazable
+ * del documento (barra horizontal y capturas desalineadas). */
+.st-key-tour-host { position: fixed !important; left: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+
+/* ---- Filas de controles como el prototipo (.row / .field) ------------------------------- */
+/* El replay es una fila única: botones con ancho natural y el campo de velocidad creciendo. */
+.st-key-replay-row { align-items: flex-end !important; }
+.st-key-replay-row [data-testid="stButton"] { flex: 0 0 auto; width: auto; }
+.st-key-replay-row [data-testid="stButton"] button { width: auto !important; }
+.st-key-replay-row [data-testid="stSelectbox"] { flex: 1 1 160px; min-width: 160px; }
+.st-key-replay-row [data-horizontal] { gap: 10px !important; }
+/* Página: control compacto junto al inspector de evento. */
+.st-key-t_page { max-width: 118px; }

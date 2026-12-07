@@ -146,10 +146,19 @@ actualiza Streamlit, repetir el recorrido visual de `docs/DASHBOARD.md` §10.
 | `stSidebar`, `stSidebarContent`, `stSidebarUserContent`, `stSidebarHeader`, `stSidebarCollapseButton`, `stSidebarResizer`, `stLayoutWrapper` | Menú lateral fijo de 238 px y tarjeta inferior |
 | `stPageLink`, `stPageLink-NavLink` + `.st-key-nav-active-*` | Navegación con estado activo |
 | `.st-key-<clave>` | Superficies con controles reales dentro (paneles, cabecera, acciones de red) |
-| `stBaseButton-*` | Botones textiles |
-| `[data-baseweb=input|textarea|select|base-input|popover|menu|tag|checkbox]`, `stNumberInputContainer`, `stWidgetLabel`, `stCaptionContainer` | Campos y etiquetas |
+| `stBaseButton-*`, `stButton` | Botones textiles (38 px de alto, 9/14 de relleno, 13 px) |
+| `stSelectbox [role=group]`, `stMultiSelect [role=group]`, `stTextInput [role=group]`, `stNumberInputContainer`, `stWidgetLabel` | Campos: 40 px de alto, radio 8, mismo degradado textil que el prototipo; etiquetas de 12,5 px |
+| `stNumberInputStepDown`, `stNumberInputStepUp` | Flechas del campo numérico reducidas (24 px) para que el control mida 40 px |
+| `[role=listbox]`, `[role=option]` | Desplegables y opciones (react-aria) |
+| `stMultiSelect [role=group] > div > span`, `stMultiSelectTag` | Etiquetas del multiselect |
 | `stTabs [role=tablist]`, `stTab` | Pestañas segmentadas |
 | `stExpander`, `stAlertContainer`, `stAlertContent*`, `stJson`, `stCode`, `stForm`, `stFileUploaderDropzone`, `stDialog`, `div[role=dialog]`, `stToast`, `stButtonGroup` | Resto de componentes |
+
+Los campos de Streamlit 1.67 se pintan con **react-aria** (`[role=group]`, `label[data-testid=stWidgetLabel]`,
+`[data-testid=stNumberInputContainer]`), no con BaseWeb: las reglas `[data-baseweb=…]` de E8 quedaron
+muertas y se sustituyeron por sus equivalentes (2026-12-07). Al actualizar Streamlit hay que
+volver a comprobar las medidas (alto de campo 40 px, botón 38 px, etiqueta 12,5 px) porque la
+maqueta del prototipo depende de ellas.
 
 Decisiones de implementación: tablas como HTML del prototipo (`theme.table`) para conservar filas
 textiles e insignias, con selección por `selectbox` y paginación (`st.dataframe` dibuja en canvas y

@@ -168,6 +168,23 @@ make check && .venv/bin/python -m pytest -q tests/unit/test_dashboard_tour.py
 .venv/bin/python scripts/tour_browser_check.py    # 24/24 y capturas en docs/evidence/tour/
 ```
 
+## CORRECCIÓN VISUAL RESPECTO A LA DEMO (2026-12-07)
+
+La consola se había separado de la maqueta `docs/demo/AIGate-e8-interactive.html`: las reglas de
+campos de E8 usaban selectores **BaseWeb** que Streamlit 1.67 ya no emite (pinta react-aria),
+así que los controles volvían a los tamaños por defecto (16 px de base, campos de 68 px, botones
+de 42 px y a todo el ancho) y la fila del replay quedaba en columnas en vez de una sola línea.
+
+Corregido: base tipográfica 14 px; campos de 40 px con el degradado y el radio del prototipo sobre
+`[role=group]` / `stNumberInputContainer`; botones de 38 px con 13 px de texto; etiquetas de 12,5 px;
+replay en una fila (`st.container(horizontal=True)`) con los botones primero y «Velocidad» al final;
+paginador oculto cuando hay una sola página; alto de fila de tabla 58 px y `th` 32 px; interlineados
+de chips, insignias y cabeceras de panel; `.st-key-tour-host` pasa a `position: fixed` (el
+desplazamiento negativo ampliaba el área desplazable del documento).
+
+Comprobado: medidas en Chromium equivalentes a la demo (campo 40, botón 38, chip 27, `td` 59,
+`panel-head` 70) y **tutorial 25/25** en `scripts/tour_browser_check.py`; suite completa 377 passed.
+
 ## COMANDOS Y RESULTADOS (ciclo E9)
 
 | Comando | Procedencia | Resultado |
