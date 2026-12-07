@@ -1114,6 +1114,26 @@ deberá demostrar que un proceso en el rol del agente no puede ejercer ni modifi
 ---
 
 
+## Resoluciones de E9 (2026-12-07)
+
+Base: `main` en `4f5460695ef4c4e62d986fad499e6c83dd7053be` (merge de E8, CI verde: run
+47844257373). Las decisiones siguientes **proceden del usuario** en el prompt de E9 (§4.3, §8)
+o son consecuencia técnica directa y verificada; no se aprueba nada más.
+
+| Decisión | Origen y resolución | Alcance, consecuencias y límites |
+|---|---|---|
+| D-061 | P-42 · aprobada en el prompt de E9 | **E9.1 forma parte de E9** y no se cierra E9 sin ella: instalación y arranque con un único comando documentado, consola en loopback como usuario ordinario, sin privilegios en la operación habitual. El siguiente ciclo es **E10** (publicación y defensa). |
+| D-062 | P-43 · aprobada en el prompt de E9 (`CGROUPS_DONE`) | **cgroups v2 obligatorio en E9**, como identidad del grupo de procesos: unidades transitorias del gestor de usuario (`systemd-run --user --scope --collect --expand-environment=no`), sin privilegios nuevos, sin tocar permisos de `/sys/fs/cgroup`, sin cuotas de recursos y sin un segundo gestor del subárbol. Contrato versionado `schema_version: 1` (`docs/PROCESS_IDENTITY.md`). `--expand-environment=no` es obligatorio: sin él systemd expande variables y convierte `$$` en `$`, corrompiendo el argv del agente (defecto reproducido y corregido en E9). Requiere systemd ≥ 254; si falta, `UNSUPPORTED` y el producto sigue operando por namespace. |
+| D-063 | P-44 · consecuencia de D-049 y D-062 | Los **network namespaces siguen siendo la frontera efectiva** de enforcement y **nftables el mecanismo de aplicación**. cgroups añade identidad de ejecución, no selectores nuevos: no se crean reglas por cgroup/PID, no se rellena el PID de los eventos Zeek y no se afirma que un cgroup permita bloquear un proceso concreto. Dos procesos del mismo namespace comparten perímetro aunque estén en scopes distintos. |
+| D-064 | P-45 · consecuencia de D-051 y de §4.4 del prompt | La **demo pública** (`LAB_DEMO`) se genera localmente desde una captura real de laboratorio y vive en un directorio propio ignorado por Git; nunca se mezcla con el corpus privado, ni con sus manifiestos, etiquetas, métricas o inventario, y **no exige ML**: sin bundle compatible la demo funciona y lo dice. No se entrena un modelo para aparentar detección. |
+| D-065 | P-46 · consecuencia de D-047 | El **instalador de un comando** prepara dependencias, entorno virtual, almacenes y datos de demo, y arranca Streamlit como usuario ordinario; no usa sudo, no aplica reglas y no modifica el firewall del host. La **preparación privilegiada del laboratorio** sigue siendo un paso administrativo separado desde un clon revisado bajo custodia de root (D-047, `docs/HANDOFF.md`). |
+| D-066 | P-47 · reafirmación de la decisión estratégica del maestro §4 | El **ML conserva función complementaria**: informa la decisión, nunca invoca el firewall. **eBPF y la correlación eBPF–Zeek quedan reservados para AIGate v2**, junto con la atribución individual de conexiones a procesos; en E9 no se implementan ni se dejan dependencias, servicios vacíos ni APIs especulativas. |
+
+**Reconciliación de propuestas (E9-C09).** P-26–P-40 están resueltas por D-047–D-060; P-30
+sustituida. **P-41 sigue pendiente y fuera de E9**: separar la autoridad del operador y del
+agente no se ha aprobado ni implementado. No se registra ninguna aprobación adicional: los
+puntos que E9 no puede decidir por sí mismo se listan como pendientes en `docs/HANDOFF.md`.
+
 ## Decisiones pendientes
 
 Estas decisiones **no** se han tomado y requieren revisión o aprobación:

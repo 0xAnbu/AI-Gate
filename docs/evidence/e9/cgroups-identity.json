@@ -1,0 +1,66 @@
+{
+  "evidence": "cgroups-identity",
+  "entrega": "E9 bloque B (cgroups v2)",
+  "procedencia": "kernel real, namespace de usuario (unshare -rnm --fork), systemd 262, cgroup v2 unificado",
+  "comando": "unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh",
+  "fecha": "2026-12-07",
+  "entorno": {
+    "cgroup_fs": "cgroup2fs",
+    "gestor": "systemd user manager (systemctl --user is-system-running = running)",
+    "uid_dentro_del_userns": 0,
+    "uid_map": "0 1001 1",
+    "cgroup_del_proceso": "/user.slice/user-1001.slice/user@1001.service/app.slice/aigate-<id>.scope"
+  },
+  "casos": [
+    {
+      "id": "CG01",
+      "caso": "disponibilidad de cgroups v2",
+      "resultado": "PASS",
+      "detalle": "detect(): unified=True, user_manager=True, systemd_run=True, systemd 262 (>=254)"
+    },
+    {
+      "id": "CG02",
+      "caso": "lanzamiento de un agente autorizado",
+      "resultado": "PASS",
+      "detalle": "scope a vigente: VERIFIED, motivo pid_scope_netns_verified, 4 procesos en el cgroup propio"
+    },
+    {
+      "id": "CG03",
+      "caso": "descendientes dentro del grupo",
+      "resultado": "PASS",
+      "detalle": "el scope a incluye el proceso principal y sus descendientes (subshell + sleep)"
+    },
+    {
+      "id": "CG04",
+      "caso": "proceso externo",
+      "resultado": "PASS",
+      "detalle": "un sleep lanzado fuera de todo scope no aparece en los miembros de a ni de b"
+    },
+    {
+      "id": "CG05",
+      "caso": "otro cgroup en el mismo namespace",
+      "resultado": "PASS",
+      "detalle": "a (4 procesos) y b (2 procesos) comparten net:[4026532946] y tienen listas de miembros disjuntas; ambos VERIFIED por separado"
+    },
+    {
+      "id": "CG09",
+      "caso": "proceso desaparecido",
+      "resultado": "PASS",
+      "detalle": "tras terminar, la misma consulta devuelve NOT_RUNNING sin reutilizar el estado registrado"
+    },
+    {
+      "id": "CG10",
+      "caso": "limpieza",
+      "resultado": "PASS",
+      "detalle": "--collect retira la unidad; no se detuvo ninguna unidad ajena (stop solo deriva aigate-<id>.scope)"
+    }
+  ],
+  "observado": {
+    "verify-a": "VERIFIED · 4 procesos · cgroup aigate-0a55b6dd1065ac2d.scope",
+    "verify-b": "VERIFIED · 2 procesos · cgroup aigate-c9a9ccfb3dc659da.scope",
+    "after-a": "NOT_RUNNING · el proceso principal ya no existe",
+    "codigos_de_salida": "a_exit=0 b_exit=0 launch_a=0 launch_b=0 after_a=1"
+  },
+  "pendiente": "no se ejecutó con un cliente de IA real (ver docs/VALIDATION.md)",
+  "sanitizado": "sin PID concretos, sin líneas de comandos, sin rutas personales fuera del checkout"
+}

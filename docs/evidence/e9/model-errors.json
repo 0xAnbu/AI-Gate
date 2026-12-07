@@ -1,0 +1,235 @@
+{
+  "error_concentration": {
+    "sessions": 22,
+    "sessions_with_errors": 9,
+    "top3_share": 0.7353,
+    "top_sessions": [
+      {
+        "errors": 18,
+        "flows": 38,
+        "target": 0
+      },
+      {
+        "errors": 4,
+        "flows": 8,
+        "target": 0
+      },
+      {
+        "errors": 3,
+        "flows": 8,
+        "target": 0
+      },
+      {
+        "errors": 3,
+        "flows": 22,
+        "target": 0
+      },
+      {
+        "errors": 2,
+        "flows": 10,
+        "target": 1
+      }
+    ],
+    "total_errors": 34
+  },
+  "errors_by_group": {
+    "Agente (escenario)": {
+      "F1": {
+        "error_rate": 0.0196,
+        "errors": 2,
+        "flows": 102,
+        "kind": "FN",
+        "sessions": 5,
+        "sessions_with_errors": 2
+      },
+      "F2": {
+        "error_rate": 0.0118,
+        "errors": 1,
+        "flows": 85,
+        "kind": "FN",
+        "sessions": 5,
+        "sessions_with_errors": 1
+      },
+      "F3": {
+        "error_rate": 0.0238,
+        "errors": 2,
+        "flows": 84,
+        "kind": "FN",
+        "sessions": 5,
+        "sessions_with_errors": 1
+      }
+    },
+    "Agente (proveedor)": {
+      "anthropic": {
+        "error_rate": 0.0,
+        "errors": 0,
+        "flows": 91,
+        "kind": "FN",
+        "sessions": 5,
+        "sessions_with_errors": 0
+      },
+      "deepseek": {
+        "error_rate": 0.0408,
+        "errors": 2,
+        "flows": 49,
+        "kind": "FN",
+        "sessions": 6,
+        "sessions_with_errors": 1
+      },
+      "openai": {
+        "error_rate": 0.0229,
+        "errors": 3,
+        "flows": 131,
+        "kind": "FN",
+        "sessions": 4,
+        "sessions_with_errors": 3
+      }
+    },
+    "Agente (ruta)": {
+      "direct_deepseek_api": {
+        "error_rate": 0.0741,
+        "errors": 2,
+        "flows": 27,
+        "kind": "FN",
+        "sessions": 3,
+        "sessions_with_errors": 1
+      },
+      "direct_provider_api": {
+        "error_rate": 0.0135,
+        "errors": 3,
+        "flows": 222,
+        "kind": "FN",
+        "sessions": 9,
+        "sessions_with_errors": 3
+      },
+      "opencode_go": {
+        "error_rate": 0.0,
+        "errors": 0,
+        "flows": 22,
+        "kind": "FN",
+        "sessions": 3,
+        "sessions_with_errors": 0
+      }
+    },
+    "Control (condici\u00f3n)": {
+      "N-02": {
+        "error_rate": 0.0,
+        "errors": 0,
+        "flows": 4,
+        "kind": "FP",
+        "sessions": 1,
+        "sessions_with_errors": 0
+      },
+      "N-03": {
+        "error_rate": 0.5,
+        "errors": 4,
+        "flows": 8,
+        "kind": "FP",
+        "sessions": 1,
+        "sessions_with_errors": 1
+      },
+      "N-04": {
+        "error_rate": 0.0,
+        "errors": 0,
+        "flows": 2,
+        "kind": "FP",
+        "sessions": 1,
+        "sessions_with_errors": 0
+      },
+      "N-05": {
+        "error_rate": 0.1364,
+        "errors": 3,
+        "flows": 22,
+        "kind": "FP",
+        "sessions": 1,
+        "sessions_with_errors": 1
+      },
+      "N-06": {
+        "error_rate": 0.4565,
+        "errors": 21,
+        "flows": 46,
+        "kind": "FP",
+        "sessions": 2,
+        "sessions_with_errors": 2
+      },
+      "N-07": {
+        "error_rate": 0.1667,
+        "errors": 1,
+        "flows": 6,
+        "kind": "FP",
+        "sessions": 1,
+        "sessions_with_errors": 1
+      }
+    },
+    "Control (etiqueta)": {
+      "AUTOMATION_NON_AI": {
+        "error_rate": 0.0,
+        "errors": 0,
+        "flows": 2,
+        "kind": "FP",
+        "sessions": 1,
+        "sessions_with_errors": 0
+      },
+      "BACKGROUND_NOISE": {
+        "error_rate": 0.1667,
+        "errors": 1,
+        "flows": 6,
+        "kind": "FP",
+        "sessions": 1,
+        "sessions_with_errors": 1
+      },
+      "CLIENT_RUNTIME_IDLE": {
+        "error_rate": 0.4565,
+        "errors": 21,
+        "flows": 46,
+        "kind": "FP",
+        "sessions": 2,
+        "sessions_with_errors": 2
+      },
+      "HUMAN_REFERENCE": {
+        "error_rate": 0.1364,
+        "errors": 3,
+        "flows": 22,
+        "kind": "FP",
+        "sessions": 1,
+        "sessions_with_errors": 1
+      },
+      "NON_AGENT_REFERENCE_SESSION": {
+        "error_rate": 0.3333,
+        "errors": 4,
+        "flows": 12,
+        "kind": "FP",
+        "sessions": 2,
+        "sessions_with_errors": 1
+      }
+    }
+  },
+  "model_version": "random_forest/session",
+  "selection": {
+    "key": "random_forest/session",
+    "threshold": 0.5
+  },
+  "test_flow": {
+    "average_precision": 0.9882,
+    "brier": 0.074,
+    "f1": 0.9399,
+    "fn": 5,
+    "fnr": 0.0185,
+    "fp": 29,
+    "fpr": 0.3295,
+    "precision": 0.9017,
+    "prevalence": 0.7549,
+    "recall": 0.9815,
+    "roc_auc": 0.9628,
+    "tn": 59,
+    "tp": 266
+  },
+  "test_support": {
+    "flows": 359,
+    "negative_flows": 88,
+    "negative_sessions": 7,
+    "positive_flows": 271,
+    "positive_sessions": 15,
+    "sessions": 22
+  }
+}

@@ -14,6 +14,7 @@ No es un detector universal de tráfico generado por IA. Es un gateway experimen
 - **Entrega 6 — Motor de políticas:** **integrada** (PR #5, `08fc74b`; correctivo en `cb7a816`). Reglas whitelist/blacklist/deterministas/ML (D-039) con validación por campo, evaluación explicable (MONITOR), simulación entre revisiones (SIMULATE), plan de traducibilidad para E7 que excluye bloqueos en conflicto con excepciones no representables, y almacén de revisiones con historial y restauración (`python -m aigate.policy`, [`docs/POLICY.md`](docs/POLICY.md)).
 - **Entrega 7 — Enforcement:** **integrada**, incluido E7.1 (`aebd615`); recorrido privilegiado **19/19** con helper `e4bb55d55e63d4c1`. El helper aplica un plan tipado solo en el namespace de laboratorio acreditado; permite verificación, rollback y cleanup.
 - **Entrega 8 — Consola web:** **validación técnica cerrada** (`E8_DONE`, C01). Tráfico, edición y simulación de reglas, aplicación confirmada, verificación independiente e historial. Evidencia y correspondencia con los commits en [`docs/HANDOFF.md`](docs/HANDOFF.md).
+- **Entrega 9 — Validación integral, demo e instalación:** **implementada y validada** (incluida E9.1 y cgroups v2). Instalación con un comando, demo pública reproducible desde una captura real de laboratorio, análisis de errores del modelo y **identidad del contexto de ejecución** por cgroups v2. Estado real, procedencias y límites en [`docs/VALIDATION.md`](docs/VALIDATION.md); recorrido en [`docs/DEMO.md`](docs/DEMO.md); diseño de la identidad en [`docs/PROCESS_IDENTITY.md`](docs/PROCESS_IDENTITY.md).
 
 **Alcance:** administración local por operador confiable. No hay aislamiento frente a un agente que
 comparta las capacidades del operador; loopback, CORS y XSRF no son autenticación. La identidad
@@ -171,6 +172,86 @@ aigate/
 Los subdirectorios de `src/aigate/` ya son paquetes importables porque contienen un `__init__.py` con docstring, pero **no tienen funcionalidad**: son parte del esqueleto de la Entrega 2. No deben confundirse con módulos implementados.
 
 
+## Instalación y arranque en un comando
+
+Desde un clon del repositorio y como usuario ordinario —nunca con `sudo`— el comando público de
+E9 es uno solo:
+
+```bash
+bash scripts/ai-gate-launcher.sh
+```
+
+`make up` ejecuta exactamente ese mismo script (no duplica lógica). El comando hace, en orden, solo
+lo que falte:
+
+1. detecta la distribución, el kernel y un intérprete Python ≥ 3.14;
+2. comprueba el puerto de la consola: si la consola de este checkout ya responde, informa del PID y
+   termina sin arrancar una segunda instancia;
+3. crea `.venv` si no existe y reutiliza el existente, con las versiones fijadas de
+   `requirements-dev.txt` y el paquete en modo editable (`pip install -e .`); solo reinstala si
+   cambian esas dependencias o el entorno está incompleto;
+4. comprueba `zeek`, `tcpdump` e `ip` (y avisa de `nft`) con instrucciones de instalación por
+   familia de distribución, sin instalar nada ni pedir contraseña;
+5. inicializa los almacenes locales con el código existente: `var/policy` (revisiones de E6) y
+   `var/console` (registro de E8), de forma idempotente;
+6. prepara los datos públicos de demo con `python scripts/e9_demo.py prepare` en `var/demo/`
+   (captura local real → Zeek → manifiesto e inventario → features → eventos E6);
+7. arranca la consola en bucle local y anuncia la URL: <http://127.0.0.1:8501>
+   (salud: <http://127.0.0.1:8501/_stcore/health>).
+
+Requisitos: Python 3.14 con el módulo `venv`, red hacia PyPI la primera vez (solo para las
+dependencias fijadas), y `zeek` 9.x, `tcpdump` e `iproute2` para preparar el demo desde tráfico real.
+`nftables` solo hace falta en el laboratorio con enforcement.
+
+Segunda ejecución: no duplica procesos ni datos. Reutiliza `.venv` sin reinstalar, no reescribe
+`var/policy`, `var/console` ni `var/demo/`, y si la consola ya está escuchando no arranca otra.
+Puerto ocupado por otro proceso → se informa del PID y de la alternativa:
+
+```bash
+bash scripts/ai-gate-launcher.sh --port 8502     # otro puerto
+bash scripts/ai-gate-launcher.sh --no-demo       # solo consola, sin preparar el demo
+bash scripts/ai-gate-launcher.sh --force-demo    # regenerar la captura pública de demo
+```
+
+Si faltan dependencias de sistema, la interrupción deja el estado recuperable: el launcher solo
+publica `.venv` tras una instalación verificada (`pip check` y las importaciones), no borra un
+`.venv` incompleto por su cuenta y no escribe nada a medias en `var/`. Para reiniciar el entorno
+Python: `rm -rf .venv` y repetir el comando.
+
+**Demo ordinaria frente a laboratorio con enforcement.** Este comando no aplica ninguna regla de
+red: no usa `nftables`, ni `sysctl`, ni interfaces, ni `/sys/fs/cgroup`, y nunca descarga e
+interpreta un script remoto. La política se recorre en `MONITOR`/`SIMULATE` sobre los eventos y la
+aplicación real queda en un paso administrativo **separado**: el helper E7 se instala desde un clon
+revisado propiedad de `root` (`scripts/enforcer_install.sh`) y el namespace se levanta con
+`scripts/e7_lab.sh`, según la sección D-047 de [`docs/HANDOFF.md`](docs/HANDOFF.md). El launcher no
+duplica ni ejecuta ese procedimiento.
+
+## Identidad del contexto de ejecución (cgroups v2)
+
+Complementa al network namespace: acredita **qué grupo de procesos** ejecuta el agente, no por
+dónde sale ni qué conexión abrió (eso sería eBPF, reservado para AIGate v2). No sustituye al
+namespace ni cambia nftables: dos procesos del mismo namespace comparten perímetro.
+
+```bash
+# la consola lee este registro (0600) en la vista Tráfico: chip + bloque «Contexto de ejecución»
+AIGATE_EXECUTION_RECORD=$PWD/var/console/execution.json make dashboard
+
+# lanzar un agente en un scope cgroup v2 propio y acreditarlo antes de considerarlo acreditado
+python -m aigate.execution launch --record var/console/execution.json \
+    --agent lab-agent --provider lab --route local -- /ruta/al/agente
+
+# observar ahora (0 acreditado · 1 no acreditado · 2 registro · 3 entorno sin soporte)
+python -m aigate.execution verify --record var/console/execution.json
+python -m aigate.execution stop   --record var/console/execution.json   # solo su propia unidad
+unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh           # evidencia sin sudo
+```
+
+Usa unidades transitorias del gestor de usuario de systemd (`systemd-run --user --scope
+--collect --expand-environment=no`), exige systemd ≥ 254 y **no** toca permisos de
+`/sys/fs/cgroup` ni aplica cuotas. Si el entorno no lo admite, la consola muestra `UNSUPPORTED` y
+todo lo demás sigue funcionando igual. Detalle, contrato y estados en
+[`docs/PROCESS_IDENTITY.md`](docs/PROCESS_IDENTITY.md).
+
 ## Puesta en marcha
 
 El entorno virtual ya existe en `.venv`. Para usarlo:
@@ -217,6 +298,11 @@ python -m aigate.models.inference --input flows.tsv           # score y clase po
 python -m aigate.policy --help                                # motor de políticas E6; recorrido en docs/POLICY.md §8
 make dashboard                                                # consola web E8 en http://127.0.0.1:8501 (usuario ordinario)
 make dashboard-lab                                            # consola E8 en el laboratorio userns (kernel real, sin sudo): http://127.0.0.1:8599
+make up                                                       # instalación + demo + consola en un comando (E9.1)
+.venv/bin/python scripts/e9_demo.py prepare                   # demo pública desde captura real de laboratorio (var/demo)
+.venv/bin/python scripts/e9_demo.py clean                     # borra solo var/demo y su copia en la consola
+.venv/bin/python scripts/e9_model_errors.py                   # errores del modelo por condición con denominadores
+python -m aigate.execution verify --record var/console/execution.json   # identidad de ejecución (cgroups v2)
 unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out e8.json  # recorrido E8 sin navegador
 unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py  # E7 con kernel real, sin sudo
 .venv/bin/python scripts/e7_demo.py preflight                 # después de preparar el laboratorio según D-047
@@ -268,6 +354,9 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - [`docs/DASHBOARD.md`](docs/DASHBOARD.md) — consola web E8: arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación y pruebas.
 - [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — sistema de diseño «Abrigo burdeos»: texturas, tokens, superficies, estados, contraste y selectores de Streamlit.
 - [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md) — pasos reproducibles a mano desde las capturas hasta el modelo.
+- [`docs/DEMO.md`](docs/DEMO.md) — recorrido de la demo pública: captura local real, Zeek, features, ML opcional y consola.
+- [`docs/VALIDATION.md`](docs/VALIDATION.md) — qué está demostrado, con qué evidencia, fallos corregidos y condiciones en que dejan de valer las garantías.
+- [`docs/PROCESS_IDENTITY.md`](docs/PROCESS_IDENTITY.md) — identidad del contexto de ejecución (cgroups v2): contrato, estados, operación y límites.
 - [`docs/HANDOFF.md`](docs/HANDOFF.md) — punto de reanudación y recuperación del entorno.
 
 ## Limitaciones conocidas
@@ -276,7 +365,9 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - HTTPS oculta la mayor parte de la información de aplicación. Solo se usarán metadatos visibles (DNS, SNI, TLS, tamaños, tiempos).
 - Un PCAP analizado offline no permite bloquear retroactivamente una conexión ya terminada. La demostración de bloqueo requiere repetir una conexión equivalente en el laboratorio.
 - El modo `APPLY` solo debe operar en un namespace de laboratorio autorizado, nunca sobre las reglas globales del host.
-- El clasificador de E5 puntúa flujos ya terminados de este laboratorio: confunde a menudo clientes de IA en reposo con agentes trabajando y pierde recall ante proveedores no vistos. Su score no es una probabilidad calibrada ni identifica al proceso; ver `docs/MODEL_CARD.md`.
+- El clasificador de E5 puntúa flujos ya terminados de este laboratorio: confunde a menudo clientes de IA en reposo con agentes trabajando y pierde recall ante proveedores no vistos. Su score no es una probabilidad calibrada ni identifica al proceso; ver `docs/MODEL_CARD.md` y el análisis por condición de `docs/VALIDATION.md` §5.
+- La demo pública es **laboratorio**: captura real de un servicio local, no tráfico de un agente LLM. La validación con un cliente de IA real dentro del perímetro sigue pendiente de una decisión de egreso (`docs/VALIDATION.md` §6).
+- cgroups v2 identifica el grupo de procesos; **no** atribuye conexiones individuales a un proceso ni permite reglas nftables por proceso.
 
 ## Licencia
 

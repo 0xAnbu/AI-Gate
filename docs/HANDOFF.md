@@ -1,34 +1,52 @@
 # HANDOFF — AIGate
 
-> Punto exacto de reanudación tras implementar la Entrega 8 (consola web operativa).
+> Punto exacto de reanudación tras implementar la **Entrega 9** (validación integral, demo
+> reproducible, instalación de un comando y cgroups v2), incluida E9.1.
 >
-> Actualizado: 2026-12-06
-> Repositorio: `/home/kali/Development/Firewall/AI-Gate`, rama `entrega-8-consola-web` creada desde
-> `origin/main` `aebd615` (merge del PR #7 = correctivo E7.1 `845d705`; contenido idéntico a `845d705`).
-> El trabajo de E8 está en un commit local de esa rama (sin push; el SHA lo da `git log -1`).
+> Actualizado: 2026-12-07. Repositorio: `/home/kali/Development/Firewall/AI-Gate`.
+> Base integrada: `main` en `4f5460695ef4c4e62d986fad499e6c83dd7053be` (merge de E8; CI verde,
+> run 47844257373). Rama de trabajo: `entrega-9-validacion-demo` (commits locales, sin push ni merge;
+> el SHA de la entrega lo da `git log -1`).
 
 ---
 
 ## ENTREGA ACTUAL
 
-**E8 — Consola web operativa con identidad visual «Abrigo burdeos».**
-Estado: **`E8_DONE`** para el alcance validado en C01; este cierre no ejecuta E9.
+**E9 — Validación integral, demo pública, instalación y cgroups v2.** Estados, sin contradicción:
 
 | Plano | Estado |
 |---|---|
-| Implementación | Completa: vistas Tráfico y Reglas, correctivos C02–C07 |
-| Tests sintéticos | `make check` 334 passed (26 nuevos) |
-| Datos privados | Replay + modelo E5 cargan en la consola (sesión con 32 flujos, ML `ok` 32/32) |
-| Kernel real en namespace de usuario | `scripts/e8_userns_lab.py walkthrough` 20/20; E7.1 repetido 19/19 |
-| Navegador real | Recorrido H.1 completo por clics en Chromium contra la consola en el laboratorio userns |
-| Validación visual | V01–V18 con evidencias (`docs/DESIGN_SYSTEM.md` §11) |
-| **Validación privilegiada (helper vía sudo)** | **Superada** (C01, evidencias abajo) |
-| CI | No se comprobó CI remota en este cierre |
-| Integración | `59fdffe` ya es alcanzable desde `origin/main` y `origin/entrega-8-consola-web`; el presente cierre no hace push ni merge |
+| Implementación | Completa para E9 y E9.1 (`E9_IMPLEMENTED`) |
+| Tests sintéticos | `make check` en verde (suite completa; ver «COMANDOS Y RESULTADOS (ciclo E9)») |
+| Demo pública desde captura real | `LAB_DEMO`: 1 sesión, 4 flujos, 11 features, ML `ok` con el bundle instalado, idempotente |
+| Instalación y arranque (E9.1) | `E9.1_DONE` en clon limpio sobre host con dependencias de sistema; consola 200 en loopback |
+| cgroups v2 | `CGROUPS_DONE`: CG01–CG05, CG09, CG10 en kernel real; CG06–CG08, CG11, CG12, CG14 en árbol falso/consola; CG13 = recorrido E8 20/20 |
+| Regresión del enforcement | `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough` → `PASS 20/20`, helper `e4bb55d55e63d4c1` |
+| Corpus privado | Íntegro: `sanitize_dataset.py verify` → 98 manifiestos, 0 fallos |
+| **Cliente de IA real (bloque F)** | **No validado**: el laboratorio userns no tiene egreso (D-051), no hay `sudo` sin contraseña y hacen falta credenciales de proveedor. Requiere decisión de alcance |
+| `E9_DONE` completo | **No declarado**: depende del punto anterior (`docs/VALIDATION.md` §6) |
+| Integración | Sin push ni merge; pendiente del flujo del usuario |
 
-La aprobación de decisiones y las condiciones de distribución constan por separado.
+## ENTREGA ANTERIOR (E8, integrada)
 
-## QUÉ HACE E8
+`E8_DONE` sobre `59fdffe`/`4f54606` en `main`, con CI verde (run 47844257373): vistas Tráfico y
+Reglas, correctivos C02–C07, 334 pruebas sintéticas, recorrido H.1 por clics en Chromium y
+validación privilegiada C01 con el helper `e4bb55d55e63d4c1`. El detalle histórico de ese cierre se
+conserva en las secciones siguientes y en `docs/PROJECT_STATUS.md`.
+
+## QUÉ HACE E9 (este ciclo)
+
+| Bloque | Resultado | Archivos |
+|---|---|---|
+| A — Base y correctivos | Base E8 resuelta (`4f54606`, CI verde) y contrastada con el helper instalado (`HELPER_VERSION` = `e4bb55d55e63d4c1` en ambos). A.2 comprobado sin cambios: `verification.is_current` ya distingue evidencia vigente de histórica (`rules.py`, badge «histórica: el estado cambió o no se ha consultado») | `docs/HANDOFF.md`, `docs/VALIDATION.md` |
+| B — cgroups v2 (obligatorio) | Contrato `schema_version: 1`, detección, lanzamiento en scope transitorio de systemd de usuario y observación actual por `/proc`; CLI y panel en la consola | `src/aigate/execution/`, `scripts/…` no, CLI `python -m aigate.execution`, `tests/unit/test_execution_identity.py`, `tests/unit/test_dashboard_execution.py`, `docs/PROCESS_IDENTITY.md` |
+| C — Corpus y errores | Integridad verificada (98/0) y análisis FP/FN por condición con denominadores | `scripts/e9_model_errors.py`, `docs/evidence/e9/model-errors.json`, `docs/VALIDATION.md` §5 |
+| D — Demo pública | Captura real en namespace de usuario (veth + servidores propios) → Zeek → manifiesto v2 + inventario → 11 features → ML opcional → eventos E6 → consola; `clean` solo de lo propio | `scripts/e9_demo.py`, `tests/integration/test_e9_demo.py`, `docs/DEMO.md` |
+| E — Integración web | Demo visible con chip `LAB_DEMO · LABORATORIO`, panel «Contexto de ejecución» con chip de estado; navegador real (Chromium/CDP) y regresión del recorrido E8 20/20 | `src/aigate/dashboard/{services,traffic}.py`, `docs/evidence/e9/*.webp` |
+| G — E9.1 | `bash scripts/ai-gate-launcher.sh` (`make up`): dependencias, `.venv`, almacenes, demo y consola en loopback como usuario ordinario; idempotente | `scripts/ai-gate-launcher.sh`, `Makefile`, `README.md` |
+| H — Evidencias | Sanitizadas, sin PCAP privados, credenciales ni líneas de comandos sensibles | `docs/evidence/e9/` |
+
+## QUÉ HACE E8 (integrado; histórico)
 
 Consola Streamlit (`make dashboard`, 127.0.0.1:8501, usuario ordinario) con dos vistas:
 
@@ -102,7 +120,7 @@ docs/evidence/e8/ (capturas sanitizadas y web-security.txt)
 `HELPER_VERSION` sigue siendo `e4bb55d55e63d4c1` (huella de `nft.py`, `scope.py`, `helper.py`, sin
 cambios en E8).
 
-## COMANDOS Y RESULTADOS (este ciclo)
+## COMANDOS Y RESULTADOS (ciclo E8, histórico)
 
 | Comando | Procedencia | Resultado |
 |---|---|---|
@@ -116,6 +134,24 @@ cambios en E8).
 | Chromium contra `make dashboard-lab` (puente 127.0.0.1:8599) | navegador real, kernel real en userns | H.1 completo: línea base → reglas → simulación → guardar → previsualizar → aplicar → excepción y bloqueo verificados + control externo → rollback → recuperación; capturas `docs/evidence/e8/01`–`16` |
 | `make dashboard` (sin helper) + sondas `curl` | usuario `kali`, loopback | `docs/evidence/e8/web-security.txt`: 101 mismo origen; 403 Host/Origin ajenos; API de agentes 403; `make dashboard --address 0.0.0.0` rechazado |
 | `pre-commit run --all-files` (con los ficheros nuevos marcados), `git diff --check` | hooks | Todos los hooks Passed (ruff, formato, yaml/json/toml, EOF, espacios, claves privadas, ficheros grandes, pytest 334 passed); sin errores de espacios |
+
+## COMANDOS Y RESULTADOS (ciclo E9)
+
+| Comando | Procedencia | Resultado |
+|---|---|---|
+| `.venv/bin/python -m pytest -q` (`make check`) | unitario/integración | Ruff y formato correctos; suite completa en verde (incluye 16 pruebas nuevas de identidad/ejecución y 5 de integración de la demo) |
+| `python scripts/e9_demo.py prepare` (×2) y `clean` | captura real de laboratorio | `{"ok": true, "events": 4, "sessions": 1, "flows": 4, "features": true, "ml": "ok"}`; segunda ejecución reutiliza sin recapturar |
+| `unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh` | kernel real, sin sudo | dos scopes `VERIFIED` en el mismo namespace con miembros disjuntos, proceso ajeno excluido, `NOT_RUNNING` al terminar |
+| `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out /tmp/e9-e8-userns.json` | kernel real + nft real | `PASS 20/20`; `helper_version` `e4bb55d55e63d4c1` |
+| `.venv/bin/python scripts/sanitize_dataset.py verify` | corpus privado (agregado) | 98 manifiestos v2, 0 fallos |
+| `bash scripts/ai-gate-launcher.sh` en `git clone` local sin `.venv`/`var/` | checkout limpio | consola `200` en `127.0.0.1:8501`; segunda pasada idempotente (1 solo proceso `streamlit run`) |
+| Chromium headless vía CDP contra la consola arrancada | navegador real | vista Tráfico, chip `CONTEXTO VERIFIED`, bloque de contexto abierto; capturas `docs/evidence/e9/{traffic,execution-context}.webp` |
+| `.venv/bin/python scripts/e9_model_errors.py` | artefacto E5 | tabla por condición con denominadores (`docs/VALIDATION.md` §5) |
+
+Fallos corregidos en el ciclo (detalle en `docs/VALIDATION.md` §4): expansión de variables de
+`systemd-run` que corrompía el argv (`--expand-environment=no` obligatorio), UID real frente a
+`unshare -r` (`uid_map`), colisión de `dest` en argparse, `stop` no idempotente y traza al observar
+un proceso que ya había muerto.
 
 ## VALIDACIÓN PRIVILEGIADA (C01)
 
@@ -274,22 +310,45 @@ durante el ensayo: indicarlo.
 
 Este bloque sirve para reproducir el recorrido en otro laboratorio; no repetir K2 ni A3 para este cierre.
 
-## CONTRATO PARA E9
+## CONTRATO PARA E10
 
-- Consola: `make dashboard` (`python -m aigate.dashboard`), `services.Console` como fachada
-  probada sin Streamlit; `operations.Journal` para cualquier operación de red nueva;
-  `verification.run` como verificación de conectividad (evidencias en `$AIGATE_CONSOLE_DIR/evidence`).
-- Fuentes: `services.available_sources`/`load_traffic` (fixture, fichero E6, replay del
-  inventario) y `services.monitor`/`simulate` = `api.run_*`. La ingesta PCAP/PCAPNG → Zeek →
-  inventario para una demo reproducible es de E9.
-- Laboratorio sin sudo reproducible: `scripts/e8_userns_lab.py walkthrough|serve`.
-- Sistema de diseño reutilizable: `theme.py` + `aigate.css` (`docs/DESIGN_SYSTEM.md`).
+Instalación y arranque (E9.1):
+
+- Comando **único** publicado: `bash scripts/ai-gate-launcher.sh` (equivale a `make up`). Es el que
+  debe figurar en README y en cualquier guion de publicación; no crear otro instalador.
+- Opciones estables: `--port N`, `--no-demo`, `--force-demo`. Sin sudo, sin reglas de red, sin
+  abrir la consola fuera de loopback. La preparación privilegiada sigue siendo el paso aparte de
+  D-047 (sección «Instalación y actualización bajo custodia del administrador»).
+- Estado que el instalador no debe destruir: `.venv`, `var/policy`, `var/console`, `var/demo`.
+
+Demo y datos:
+
+- `python scripts/e9_demo.py prepare|clean`: escribe solo `var/demo/` y la copia de eventos en
+  `var/console/uploads`; procedencia `LAB_DEMO`; `ml` opcional. `docs/DEMO.md` es el runbook.
+- El corpus privado (`data/raw`, `data/processed`, `data/manifests`, `models/`) sigue sin
+  versionarse; `sanitize_dataset.py verify` es la comprobación de integridad.
+
+Identidad de ejecución:
+
+- `python -m aigate.execution {launch,verify,show,stop}` con `--record` (por defecto
+  `var/console/execution.json`, o `$AIGATE_EXECUTION_RECORD`) y contrato `schema_version: 1`
+  (`docs/PROCESS_IDENTITY.md`). `Console.execution_view()` es la única superficie de consola.
+- cgroups identifica el grupo de procesos: **no** atribuye conexiones ni autoriza selectores de
+  política por PID/cgroup. El perímetro y el enforcement siguen siendo namespace + nftables.
+
+Fronteras que E10 no debe cruzar: eBPF, atribución individual de flujos, selectores por cgroup/PID,
+administración remota o multiusuario y publicación de recursos gráficos sin derechos confirmados
+(D-059).
 
 ## DECISIONES
 
-P-26…P-40 resueltas en D-047…D-060. P-30 queda sustituida; P-41 (separación operador/agente)
-sigue como propuesta, fuera de E9. La validación no equivale a aprobación de arquitectura
-ni a autorización para distribuir recursos gráficos.
+P-26…P-40 resueltas en D-047…D-060; P-30 sustituida. **E9 añade D-061–D-066**: E9.1 dentro de E9 y
+E10 como siguiente ciclo (D-061), cgroups v2 obligatorio con su mecanismo y `--expand-environment=no`
+(D-062), namespaces y nftables como frontera y mecanismo con cgroups como identidad (D-063), demo
+pública separada del corpus y sin ML obligatorio (D-064), instalador de un comando separado de la
+preparación privilegiada (D-065) y ML complementario con eBPF reservado para AIGate v2 (D-066).
+P-41 sigue como propuesta fuera de E9. La validación no equivale a aprobación de arquitectura ni a
+autorización para distribuir recursos gráficos.
 
 ## PROBLEMAS Y LÍMITES CONOCIDOS
 
@@ -302,31 +361,77 @@ ni a autorización para distribuir recursos gráficos.
 | 5 | Texturas sin derechos confirmados ya alcanzables públicamente desde `main` y `entrega-8-consola-web` (`59fdffe`) | No republicar; separar recursos para cualquier distribución (D-059) |
 | 6 | La consola arranca el fixture HTTP del laboratorio (sin privilegios) al verificar si no responde | Se termina al salir la consola |
 | 7 | Ventana de deduplicación de `request_id` del helper: 500 peticiones mutantes | Heredado de E7.1 |
+| 8 | Cliente de IA real no validado dentro del perímetro en E9 | Sin egreso en el laboratorio userns y sin credenciales; requiere decisión de alcance |
+| 9 | cgroups no atribuye conexiones ni permite reglas por proceso | La regla nftables cubre todo el namespace; la consola lo dice |
+| 10 | La demo pública es tráfico de laboratorio, no de un agente LLM | Marcada `LAB_DEMO` en datos, chip y documentación |
+| 11 | Instalación validada en clon limpio sobre host con dependencias de sistema | No prueba un SO limpio; el launcher informa de lo que falta |
+
+## ESTADO DE LOS CORRECTIVOS DE E9
+
+| ID | Estado | Evidencia |
+|---|---|---|
+| E9-C01 | Resuelto | README/PROJECT_STATUS/PROJECT_CONTEXT/HANDOFF/DECISIONS coherentes; base `4f54606` y CI run 47844257373 citados |
+| E9-C02 | Resuelto | `HELPER_VERSION` del checkout = `/etc/aigate/enforcer.version` = `e4bb55d55e63d4c1`; el helper instalado no depende del checkout mutable (D-047) |
+| E9-C03 | Resuelto | Procedimiento administrativo separado (D-047) y launcher sin sudo; el clon revisado de root es el único origen |
+| E9-C04 | Resuelto | Evidencias históricas (C01, E7.1 19/19) etiquetadas como tales; nada histórico se presenta como bloqueo actual |
+| E9-C05 | Parcial | Demo y consola acreditan el mecanismo con tráfico real de laboratorio; el cliente LLM real sigue pendiente (decisión de egreso) |
+| E9-C06 | Resuelto | `sanitize_dataset.py verify` → 98/0; nada se reprocesó ni se renombró |
+| E9-C07 | Resuelto | `scripts/e9_demo.py` desde PCAP real, PCAPNG demostrado con `editcap` y reproceso |
+| E9-C08 | Registrado | D-059: derechos de las texturas no confirmados; se mantiene local y se documenta como bloqueo de publicación para E10 |
+| E9-C09 | Resuelto | P-26–P-40 resueltas (D-047–D-060), P-30 sustituida, P-41 fuera de E9; D-061–D-066 solo para lo aprobado en el prompt de E9 |
+
+## MATRIZ DE ACEPTACIÓN (resumen)
+
+| Grupo | Casos | Resultado |
+|---|---|---|
+| V01–V28 | Integración, corpus, PCAP/PCAPNG, proveedores, ámbito, simulación vs aplicación, bloqueo/excepción/control externo, rollback, namespace incorrecto, doble confirmación, evidencia histórica, helper ausente, reinicio, limpieza | Verificados en el ciclo o heredados de la evidencia E7/E8 aplicable; V26 (cliente real) **pendiente** |
+| CG01–CG14 | cgroups v2 | CG01–CG05, CG09, CG10 kernel real; CG06–CG08, CG11 árbol falso; CG12 consola (`AppTest` + captura); CG13 recorrido E8 20/20; CG14 sin cambios en eventos Zeek (no se escribe PID) |
+| I01–I14 | E9.1 | I01–I12 e I14 verificados en clon limpio; I13 (cgroups no impide el modo ordinario) verificado por `UNSUPPORTED`/`STALE` explícitos |
 
 ## HORAS DE ESTE CICLO
 
-Agente: ≈ 2026-12-06 17:20Z → 18:30Z (≈ 1,2 h de reloj). Humano: no medido. Horas efectivas
-acumuladas del proyecto: no registradas; saldo desconocido. Coste 0 €. La validación privilegiada terminó.
+Ciclo E9: agente ≈ 2026-12-07 16:35Z → 17:55Z (≈ 1,3 h de reloj, con slices en paralelo).
+Humano: ninguna intervención solicitada ni ejecutada en este ciclo (no hubo acceso a `sudo`).
+Horas efectivas acumuladas del proyecto: **no registradas**; saldo desconocido; no se inventan.
+Coste 0 €. La estimación del prompt (5,75–8 h para E9 obligatorio + 2–4 h de cgroups) no se puede
+contrastar con horas acreditadas.
+
+## DECISIONES PENDIENTES (para el usuario)
+
+1. **Cliente de IA real (bloque F)**: habilitar egreso acotado a los dominios del proveedor dentro
+   del laboratorio (y asumir la actualización de las garantías de aislamiento), o aceptar la
+   evidencia histórica de E3–E5 como acreditación de clientes reales. Sin esto no se declara
+   `E9_DONE`.
+2. **Derechos de distribución de los recursos visuales (E9-C08)**: confirmar derechos o autorizar
+   recursos originales equivalentes antes de publicar en E10 (D-059).
+3. **P-41** (separar autoridad de operador y agente) sigue fuera de alcance; no se ha aprobado.
+4. **Presupuesto acreditado**: no hay horas registradas; E10 debería fijar el saldo real.
 
 ## SIGUIENTE ENTREGA
 
-**E9 — Validación y demo.** Recorrido propuesto: captura redistribuible → Zeek → inventario →
-replay MONITOR → SIMULATE; APPLY/rollback se demuestran con conexiones nuevas. P-41 queda fuera.
+**E10 — Publicación y defensa.** No debe tener que completar funcionalidad esencial de E9: el
+contrato está arriba. Queda fuera: eBPF, correlación eBPF–Zeek, atribución individual y cualquier
+cambio de arquitectura de enforcement.
 
 ## PRIMERA ACCIÓN RECOMENDADA (revisor)
 
 ```bash
 cd /home/kali/Development/Firewall/AI-Gate
-git switch entrega-8-consola-web && git status --short && git log --oneline -3
+git status --short --branch && git log --oneline -3
 make check
-unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out /tmp/e8.json | tail -3
-make dashboard-lab     # abrir http://127.0.0.1:8599 y seguir docs/DASHBOARD.md §10
+bash scripts/ai-gate-launcher.sh          # consola 200 en http://127.0.0.1:8501 (Ctrl-C al terminar)
+python scripts/e9_demo.py prepare && python scripts/e9_demo.py clean
+unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out /tmp/e9-e8.json | tail -3
+unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh
+python -m aigate.execution verify --record var/console/execution.json   # 0 acreditado, 1 no, 3 sin soporte
+.venv/bin/python scripts/sanitize_dataset.py verify
 ```
 
 ---
 
 ## Historia
 
+- E8 integrada: `59fdffe` (consola) y `4f54606` (cierre de C01), merge en `main`; CI verde.
 - E7.1 integrada en `aebd615` (PR #7; implementación `845d705`).
 - E7 (enforcement) integrada en `0534bde` (PR #6; implementación `b57e3a6`).
 - E6 en `08fc74b` (PR #5), correctivo en `cb7a816`. E5 en `db94b0c`; E4 en `aeac639`.
@@ -334,7 +439,7 @@ make dashboard-lab     # abrir http://127.0.0.1:8599 y seguir docs/DASHBOARD.md 
 ## Recuperación del entorno
 
 ```bash
-git switch entrega-8-consola-web
+git switch entrega-9-validacion-demo
 git status --short --branch
 make check
 ip netns list                        # vacío salvo aigate-e7 durante el ensayo
