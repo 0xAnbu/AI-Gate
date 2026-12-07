@@ -65,8 +65,14 @@ def _icon_css() -> str:
 
 
 def inject() -> None:
-    """Global stylesheet; emitted on every run so it survives reruns and page changes."""
-    st.html(f"<style>{_css()}</style>")
+    """Global stylesheet; emitted on every run so it survives reruns and page changes.
+
+    ``st.markdown(..., unsafe_allow_html=True)`` y no ``st.html``: el saneado de ``st.html``
+    descarta la hoja completa cuando el CSS contiene construcciones que su analizador no admite
+    (comprobado: el nodo ``<style>`` llega vacío y la consola queda sin estilos). El markdown con
+    HTML no fiable se emite tal cual y el CSS es contenido propio y versionado.
+    """
+    st.markdown(f"<style>{_css()}</style>", unsafe_allow_html=True)
 
 
 def esc(value: Any) -> str:

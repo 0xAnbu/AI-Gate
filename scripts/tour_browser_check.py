@@ -512,7 +512,8 @@ async def scenario(browser: Browser, url: str, out: Path, report: Report) -> Non
             for (let i = 0; i < tour.steps.length; i++) {
               await sleep(420);
               const card = document.querySelector('.tour-card');
-              if (!card) continue;
+              // Un paso recién abierto se oculta mientras se recoloca: no cuenta como incidencia.
+              if (!card || getComputedStyle(card).visibility === 'hidden') continue;
               const c = card.getBoundingClientRect();
               const r = document.querySelector('.tour-ring');
               const t = r && r.getBoundingClientRect();

@@ -47,21 +47,21 @@ el progreso» en el centro de ayuda borra la clave y vuelve a ofrecer el tutoria
 
 ```python
 _step(
-    id="t-source",                 # estable y único en todos los tutoriales
+    id="t-source",  # estable y único en todos los tutoriales
     title="De dónde salen los datos",
-    body="<p>…</p>",               # HTML mínimo: <p>, <strong>, <em>, <code>
-    note=None,                     # aviso corto (p. ej. consecuencia)
-    section="Tráfico · fuente",    # nombre de sección: «Saltar sección» y cabecera de la tarjeta
-    view="trafico",                # vista requerida; el runtime navega si hace falta
-    tab=0,                         # índice de pestaña en Reglas (0..3) o None
-    target="source-select",        # clave de TARGETS (None ⇒ tarjeta centrada)
-    position="left",               # auto|right|left|top|bottom|center (con volteo automático)
-    interactive=False,             # añade la pista «puedes probarlo aquí»
-    wait_for="[class*='st-key-…']",# paso de práctica: avanza cuando aparece el elemento
-    prepare=["[data-testid='stExpander'] summary"],   # solo selectores de SAFE_CLICKS
+    body="<p>…</p>",  # HTML mínimo: <p>, <strong>, <em>, <code>
+    note=None,  # aviso corto (p. ej. consecuencia)
+    section="Tráfico · fuente",  # nombre de sección: «Saltar sección» y cabecera de la tarjeta
+    view="trafico",  # vista requerida; el runtime navega si hace falta
+    tab=0,  # índice de pestaña en Reglas (0..3) o None
+    target="source-select",  # clave de TARGETS (None ⇒ tarjeta centrada)
+    position="left",  # auto|right|left|top|bottom|center (con volteo automático)
+    interactive=False,  # añade la pista «puedes probarlo aquí»
+    wait_for="[class*='st-key-…']",  # paso de práctica: avanza cuando aparece el elemento
+    prepare=["[data-testid='stExpander'] summary"],  # solo selectores de SAFE_CLICKS
     cleanup=["[data-testid='stDialog'] button[aria-label='Close']"],
-    fallback="skip",               # center (por defecto) o skip si el objetivo no existe
-    covers=("t-source",),          # ids de INVENTORY que este paso explica
+    fallback="skip",  # center (por defecto) o skip si el objetivo no existe
+    covers=("t-source",),  # ids de INVENTORY que este paso explica
 )
 ```
 

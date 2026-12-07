@@ -644,6 +644,7 @@
   }
   function teardown() {
     state.tour = null;
+    card.style.visibility = "";
     win.__aigateTourState = null;
     state.target = null;
     state.awaiting = false;
@@ -665,6 +666,7 @@
     if (!current) return finish();
     closeMenu();
     card.style.display = "block";
+    card.style.visibility = "hidden";  // se muestra cuando ya está colocada (sin saltos)
     card.innerHTML = "";
 
     var head = el("div", "tour-card-head");
@@ -785,18 +787,30 @@
       return found[index] && found[index].getAttribute("aria-selected") === "true";
     };
     // Las pestañas pueden no estar pintadas aún tras una navegación: se esperan.
+    var attempt = 0;
+    var trySwitch = function () {
+      if (selected()) {
+        win.setTimeout(done, 500);
+        return;
+      }
+      var available = tabs();
+      if (!available[index]) {
+        // La barra de pestañas aún no existe (rerun en curso): se espera y se reintenta.
+        if (attempt++ < 3) return win.setTimeout(trySwitch, 1200);
+        return done();
+      }
+      available[index].click();
+      waitFor(selected, 8000).then(function (ok) {
+        if (ok) return win.setTimeout(done, 500);
+        // Streamlit puede repintar la barra y descartar el clic: se reintenta una vez más.
+        if (attempt++ < 3) return win.setTimeout(trySwitch, 900);
+        relayout();
+        done();
+      });
+    };
     waitFor(function () {
       return tabs().length > index;
-    }, 8000).then(function () {
-      if (selected()) return done();
-      tabs()[index].click();
-      waitFor(selected, 15000).then(function (ok) {
-        win.setTimeout(function () {
-          if (!ok) relayout();
-          done();
-        }, ok ? 500 : 900);
-      });
-    });
+    }, 8000).then(trySwitch);
   }
 
   function prepareAndPlace(current) {
@@ -819,10 +833,12 @@
           card.appendChild(hint);
         }
         place(target);
+        card.style.visibility = "visible";
         return;
       }
       if (current.fallback === "skip") return next();
       place(null);
+      card.style.visibility = "visible";
     };
     var prepared = function () {
       if (!current.prepare || !current.prepare.length) return run();

@@ -516,35 +516,36 @@ def _replay(loaded: LoadedSource, decisions: list[dict[str, Any]]) -> None:
             "Replay histórico",
             "Reproduce el orden e intervalos de los timestamps; alimenta MONITOR, nunca APPLY",
         )
-        c1, c2, c3, c4 = st.columns([1, 1, 1, 1.2])
-        speed_label = c4.selectbox("Velocidad", list(SPEEDS), key="rp_speed_label", index=1)
-        speed = SPEEDS[speed_label]
-        position = services.replay_position(
-            st.session_state["rp_started"], st.session_state["rp_offset"], speed
-        )
-        if c1.button(
-            "Iniciar",
-            key="rp_start",
-            disabled=st.session_state["rp_playing"],
-            icon=":material/play_arrow:",
-            use_container_width=True,
-        ):
-            st.session_state.update(rp_playing=True, rp_started=time.monotonic())
-            st.rerun()
-        if c2.button(
-            "Pausar",
-            key="rp_pause",
-            disabled=not st.session_state["rp_playing"],
-            icon=":material/pause:",
-            use_container_width=True,
-        ):
-            st.session_state.update(rp_playing=False, rp_offset=position, rp_started=None)
-            st.rerun()
-        if c3.button(
-            "Reiniciar", key="rp_reset", icon=":material/replay:", use_container_width=True
-        ):
-            st.session_state.update(rp_playing=False, rp_offset=0.0, rp_started=None)
-            st.rerun()
+        # Una sola fila como el prototipo (.row): botones con su ancho natural y el campo de
+        # velocidad creciendo a la derecha, alineados por la base.
+        with st.container(horizontal=True, key="replay-row", vertical_alignment="bottom"):
+            playing = st.session_state["rp_playing"]
+            # La velocidad se lee del estado del widget (que se pinta al final, como en el
+            # prototipo) para poder calcular la posición antes de los botones.
+            speed = SPEEDS[st.session_state.get("rp_speed_label", "5×")]
+            position = services.replay_position(
+                st.session_state["rp_started"], st.session_state["rp_offset"], speed
+            )
+            if st.button(
+                "Iniciar",
+                key="rp_start",
+                disabled=playing,
+                icon=":material/play_arrow:",
+            ):
+                st.session_state.update(rp_playing=True, rp_started=time.monotonic())
+                st.rerun()
+            if st.button(
+                "Pausar",
+                key="rp_pause",
+                disabled=not playing,
+                icon=":material/pause:",
+            ):
+                st.session_state.update(rp_playing=False, rp_offset=position, rp_started=None)
+                st.rerun()
+            if st.button("Reiniciar", key="rp_reset", icon=":material/replay:"):
+                st.session_state.update(rp_playing=False, rp_offset=0.0, rp_started=None)
+                st.rerun()
+            st.selectbox("Velocidad", list(SPEEDS), key="rp_speed_label", index=1)
 
         def frame() -> None:
             now = services.replay_position(
@@ -567,7 +568,7 @@ def _replay(loaded: LoadedSource, decisions: list[dict[str, Any]]) -> None:
                             "Tiempo reproducido",
                             theme.esc(
                                 f"{min(now, view['duration']):.1f} s de {view['duration']:.1f} s "
-                                f"(velocidad {speed_label})"
+                                f"(velocidad {st.session_state.get('rp_speed_label', '5×')})"
                             ),
                         ),
                         (
@@ -674,10 +675,17 @@ def render() -> None:
                         f"eventos (filtrados / total)</span><span>Página {page} de {pages}"
                         "</span></div>"
                     )
-                    c1, c2 = st.columns([1, 3])
-                    c1.number_input("Página", 1, pages, key="t_page")
+                    # Como el prototipo: si todo cabe en una página no hay paginador que mostrar.
+                    pager, inspector = (
+                        st.columns([1, 3], vertical_alignment="bottom")
+                        if pages > 1
+                        else (None, st.container())
+                    )
+                    if pager is not None:
+                        with pager:
+                            st.number_input("Página", 1, pages, key="t_page")
                     by_id = {d["event_id"]: d for d in shown}
-                    c2.selectbox(
+                    inspector.selectbox(
                         "Inspeccionar evento",
                         [None, *ids],
                         key="detail_event",
