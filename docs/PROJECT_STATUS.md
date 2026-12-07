@@ -43,6 +43,7 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 8 — Consola web | **Integrada en `main`** (`59fdffe`, cierre en `4f54606`; `E8_DONE`): recorrido H.1 en Chromium con helper instalado vía sudo, más evidencia de preservación y limpieza (C01; `docs/HANDOFF.md`) |
 | 9 — Validación integral, demo, instalación y cgroups v2 | **Implementada y validada en `entrega-9-validacion-demo`**: instalación con un comando (E9.1), demo pública desde captura real, análisis de errores del modelo e identidad de ejecución por cgroups v2 (`docs/VALIDATION.md`). Pendiente para `E9_DONE`: validación con cliente de IA real (requiere decisión de egreso) |
 | 10 — Publicación y defensa | Pendiente (siguiente ciclo) |
+| 11 — Portabilidad a Windows | **Implementada en `feature/windows-portability`, sin validar en Windows real**: Job Objects, WFP, Pktmon/ETW, helper por Named Pipe, consola y scripts PowerShell (§3.2i, `docs/WINDOWS_HANDOFF.md`) |
 
 ## 3. Estado por componente
 
@@ -152,6 +153,27 @@ clics permitidos y 10 tutoriales con 88 pasos), `tour.py` (validación, serializ
 `localStorage`), estilos en `aigate.css` y `tour.render()` en `app.py`. Tres niveles
 (introducción, sección, flujos) con centro de ayuda y botón contextual. Matriz en
 `docs/TOUR_COVERAGE.md`, guía en `docs/TOURS.md` (D-067…D-071).
+
+### 3.2i. Portabilidad a Windows (E11)
+
+Rama `feature/windows-portability` (base `e14ac1b`). Núcleo compartido intacto; solo se sustituyen
+los componentes dependientes del sistema a través de dos contratos: `aigate.platform` (primitivas) y
+`aigate.enforcement.engine.Engine` (motor de enforcement). Detalle, decisiones y procedimiento de
+primera prueba en [`docs/WINDOWS_HANDOFF.md`](WINDOWS_HANDOFF.md); decisiones D-072…D-080.
+
+| Componente | Estado |
+|---|---|
+| `platform/` (capacidades, rutas, confianza, bloqueos `fcntl`/`msvcrt`, instante de creación) | Implementado; probado en Linux |
+| `platform/winproc.py` (procesos, tokens, SID, ACL por `ctypes`) | Implementado; sin validar en Windows |
+| `platform/winjob.py` (Job Objects, lanzamiento suspendido y bajo identidad dedicada) | Implementado; probado con dobles |
+| `enforcement/engine.py` + `engine_nft.py` (contrato de motor y motor Linux extraído del helper) | Implementado; probado contra kernel real en netns |
+| `enforcement/wfp.py` (WFP: provider/sublayer, filtros ALE, transacciones, verificación, huella ajena) | Implementado; probado con dobles; sin validar en Windows |
+| `enforcement/winpipe.py` + `winhelper.py` (Named Pipe con DACL, SID re-comprobado, helper privilegiado) | Implementado; probado con dobles; sin validar en Windows |
+| `execution/winidentity.py` (identidad de ejecución: job + pid + instante + SID) | Implementado; sin validar en Windows |
+| `capture/winobs.py`, `wincapture.py`, `pcap2conn.py` (conexiones + ETW, Pktmon, PCAP→`conn.log`) | Implementado; `pcap2conn` probado en Linux; Pktmon/ETW sin validar |
+| `scripts/windows/*.ps1` (instalar, arrancar, helper, laboratorio, desinstalar, smoke) | Implementado; sin ejecutar en Windows |
+| Consola, persistencia y bloqueos adaptados (`services`, `operations`, `store`, `inference`) | Implementado; probado en Linux |
+| CI con runners Linux y Windows | Añadido; el job de Windows quedará demostrado en el primer push autorizado |
 
 ### 3.3. Datos
 

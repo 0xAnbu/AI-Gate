@@ -36,9 +36,9 @@ Configuración del servidor (nunca del navegador):
 |---|---|---|
 | `AIGATE_POLICY_STORE` | `var/policy` del checkout | Almacén de revisiones E6 (ruta absoluta) |
 | `AIGATE_CONSOLE_DIR` | `var/console` del checkout | Registro de confirmaciones, operaciones y evidencias (0700) |
-| `AIGATE_ENFORCER_TRANSPORT` | `sudo` | `sudo` = helper instalado (`SudoTransport`); `userns-lab` = núcleo en proceso, **solo** dentro de un namespace de usuario (lo comprueba) |
-| `AIGATE_ENFORCER_LAB_CONFIG` | — | Configuración del núcleo para `userns-lab` |
-| `AIGATE_LAB_RUN_DIR` | `/run/user/<uid>/aigate-e7` | `agent.json`/`agent.sock` del FIXTURE del agente |
+| `AIGATE_ENFORCER_TRANSPORT` | `sudo` | `sudo` = helper instalado (`SudoTransport`); `pipe` = helper Windows por Named Pipe (`PipeTransport`, alias corto `AIGATE_TRANSPORT`, el que fija `scripts/windows/run.ps1`); `userns-lab` = núcleo en proceso, **solo** dentro de un namespace de usuario (lo comprueba) |
+| `AIGATE_ENFORCER_LAB_CONFIG` | — | Configuración del núcleo para `userns-lab`; en Windows, `enforcer.json` del que sale `pipe_name` |
+| `AIGATE_LAB_RUN_DIR` | `/run/user/<uid>/aigate-e7` (Linux) · `<console>/run` (Windows) | `agent.json`/`agent.sock` del FIXTURE del agente |
 
 ## 3. Arquitectura
 
@@ -55,9 +55,10 @@ services.py  Console ──────────────┬─ aigate.pol
    │   preparación/confirmación    ├─ aigate.policy.events.score_events (E5, bundle fijo)
    │                               └─ aigate.enforcement.client.EnforcementClient
 operations.py  Journal (disco)              │ SudoTransport → sudo -n aigate-enforcer (root)
-verification.py sondas fijas                │ LocalTransport → Enforcer (solo userns-lab)
+verification.py sondas fijas                │ PipeTransport → Named Pipe del helper (Windows)
+                                            │ LocalTransport → Enforcer (solo userns-lab)
                                             ▼
-                               namespace aigate-e7 · inet aigate_policy · nftables
+                    ámbito del agente · estado propio · nftables (Linux) | WFP (Windows)
 ```
 
 | Módulo | Responsabilidad |

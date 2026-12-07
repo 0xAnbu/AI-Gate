@@ -1144,6 +1144,20 @@ puntos que E9 no puede decidir por sí mismo se listan como pendientes en `docs/
 | D-070 | Identificadores estables, nunca texto ni posición | Los objetivos se resuelven por `.st-key-<key>` (que Streamlit genera desde `key=`), `data-testid` estables y contenedores de key fija para widgets con clave dinámica. El runtime estampa `data-aigate-tour-target` para el resto del sistema y para las pruebas. Se añadieron `key=` a cinco desplegables y al botón de envío del editor (sin cambiar el diseño) para tener anclas fiables. |
 | D-071 | Progreso en el navegador y tutoriales opcionales | Estados `not_started`, `in_progress`, `skipped` y `completed` en `localStorage` (no hay preferencias de usuario en el servidor). Un tutorial omitido o completado nunca se vuelve a ofrecer solo; se puede repetir desde el centro de ayuda. Ningún paso ejecuta acciones con efecto real: los únicos clics automáticos están en una lista blanca validada (abrir desplegables y diálogos, cambiar de pestaña o de vista). |
 
+## Portabilidad a Windows (2026-12-08)
+
+| Decisión | Resolución | Alcance, consecuencias y límites |
+|---|---|---|
+| D-072 | Un contrato de motor de enforcement, dos implementaciones | `aigate.enforcement.engine.Engine` (`pin`, `accredit`, `table`, `verify`, `check`, `install`, `ruleset_digest`, `authorized_caller`) con `NftEngine` (nftables) y `WfpEngine` (WFP). El núcleo `helper.Enforcer` conserva el estado, la idempotencia por `request_id`, el token ABA y la reconciliación sin ramas por plataforma: lo único que cambia es el motor. |
+| D-073 | `TableState`/`Header`/`Entry` son formas de datos, no de nftables | El planificador tipado de `nft.py` se reutiliza en Windows para que la consola, el plan y las huellas sean idénticos; el motor solo traduce, aplica y verifica. |
+| D-074 | El ámbito es una cadena opaca en el estado | `binding.netns_id` guarda el inodo del namespace en Linux y `sid:<SID>` en Windows: el formato 2 del estado y su migración no cambian. |
+| D-075 | WFP con identidad de seguridad dedicada, no por Job Object | WFP no filtra por Job Object; el ámbito es el SID de una cuenta local dedicada. Job Objects agrupa procesos y da la identidad de ejecución (pid + instante de creación); ambas identidades se mantienen separadas. |
+| D-076 | Whitelist = `PERMIT` con `CLEAR_ACTION_RIGHT` y peso mayor | Las entradas `accept` anulan solo los bloqueos propios de AIGate dentro de su sublayer; nunca protecciones de terceros. Un selector no representable se rechaza, no se amplía. |
+| D-077 | Observación por tabla de conexiones + ETW, no consumidor ETW nativo | `GetExtendedTcpTable` da proceso ↔ conexión sin privilegios ni componente nativo; el ETW se importa como evidencia. La atribución ambigua queda **desconocida**. |
+| D-078 | Captura con Pktmon y procesamiento Zeek offline; `pcap2conn` como alternativa | Sin driver propio. Si Zeek no está, `pcap2conn` genera un `conn.log` que el parser existente lee con la misma semántica. |
+| D-079 | Helper Windows por Named Pipe con ACL explícita y SID re-comprobado | La consola sigue sin privilegios; no hay ejecución de comandos ni argumentos libres. Se reutiliza el contrato JSON del helper de Linux. |
+| D-080 | Bloqueos de fichero y primitivas del sistema en `aigate.platform` | `fcntl`/`msvcrt`, `fsync` de directorio, instante de creación, elevación y confianza en un fichero en una sola implementación; almacén de políticas, diario y cerrojo del helper dejan de importar `fcntl`. |
+
 ## Decisiones pendientes
 
 Estas decisiones **no** se han tomado y requieren revisión o aprobación:

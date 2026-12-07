@@ -226,6 +226,40 @@ revisado propiedad de `root` (`scripts/enforcer_install.sh`) y el namespace se l
 `scripts/e7_lab.sh`, según la sección D-047 de [`docs/HANDOFF.md`](docs/HANDOFF.md). El launcher no
 duplica ni ejecuta ese procedimiento.
 
+## Windows
+
+La portabilidad nativa a Windows 11 x86-64 está implementada sobre el mismo núcleo: Job Objects
+para agrupar procesos, identidad de seguridad dedicada para el ámbito, WFP para el enforcement,
+Pktmon + Zeek para la captura y un helper privilegiado por Named Pipe. **No está validada en
+Windows real** (todo el desarrollo se hizo desde Linux): los estados de cada componente y lo que
+falta por acreditar están en [`docs/WINDOWS_HANDOFF.md`](docs/WINDOWS_HANDOFF.md).
+
+```powershell
+pwsh -File scripts\windows\install.ps1   # entorno Python y dependencias (usuario ordinario)
+pwsh -File scripts\windows\lab.ps1       # datos de demo y servidor de fixtures
+pwsh -File scripts\windows\run.ps1       # consola en http://127.0.0.1:8501
+pwsh -File scripts\windows\smoke-test.ps1  # comprobaciones sin privilegios
+```
+
+El modo demo no requiere privilegios, credenciales de IA ni corpus privado. La aplicación real de
+reglas (`APPLY`) exige un paso administrativo separado:
+`pwsh -File scripts\windows\install-helper.ps1`, que instala el helper, crea la cuenta local
+dedicada, genera `enforcer.json` con ACL restringida y registra el arranque. `uninstall.ps1` retira
+solo los recursos propios. La consola muestra qué backend cubre cada responsabilidad
+(`aigate.platform.capabilities()`), y deshabilita las operaciones de red si el backend no está
+disponible.
+
+| Responsabilidad | Linux | Windows |
+|---|---|---|
+| Agrupación de procesos | cgroup v2 | Job Objects |
+| Identidad de ejecución | pid + `starttime` de `/proc` | pid + instante de creación + job + SID |
+| Ámbito de filtrado | network namespace | identidad de seguridad dedicada (SID) |
+| Observación | `/proc` | tabla de conexiones + ETW |
+| Captura y procesamiento | tcpdump/tshark + Zeek | Pktmon → PCAP → Zeek (`pcap2conn` si no hay Zeek) |
+| Enforcement | nftables | WFP |
+| Helper | `sudo` + JSON por stdin/stdout | Named Pipe con ACL explícita |
+| Instalación | bash | PowerShell |
+
 ## Tutoriales interactivos
 
 La consola incluye un onboarding guiado —spotlight, overlay y tarjetas junto al elemento— con
@@ -382,6 +416,7 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - [`docs/VALIDATION.md`](docs/VALIDATION.md) — qué está demostrado, con qué evidencia, fallos corregidos y condiciones en que dejan de valer las garantías.
 - [`docs/PROCESS_IDENTITY.md`](docs/PROCESS_IDENTITY.md) — identidad del contexto de ejecución (cgroups v2): contrato, estados, operación y límites.
 - [`docs/HANDOFF.md`](docs/HANDOFF.md) — punto de reanudación y recuperación del entorno.
+- [`docs/WINDOWS_HANDOFF.md`](docs/WINDOWS_HANDOFF.md) — portabilidad a Windows: arquitectura, decisiones, comandos, componentes implementados, pruebas y primera validación pendiente.
 
 ## Limitaciones conocidas
 
@@ -391,6 +426,7 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - El modo `APPLY` solo debe operar en un namespace de laboratorio autorizado, nunca sobre las reglas globales del host.
 - El clasificador de E5 puntúa flujos ya terminados de este laboratorio: confunde a menudo clientes de IA en reposo con agentes trabajando y pierde recall ante proveedores no vistos. Su score no es una probabilidad calibrada ni identifica al proceso; ver `docs/MODEL_CARD.md` y el análisis por condición de `docs/VALIDATION.md` §5.
 - La demo pública es **laboratorio**: captura real de un servicio local, no tráfico de un agente LLM. La validación con un cliente de IA real dentro del perímetro sigue pendiente de una decisión de egreso (`docs/VALIDATION.md` §6).
+- La portabilidad a Windows está implementada pero **sin validar en Windows real**: WFP, Job Objects, Pktmon/ETW, el Named Pipe del helper y los scripts PowerShell se escribieron desde Linux y solo se han probado con dobles y análisis estático. Ver `docs/WINDOWS_HANDOFF.md`.
 - cgroups v2 identifica el grupo de procesos; **no** atribuye conexiones individuales a un proceso ni permite reglas nftables por proceso.
 
 ## Licencia
