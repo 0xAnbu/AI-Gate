@@ -43,7 +43,7 @@ CONN_ROWS:           1.341 en las 88 sesiones del inventario
 | 8 — Consola web | **Integrada en `main`** (`59fdffe`, cierre en `4f54606`; `E8_DONE`): recorrido H.1 en Chromium con helper instalado vía sudo, más evidencia de preservación y limpieza (C01; `docs/HANDOFF.md`) |
 | 9 — Validación integral, demo, instalación y cgroups v2 | **Implementada y validada en `entrega-9-validacion-demo`**: instalación con un comando (E9.1), demo pública desde captura real, análisis de errores del modelo e identidad de ejecución por cgroups v2 (`docs/VALIDATION.md`). Pendiente para `E9_DONE`: validación con cliente de IA real (requiere decisión de egreso) |
 | 10 — Publicación y defensa | Pendiente (siguiente ciclo) |
-| 11 — Portabilidad a Windows | **Implementada en `feature/windows-portability`, sin validar en Windows real**: Job Objects, WFP, Pktmon/ETW, helper por Named Pipe, consola y scripts PowerShell (§3.2i, `docs/WINDOWS_HANDOFF.md`) |
+| 11 — Portabilidad a Windows | **Implementada en `feature/windows-portability`**: Job Objects, WFP, Pktmon/ETW, helper por Named Pipe, consola y scripts PowerShell. Suite en verde en Linux (542) y en el runner de Windows del CI (476); las operaciones privilegiadas siguen sin acreditar (§3.2i, `docs/WINDOWS_HANDOFF.md`) |
 
 ## 3. Estado por componente
 

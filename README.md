@@ -426,7 +426,7 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - El modo `APPLY` solo debe operar en un namespace de laboratorio autorizado, nunca sobre las reglas globales del host.
 - El clasificador de E5 puntúa flujos ya terminados de este laboratorio: confunde a menudo clientes de IA en reposo con agentes trabajando y pierde recall ante proveedores no vistos. Su score no es una probabilidad calibrada ni identifica al proceso; ver `docs/MODEL_CARD.md` y el análisis por condición de `docs/VALIDATION.md` §5.
 - La demo pública es **laboratorio**: captura real de un servicio local, no tráfico de un agente LLM. La validación con un cliente de IA real dentro del perímetro sigue pendiente de una decisión de egreso (`docs/VALIDATION.md` §6).
-- La portabilidad a Windows está implementada pero **sin validar en Windows real**: WFP, Job Objects, Pktmon/ETW, el Named Pipe del helper y los scripts PowerShell se escribieron desde Linux y solo se han probado con dobles y análisis estático. Ver `docs/WINDOWS_HANDOFF.md`.
+- La portabilidad a Windows está implementada y su suite pasa en el runner de Windows del CI, pero **no está acreditada funcionalmente**: instalar filtros WFP, crear Job Objects, servir el Named Pipe, capturar con Pktmon/ETW y los scripts de instalación se escribieron desde Linux y allí solo se ejercitan con dobles. Ver `docs/WINDOWS_HANDOFF.md`.
 - cgroups v2 identifica el grupo de procesos; **no** atribuye conexiones individuales a un proceso ni permite reglas nftables por proceso.
 
 ## Licencia
