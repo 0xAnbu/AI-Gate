@@ -24,6 +24,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -142,7 +143,10 @@ def main(argv: list[str] | None = None) -> int:
     cfg = lab_config(Path(args.run_dir))
     store_dir = Path(args.store) if args.store else None
     if args.command == "preflight":
-        return preflight(cfg, store_dir or Path(args.run_dir) / "preflight-store")
+        # Almacén temporal: preflight no debe crear el directorio del laboratorio (/run/user/<uid>/
+        # aigate-e7), que «e7_lab.sh up» exige inexistente.
+        with tempfile.TemporaryDirectory(prefix="aigate-preflight-") as tmp:
+            return preflight(cfg, store_dir or Path(tmp) / "store")
     origin = provenance()
     try:
         installed = SudoTransport().call({"op": "status", "agent": demo.AGENT, "request_id": "v"})

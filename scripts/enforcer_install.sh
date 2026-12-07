@@ -35,12 +35,16 @@ readonly MODULES=(__init__ nft scope helper)
 die() { printf 'enforcer_install: %s\n' "$*" >&2; exit 1; }
 log() { printf 'enforcer_install: %s\n' "$*"; }
 
-[[ $EUID -eq 0 ]] || die "ejecutar con sudo"
-[[ -n ${SUDO_UID:-} && ${SUDO_UID} != 0 && -n ${SUDO_USER:-} ]] || die "invocar con sudo desde un usuario ordinario"
+[[ $EUID -eq 0 ]] || die "ejecutar como root (sudo o shell de root)"
+# Invocador: el usuario que ejecutó sudo; desde una shell de root (sin SUDO_UID, o sudo dentro
+# de ella con SUDO_UID=0) no hay usuario implícito y --user es obligatorio.
+INVOKER="root"
+[[ -n ${SUDO_UID:-} && ${SUDO_UID} != 0 && -n ${SUDO_USER:-} ]] && INVOKER="$SUDO_USER"
 
 COMMAND="${1:-}"
 [[ $# -gt 0 ]] && shift
-TARGET_USER="$SUDO_USER"
+TARGET_USER=""
+[[ $INVOKER != root ]] && TARGET_USER="$INVOKER"
 TARGET_UID=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -50,6 +54,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 validate_target() {
+    [[ -n $TARGET_USER ]] || die "desde una shell de root indica el usuario autorizado: install --user NOMBRE"
     [[ $TARGET_USER =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "nombre de usuario no admitido: $TARGET_USER (usa --user con el propietario del checkout)"
     TARGET_UID="$(id -u -- "$TARGET_USER" 2>/dev/null)" || die "el usuario $TARGET_USER no existe"
     [[ $TARGET_UID != 0 ]] || die "el usuario autorizado no puede ser root"
@@ -111,11 +116,11 @@ EOF
     dirty="$( { sudo -u "$TARGET_USER" git -C "$REPO" status --porcelain -- src/aigate/enforcement 2>/dev/null || true; } | wc -l)"
     code="$(installed_version)"
     install -o root -g root -m 0644 /dev/stdin "$VERSION_FILE" <<EOF
-{"git_head": "$sha", "enforcement_dirty_files": $dirty, "helper_version": "$code", "authorized_user": "$TARGET_USER", "installed_by": "$SUDO_USER"}
+{"git_head": "$sha", "enforcement_dirty_files": $dirty, "helper_version": "$code", "authorized_user": "$TARGET_USER", "installed_by": "$INVOKER"}
 EOF
     (cd / && sha256sum "$WRAPPER" "$LIB"/*.py "$CONF" "$SUDOERS" "$VERSION_FILE") >"$SUMS"
     chmod 0644 "$SUMS"
-    log "instalado: $WRAPPER (usuario autorizado $TARGET_USER, uid $TARGET_UID; instalado por $SUDO_USER)"
+    log "instalado: $WRAPPER (usuario autorizado $TARGET_USER, uid $TARGET_UID; instalado por $INVOKER)"
     cmd_check
 }
 

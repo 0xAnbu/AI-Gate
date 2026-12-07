@@ -31,17 +31,19 @@ readonly REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 die() { printf 'e7_lab: %s\n' "$*" >&2; exit 1; }
 log() { printf 'e7_lab: %s\n' "$*"; }
 
-[[ $EUID -eq 0 ]] || die "ejecutar con sudo"
-[[ -n ${SUDO_UID:-} && ${SUDO_UID} != 0 ]] || die "invocar con sudo desde un usuario ordinario"
+[[ $EUID -eq 0 ]] || die "ejecutar como root (sudo o shell de root)"
 COMMAND="${1:-}"
 [[ $# -gt 0 ]] && shift
-LAB_USER="${SUDO_USER:-}"
+# Desde sudo, por defecto el usuario que lo invocó; desde una shell de root, --user obligatorio.
+LAB_USER=""
+[[ -n ${SUDO_UID:-} && ${SUDO_UID} != 0 && -n ${SUDO_USER:-} ]] && LAB_USER="$SUDO_USER"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --user) [[ $# -ge 2 ]] || die "--user necesita un nombre"; LAB_USER="$2"; shift 2 ;;
         *) die "argumento no admitido: $1" ;;
     esac
 done
+[[ -n $LAB_USER ]] || die "desde una shell de root indica el usuario del agente: --user NOMBRE"
 [[ $LAB_USER =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]] || die "nombre de usuario no admitido: $LAB_USER"
 USER_UID="$(id -u -- "$LAB_USER" 2>/dev/null)" || die "el usuario $LAB_USER no existe"
 USER_GID="$(id -g -- "$LAB_USER")"

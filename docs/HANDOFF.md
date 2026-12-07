@@ -98,19 +98,30 @@ los `tee` de `gh0st.byt3` no podían escribir en `/tmp/e8-priv` (0700 de `kali`)
 `/var/lib/aigate-enforcer`, el namespace `aigate-e7` ni `veth-h-e7`. La huella `e3b0c442…b855` de
 aquel intento es la de una entrada vacía: no prueba nada sobre el ruleset del host.
 
-**Corrección** (`enforcer_install.sh install --user NOMBRE`, `e7_lab.sh … --user NOMBRE`): el
-administrador con sudo autoriza y prepara el laboratorio para **otro** usuario local, que debe existir,
-no ser root y ser el propietario del checkout. `check` prueba la regla como el usuario autorizado de
-la configuración instalada, no como quien invoca. Rechazos comprobados (en namespace de usuario):
-`--user root`, usuario inexistente, `gh0st.byt3`, argumentos desconocidos.
+**Intento del 2026-12-07 (13:05Z)**: no válido, sin efectos (comprobado como `kali` después: sin
+`/etc/aigate`, helper, estado, namespace ni veth). K0 correcto (`BASE_OK`, `dirty=0`,
+`RUNTIME_DIR_OK`, head `7e95d0f`). K2 se ejecutó **antes** de A1 (helper ausente: esperado). A1 se
+ejecutó desde una **shell de root**: sin `SUDO_UID`, los scripts exigían «sudo desde un usuario
+ordinario» y no hicieron nada. `COLLISION_RUNDIR` era real: `e7_demo.py preflight` creaba
+`/run/user/1001/aigate-e7/preflight-store` (defecto: corregido; ahora usa un temporal y el resto se
+retiró). En A3, `FOREIGN_OK` comparó dos ficheros vacíos de comandos fallidos: el bloque nuevo solo
+compara capturas con `EXIT=0` (y la de la tabla testigo no vacía). Dato real: `nft -s list ruleset`
+del host con `EXIT=0` y 0 líneas → el host no tiene reglas nftables.
 
-**Reparto**: `gh0st.byt3` (ADMIN) ejecuta solo los pasos con sudo, desde `/tmp` y con rutas absolutas;
-`kali` (USUARIO) ejecuta lo que no necesita sudo. Cada uno escribe en su propio directorio. Sin pipes
-en los pasos con código de salida: salida a fichero, `EXIT=$?` y después `cat` (vale en bash y zsh).
+**Corrección** (`enforcer_install.sh install --user NOMBRE`, `e7_lab.sh … --user NOMBRE`): el
+administrador autoriza y prepara el laboratorio para **otro** usuario local, que debe existir, no ser
+root y ser el propietario del checkout. Vale con `sudo` desde `gh0st.byt3` o desde una shell de root;
+en esta, `--user` es obligatorio. `check` prueba la regla como el usuario autorizado de la
+configuración instalada. Rechazos comprobados (namespace de usuario): `--user root`, usuario
+inexistente, `gh0st.byt3`, argumento desconocido, shell de root sin `--user`.
+
+**Reparto y orden**: K0 → **A1** → K2 → A3 → K4. ADMIN (`gh0st.byt3` o root) solo hace lo que
+necesita privilegios, desde `/tmp`, con rutas absolutas y en `/tmp/e8-priv-admin`; `kali` escribe en
+`/tmp/e8-priv`. Sin pipes en los pasos con código de salida (vale en bash y zsh).
 
 ```bash
 # === K0 (kali) — preparar evidencias y comprobar el checkout ==================
-mv /tmp/e8-priv /tmp/e8-priv.intento-2026-12-07 2>/dev/null   # conserva el intento anterior
+[ -e /tmp/e8-priv ] && mv /tmp/e8-priv "/tmp/e8-priv.intento-$(date +%H%M%S)"
 cd /home/kali/Development/Firewall/AI-Gate && git switch entrega-8-consola-web
 U=/tmp/e8-priv; mkdir -m 0700 "$U" && echo EVIDENCE_DIR_OK
 {
@@ -121,10 +132,17 @@ U=/tmp/e8-priv; mkdir -m 0700 "$U" && echo EVIDENCE_DIR_OK
   .venv/bin/python -c 'from aigate.enforcement.helper import HELPER_VERSION as v; print("checkout_helper_version=" + v)'
   echo "ip_forward=$(sysctl -n net.ipv4.ip_forward)"
   [ -d "/run/user/$(id -u)" ] && echo RUNTIME_DIR_OK || echo RUNTIME_DIR_FAIL
+  [ -e "/run/user/$(id -u)/aigate-e7" ] && echo RUNDIR_PRESENT_FAIL || echo RUNDIR_ABSENT_OK
 } > "$U/identity.txt"; cat "$U/identity.txt"
 
-# === A1 (gh0st.byt3) — colisiones, huella del host, instalar y levantar ======
+# === A0 (ADMIN) — pegar en CADA shell de administrador antes de A1/A3 =========
 cd /tmp; R=/home/kali/Development/Firewall/AI-Gate; A=/tmp/e8-priv-admin
+cap_host() { sudo nft -s list ruleset > "$A/$1.nft" 2>"$A/$1.err"; echo $? > "$A/$1.exit"; echo "$1 EXIT=$(cat "$A/$1.exit") lines=$(wc -l < "$A/$1.nft")"; }
+cap_foreign() { sudo ip netns exec aigate-e7 nft -s list table inet lab_foreign > "$A/$1.nft" 2>"$A/$1.err"; echo $? > "$A/$1.exit"; echo "$1 EXIT=$(cat "$A/$1.exit") lines=$(wc -l < "$A/$1.nft")"; }
+same() { [ "$(cat "$A/$1.exit" 2>/dev/null)" = 0 ] && [ "$(cat "$A/$2.exit" 2>/dev/null)" = 0 ] && cmp -s "$A/$1.nft" "$A/$2.nft"; }
+
+# === A1 (ADMIN) — colisiones, huella del host, instalar y levantar =============
+[ -e "$A" ] && mv "$A" "$A.intento-$(date +%H%M%S)"
 mkdir -m 0700 "$A" && echo ADMIN_DIR_OK
 {
   ip netns list | awk '{print $1}' | grep -qx aigate-e7 && echo COLLISION_NETNS
@@ -137,48 +155,48 @@ mkdir -m 0700 "$A" && echo ADMIN_DIR_OK
   sudo test -e /var/lib/aigate-enforcer && echo "PREEXISTING_STATE (no se borrará)" && touch "$A/state.preexisting"
   echo COLLISION_CHECK_DONE
 } > "$A/collisions.txt"; cat "$A/collisions.txt"
-# El admin ejecutará como root scripts y copiará código de un checkout que kali puede escribir:
+# Se ejecutarán como root scripts y código de un checkout que kali puede escribir:
 # comprobar justo antes que HEAD es el revisado y que no hay cambios sin commitear.
 sudo -u kali git -C "$R" log -1 --format='HEAD=%H %s'; echo "DIRTY=$(sudo -u kali git -C "$R" status --porcelain | wc -l)"
-sudo nft -s list ruleset > "$A/host-before.nft"; echo "EXIT=$?"; wc -l < "$A/host-before.nft"; sha256sum "$A/host-before.nft"
-sudo "$R/scripts/enforcer_install.sh" install --user kali > "$A/install.log" 2>&1; echo "EXIT=$?"; cat "$A/install.log"
-sudo "$R/scripts/e7_lab.sh" up --user kali > "$A/lab-up.log" 2>&1; echo "EXIT=$?"; cat "$A/lab-up.log"
-sudo ip netns exec aigate-e7 nft -s list table inet lab_foreign > "$A/foreign-before.nft"; echo "EXIT=$?"
-sudo "$R/scripts/enforcer_install.sh" check > "$A/check.log" 2>&1; echo "EXIT=$?"; cat "$A/check.log"
-# Criterio: todos EXIT=0; check termina con «sudo rechaza argumentos … correcto» y la respuesta del
-# helper «como kali (uid 1001)». → «laboratorio listo» (el agente puede seguir con K2).
+cap_host host-before
+sudo "$R/scripts/enforcer_install.sh" install --user kali > "$A/install.log" 2>&1; echo "install EXIT=$?"; cat "$A/install.log"
+sudo "$R/scripts/e7_lab.sh" up --user kali > "$A/lab-up.log" 2>&1; echo "lab-up EXIT=$?"; cat "$A/lab-up.log"
+cap_foreign foreign-before
+sudo "$R/scripts/enforcer_install.sh" check > "$A/check.log" 2>&1; echo "check EXIT=$?"; cat "$A/check.log"
+# Criterio: ningún COLLISION_*, DIRTY=0, host-before EXIT=0, install/lab-up/check EXIT=0,
+# foreign-before EXIT=0 con líneas > 0, «respuesta del helper como kali (uid 1001)» y «sudo rechaza
+# argumentos … correcto». Si algo falla, PARA aquí y devuelve la salida. Si todo pasa → avisa
+# «laboratorio listo» (el agente hace K2 como kali).
 
-# === K2 (kali, SIN sudo; SudoTransport + helper root) =========================
+# === K2 (kali, SIN sudo; SudoTransport + helper root) — solo después de A1 ======
 cd /home/kali/Development/Firewall/AI-Gate; U=/tmp/e8-priv
-.venv/bin/python scripts/e7_demo.py preflight > "$U/preflight.log" 2>&1; echo "EXIT=$?"; tail -3 "$U/preflight.log"
-.venv/bin/python scripts/e7_demo.py run --out "$U/e7-privileged.json" > "$U/run.log" 2>&1; echo "EXIT=$?"; tail -25 "$U/run.log"
-.venv/bin/python scripts/e7_demo.py extract "$U/e7-privileged.json" > "$U/extract.json"; echo "EXIT=$?"
-# E8 en el navegador (lo puede hacer el agente), con almacén y registro propios del ensayo:
+.venv/bin/python scripts/e7_demo.py preflight > "$U/preflight.log" 2>&1; echo "preflight EXIT=$?"; tail -3 "$U/preflight.log"
+.venv/bin/python scripts/e7_demo.py run --out "$U/e7-privileged.json" > "$U/run.log" 2>&1; echo "run EXIT=$?"; tail -25 "$U/run.log"
+.venv/bin/python scripts/e7_demo.py extract "$U/e7-privileged.json" > "$U/extract.json"; echo "extract EXIT=$?"
+# E8 en el navegador, con almacén y registro propios del ensayo:
 AIGATE_POLICY_STORE="$U/policy" AIGATE_CONSOLE_DIR="$U/console" make dashboard
 #   http://127.0.0.1:8501 → docs/DASHBOARD.md §10, pasos 2–9; Ctrl-C al terminar.
 
-# === A3 (gh0st.byt3) — evidencia después, limpieza y comprobación final =======
-cd /tmp; R=/home/kali/Development/Firewall/AI-Gate; A=/tmp/e8-priv-admin
-sudo ip netns exec aigate-e7 nft -s list table inet lab_foreign > "$A/foreign-after.nft"; echo "EXIT=$?"
-sudo nft -s list ruleset > "$A/host-after.nft"; echo "EXIT=$?"
+# === A3 (ADMIN; antes, A0 en esta shell) — evidencia después, limpieza, final ===
+cap_foreign foreign-after; cap_host host-after
 {
-  cmp -s "$A/foreign-before.nft" "$A/foreign-after.nft" && echo FOREIGN_OK || echo FOREIGN_FAIL
-  cmp -s "$A/host-before.nft" "$A/host-after.nft" && echo HOST_OK || echo HOST_FAIL
+  [ -s "$A/foreign-before.nft" ] && same foreign-before foreign-after && echo FOREIGN_OK || echo FOREIGN_FAIL
+  same host-before host-after && echo HOST_OK || echo HOST_FAIL
   [ "$(sysctl -n net.ipv4.ip_forward)" = 0 ] && echo IPFWD_OK || echo IPFWD_FAIL
   if sudo ip netns exec aigate-e7 nft list table inet aigate_policy >/dev/null 2>&1; then echo OWN_TABLE_PRESENT; else echo OWN_TABLE_ABSENT; fi
 } > "$A/after.txt"; cat "$A/after.txt"
-sudo cat /etc/aigate/enforcer.version > "$A/enforcer.version"; cat "$A/enforcer.version"
-sudo cat /var/lib/aigate-enforcer/lab-agent.json > "$A/helper-state.json"; echo "EXIT=$?"
-sudo "$R/scripts/e7_lab.sh" status --user kali > "$A/lab-status.txt" 2>&1; echo "EXIT=$?"
+sudo cat /etc/aigate/enforcer.version > "$A/enforcer.version"; echo "version EXIT=$?"; cat "$A/enforcer.version"
+sudo cat /var/lib/aigate-enforcer/lab-agent.json > "$A/helper-state.json"; echo "state EXIT=$?"
+sudo "$R/scripts/e7_lab.sh" status --user kali > "$A/lab-status.txt" 2>&1; echo "status EXIT=$?"
 # Si after.txt dice OWN_TABLE_PRESENT: antes de bajar el laboratorio, kali retira el filtro desde la
 # consola (Reglas → Aplicación → «Retirar filtro AIGate») y se repite el bloque de after.txt.
-sudo "$R/scripts/e7_lab.sh" down --user kali > "$A/lab-down.log" 2>&1; echo "EXIT=$?"; cat "$A/lab-down.log"
-sudo nft -s list ruleset > "$A/host-final.nft"; echo "EXIT=$?"
+sudo "$R/scripts/e7_lab.sh" down --user kali > "$A/lab-down.log" 2>&1; echo "lab-down EXIT=$?"; cat "$A/lab-down.log"
+cap_host host-final
 {
   ip netns list | awk '{print $1}' | grep -qx aigate-e7 && echo NETNS_STILL_PRESENT || echo NETNS_GONE
   ip link show veth-h-e7 >/dev/null 2>&1 && echo VETH_STILL_PRESENT || echo VETH_GONE
   sudo test -e /run/user/1001/aigate-e7 && echo RUNDIR_STILL_PRESENT || echo RUNDIR_GONE
-  cmp -s "$A/host-before.nft" "$A/host-final.nft" && echo HOST_OK_AFTER_CLEANUP || echo HOST_FAIL_AFTER_CLEANUP
+  same host-before host-final && echo HOST_OK_AFTER_CLEANUP || echo HOST_FAIL_AFTER_CLEANUP
 } > "$A/final.txt"; cat "$A/final.txt"
 # Opcional, si no se va a seguir usando: sudo "$R/scripts/enforcer_install.sh" uninstall
 tar -C /tmp -czf /tmp/e8-priv-admin.tgz e8-priv-admin && sha256sum /tmp/e8-priv-admin.tgz
@@ -188,16 +206,17 @@ tar -C /tmp -czf /tmp/e8-priv-user.tgz e8-priv && sha256sum /tmp/e8-priv-user.tg
 ```
 
 Devolver: lo que imprime cada bloque (incluidos todos los `EXIT=`) y los dos `.tgz` con su sha256.
-Criterio: `BASE_OK`, `RUNTIME_DIR_OK`, ningún `COLLISION_*`, install/lab/check con `EXIT=0`, regla
-probada «como kali (uid 1001)», sudo que deniega argumentos, `PREFLIGHT OK`, `E7 recorrido: PASS`; en
-la consola «excepción verificada», «bloqueo verificado», «control externo conserva conectividad» y,
-tras revertir, «conectividad verificada»; `FOREIGN_OK`, `HOST_OK`, `IPFWD_OK`, `OWN_TABLE_ABSENT`,
-`NETNS_GONE`, `VETH_GONE`, `RUNDIR_GONE`, `HOST_OK_AFTER_CLEANUP`. `HOST_OK` puede fallar si otro
-software modifica el firewall del host durante el ensayo: indicarlo.
+Criterio: `BASE_OK`, `RUNTIME_DIR_OK`, `RUNDIR_ABSENT_OK`, ningún `COLLISION_*`, `DIRTY=0`,
+install/lab-up/check `EXIT=0`, regla probada «como kali (uid 1001)», sudo que deniega argumentos,
+`PREFLIGHT OK`, `E7 recorrido: PASS`; en la consola «excepción verificada», «bloqueo verificado»,
+«control externo conserva conectividad» y, tras revertir, «conectividad verificada»; `FOREIGN_OK`,
+`HOST_OK`, `IPFWD_OK`, `OWN_TABLE_ABSENT`, `NETNS_GONE`, `VETH_GONE`, `RUNDIR_GONE`,
+`HOST_OK_AFTER_CLEANUP`. `HOST_OK` puede fallar si otro software modifica el firewall del host
+durante el ensayo: indicarlo.
 
 **Reanudación**: con esa salida, el agente registra la validación privilegiada en
 `PROJECT_STATUS.md` §4 y, si todo pasa, declara `E8_DONE`. Con «laboratorio listo» tras A1, el agente
-puede ejecutar K2 (incluido el recorrido web con capturas) como `kali`.
+ejecuta K2 (incluido el recorrido web con capturas) como `kali`.
 
 ## CONTRATO PARA E9
 
