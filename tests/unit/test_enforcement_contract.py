@@ -32,6 +32,12 @@ from aigate.enforcement.engine_nft import NftEngine
 from aigate.enforcement.scope import ScopeError, accredit, starttime_of
 from aigate.policy.store import PolicyStore
 
+if sys.platform == "win32":  # pragma: no cover - el contrato se prueba con ficheros nsfs
+    pytest.skip(
+        "simula el ámbito con ficheros nsfs de /proc y uids: laboratorio de Linux",
+        allow_module_level=True,
+    )
+
 PROCESS = {"pid": os.getpid(), "starttime": starttime_of(os.getpid())}
 NETNS_ID = "{0.st_dev}:{0.st_ino}".format(os.stat("/proc/self/ns/net"))
 

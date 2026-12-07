@@ -19,9 +19,10 @@ from aigate.enforcement.engine_nft import NftEngine
 
 
 def config(tmp_path) -> dict:
+    """Configuración del lado privilegiado de Linux (``authorized_uid`` y rutas de ``/proc``)."""
     return {
         "format": 1,
-        "authorized_uid": os.getuid(),
+        "authorized_uid": platform.current_uid(),
         "state_dir": str(tmp_path / "state"),
         "host_netns_path": "/proc/self/ns/mnt",
         "nft_path": "/nonexistent/nft",
@@ -29,13 +30,15 @@ def config(tmp_path) -> dict:
             "lab-agent": {
                 "netns_path": "/proc/self/ns/net",
                 "perimeter_iface": "veth-n-e7",
-                "uid": os.getuid(),
+                "uid": platform.current_uid(),
             }
         },
     }
 
 
-def test_select_uses_the_platform_engine(tmp_path, monkeypatch) -> None:
+def test_select_uses_the_platform_engine(tmp_path) -> None:
+    if platform.WINDOWS:  # pragma: no cover - cubierto por test_select_picks_the_windows_engine
+        pytest.skip("en Windows el motor es WFP: ver test_select_picks_the_windows_engine")
     chosen = engine.select(config(tmp_path))
     assert isinstance(chosen, NftEngine) and chosen.backend == "nftables"
     kinds = platform.capabilities()
