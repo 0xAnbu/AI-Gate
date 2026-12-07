@@ -340,8 +340,8 @@ nftables, y solo dentro del namespace autorizado y fijado para esa petición.
 | `scope.py` | root (stdlib) | Abre y fija el namespace; acredita el proceso del agente (§10.3) |
 | `helper.py` (`Enforcer`, `main`, `HELPER_VERSION`) | root (stdlib) | Valida cliente y petición, serializa por agente, vincula el namespace, reconcilia, aplica, verifica y registra |
 | `demo.py` | usuario | Recorrido E7 completo sobre la fachada (lo usan `scripts/e7_demo.py` y el laboratorio sin sudo) |
-| `scripts/enforcer_install.sh` | sudo, una vez | Copia de root, configuración, regla sudoers sin argumentos, huellas y `enforcer.version`; `check` compara instalada ↔ checkout |
-| `scripts/e7_lab.sh` | sudo | Namespace `aigate-e7`, veth local, tabla ajena testigo `inet lab_foreign` y FIXTURE del agente como usuario; root no escribe en `/run/user/<uid>` |
+| `scripts/enforcer_install.sh` | sudo, una vez | Copia de root, configuración, regla sudoers sin argumentos, huellas y `enforcer.version`; `check` compara instalada ↔ checkout y prueba la regla como el usuario autorizado de la configuración. `install --user NOMBRE`: un administrador autoriza a otro usuario local (no root, propietario del checkout), p. ej. el operador sin sudo que ejecuta la consola |
+| `scripts/e7_lab.sh` | sudo | Namespace `aigate-e7`, veth local, tabla ajena testigo `inet lab_foreign` y FIXTURE del agente como usuario (`--user NOMBRE`, mismas condiciones); root no escribe en `/run/user/<uid>` |
 
 ### 10.2. Protocolo (una petición JSON por stdin, una respuesta por stdout)
 

@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Laboratorio E7 (requiere sudo; lo ejecuta el operador, nunca la web).
+#   sudo scripts/e7_lab.sh up [--user NOMBRE]      # namespace del agente, veth local, regla ajena y FIXTURE del agente
+#   sudo scripts/e7_lab.sh status [--user NOMBRE]  # qué existe y qué procesos comparten el namespace
+#   sudo scripts/e7_lab.sh down [--user NOMBRE]    # solo si el namespace es de este laboratorio: mata sus procesos y lo borra
 #
-#   sudo scripts/e7_lab.sh up       # namespace del agente, veth local, regla ajena y FIXTURE del agente
-#   sudo scripts/e7_lab.sh status   # qué existe y qué procesos comparten el namespace
-#   sudo scripts/e7_lab.sh down     # solo si el namespace es de este laboratorio: mata sus procesos y lo borra
+# --user: el usuario sin privilegios que ejecuta el agente y la consola (por defecto, quien invoca
+# sudo). Debe existir, no ser root y ser el propietario del checkout; su sesión debe tener
+# /run/user/<uid>. Permite que un administrador con sudo prepare el laboratorio para otro usuario.
 #
 # Topología: host veth-h-e7 10.203.7.1/30 <-> veth-n-e7 10.203.7.2/30 en el namespace
 # aigate-e7. Sin NAT ni ip_forward: solo un enlace local para llegar al fixture del host.
@@ -29,8 +32,23 @@ die() { printf 'e7_lab: %s\n' "$*" >&2; exit 1; }
 log() { printf 'e7_lab: %s\n' "$*"; }
 
 [[ $EUID -eq 0 ]] || die "ejecutar con sudo"
-[[ -n ${SUDO_UID:-} && ${SUDO_UID} != 0 ]] || die "invocar con sudo desde el usuario ordinario"
-readonly USER_UID="$SUDO_UID" USER_GID="$SUDO_GID"
+[[ -n ${SUDO_UID:-} && ${SUDO_UID} != 0 ]] || die "invocar con sudo desde un usuario ordinario"
+COMMAND="${1:-}"
+[[ $# -gt 0 ]] && shift
+LAB_USER="${SUDO_USER:-}"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --user) [[ $# -ge 2 ]] || die "--user necesita un nombre"; LAB_USER="$2"; shift 2 ;;
+        *) die "argumento no admitido: $1" ;;
+    esac
+done
+[[ $LAB_USER =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]] || die "nombre de usuario no admitido: $LAB_USER"
+USER_UID="$(id -u -- "$LAB_USER" 2>/dev/null)" || die "el usuario $LAB_USER no existe"
+USER_GID="$(id -g -- "$LAB_USER")"
+[[ $USER_UID != 0 ]] || die "el agente no puede ejecutarse como root"
+[[ $(stat -c %u "$REPO") == "$USER_UID" ]] \
+    || die "el checkout $REPO no pertenece a $LAB_USER: indica el propietario con --user"
+readonly COMMAND LAB_USER USER_UID USER_GID
 readonly RUN_DIR="/run/user/$USER_UID/aigate-e7"
 
 ns_exists() { ip netns list | awk '{print $1}' | grep -qx "$NS"; }
@@ -116,9 +134,9 @@ cmd_status() {
     ip netns exec "$NS" nft list ruleset
 }
 
-case "${1:-}" in
+case "$COMMAND" in
     up) cmd_up ;;
     down) cmd_down ;;
     status) cmd_status ;;
-    *) die "uso: sudo $0 up|status|down" ;;
+    *) die "uso: sudo $0 up|status|down [--user NOMBRE]" ;;
 esac
