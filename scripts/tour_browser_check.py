@@ -115,9 +115,21 @@ class Browser:
         await self.call("Page.navigate", url=url)
 
     async def screenshot(self, path: Path) -> None:
+        """Captura PNG en el directorio temporal y publica WebP (evidencia ligera)."""
         data = await self.call("Page.captureScreenshot", format="png", captureBeyondViewport=True)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(base64.b64decode(data["data"]))
+        raw = path.with_suffix(".raw.png")
+        raw.write_bytes(base64.b64decode(data["data"]))
+        try:
+            subprocess.run(
+                ["magick", str(raw), "-resize", "1400x", "-quality", "88", str(path)],
+                check=True,
+                capture_output=True,
+            )
+        except OSError, subprocess.CalledProcessError:
+            path.write_bytes(raw.read_bytes())  # sin ImageMagick: se conserva el PNG
+            path = path.with_suffix(".png")
+        raw.unlink(missing_ok=True)
 
     async def viewport(self, width: int, height: int) -> None:
         await self.call(
@@ -232,7 +244,7 @@ async def scenario(browser: Browser, url: str, out: Path, report: Report) -> Non
         "aviso no modal con «Empezar tutorial» / «Ahora no»",
     )
     await tidy(browser)
-    await browser.screenshot(out / "01-oferta.png")
+    await browser.screenshot(out / "01-oferta.webp")
 
     # 2 · iniciar desde la oferta y comprobar spotlight, tarjeta y progreso
     await browser.js(
@@ -248,7 +260,7 @@ async def scenario(browser: Browser, url: str, out: Path, report: Report) -> Non
     progress = await browser.js("document.querySelector('.tour-progress-text').innerText")
     report.add("I03 indicador de progreso", "Paso 1 de" in progress, progress.replace("\n", " · "))
     await tidy(browser)
-    await browser.screenshot(out / "02-paso1.png")
+    await browser.screenshot(out / "02-paso1.webp")
 
     # 3 · siguiente / anterior (botones reales)
     await browser.js("document.querySelector('.tour-btn.primary').click()")
@@ -289,7 +301,7 @@ async def scenario(browser: Browser, url: str, out: Path, report: Report) -> Non
         dimmed["n"] >= 1 and dimmed["share"] > 0.3,
         f"{dimmed['n']} franjas, {dimmed['share']:.0%} de la ventana oscurecida",
     )
-    await browser.screenshot(out / "03-spotlight.png")
+    await browser.screenshot(out / "03-spotlight.webp")
 
     # 5 · salto de sección (en un tutorial con varias secciones) y cierre con Esc + reanudación
     await browser.js("window.__aigateTour.start('seccion-trafico')")
@@ -355,7 +367,7 @@ async def scenario(browser: Browser, url: str, out: Path, report: Report) -> Non
         f"{rows} tutoriales y acción «Reanudar» disponible",
     )
     await tidy(browser, 0.4)
-    await browser.screenshot(out / "04-centro-ayuda.png")
+    await browser.screenshot(out / "04-centro-ayuda.webp")
 
     # 7 · reanudar desde el centro de ayuda y terminar de verdad
     await browser.js(
@@ -406,7 +418,7 @@ async def scenario(browser: Browser, url: str, out: Path, report: Report) -> Non
         f"URL /reglas y pestaña {tab} seleccionada",
     )
     await tidy(browser)
-    await browser.screenshot(out / "05-seccion-simulacion.png")
+    await browser.screenshot(out / "05-seccion-simulacion.webp")
 
     # 10 · modal: el flujo abre el editor de reglas y lo cierra al avanzar
     await browser.js("window.__aigateTour.start('flujo-crear-regla')")
@@ -437,7 +449,7 @@ async def scenario(browser: Browser, url: str, out: Path, report: Report) -> Non
         f"el paso sin elemento real se salta solo; el recorrido sigue en «{after['title']}»",
     )
     await tidy(browser, 0.4)
-    await browser.screenshot(out / "06-objetivo-ausente.png")
+    await browser.screenshot(out / "06-objetivo-ausente.webp")
     await browser.js("window.__aigateTour.close()")
 
     # 12 · teclado y foco al iniciar un paso
@@ -545,7 +557,7 @@ async def scenario(browser: Browser, url: str, out: Path, report: Report) -> Non
     )
     report.add("I20 ventana estrecha (390×844)", small["inside"], f"tarjeta de {small['w']} px")
     await tidy(browser, 0.4)
-    await browser.screenshot(out / "07-movil.png")
+    await browser.screenshot(out / "07-movil.webp")
     await browser.js("window.__aigateTour.close()")
     await browser.viewport(1500, 2200)
 
@@ -589,7 +601,7 @@ async def scenario(browser: Browser, url: str, out: Path, report: Report) -> Non
         json.dumps(errors[:3]) if errors else "0 errores",
     )
     await tidy(browser, 0.4)
-    await browser.screenshot(out / "08-final.png")
+    await browser.screenshot(out / "08-final.webp")
 
 
 async def main(argv: list[str] | None = None) -> int:

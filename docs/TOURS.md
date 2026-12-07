@@ -102,7 +102,7 @@ estampa `data-aigate-tour-target="<clave>"` para que el resto del sistema (y las
 .venv/bin/python scripts/tour_browser_check.py # recorrido real (~75 s, requiere Chromium)
 ```
 
-5. Revisa la captura `docs/evidence/tour/02-paso1.png` y actualiza el estado en
+5. Revisa la captura `docs/evidence/tour/02-paso1.webp` y actualiza el estado en
    `docs/PROJECT_STATUS.md` si el cambio es material.
 
 ## 6. Modificar o borrar
