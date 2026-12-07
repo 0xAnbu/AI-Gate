@@ -791,7 +791,7 @@ def _draft_tab(cons: Console, bits: dict[str, Any]) -> None:
                 )
             )
             ids = [r["id"] for r in shown]
-            c1, c2, c3, c4 = st.columns([1.6, 1, 1, 1])
+            c1, c2, c3, c4 = st.columns([1.6, 1, 1, 1], vertical_alignment="bottom")
             chosen = c1.selectbox("Regla seleccionada", ids, key="r_selected")
             rule = next(r for r in rules if r["id"] == chosen)
             if c2.button("Editar", key="r_edit", icon=":material/edit:", use_container_width=True):
@@ -927,7 +927,7 @@ def _simulation_tab(cons: Console, bits: dict[str, Any]) -> None:
         theme.panel_head(
             "Simulación del borrador", "SIMULATE: mismas funciones que la CLI; sin efecto de red"
         )
-        c1, c2, c3 = st.columns([1.4, 1.4, 1])
+        c1, c2, c3 = st.columns([1.4, 1.4, 1], vertical_alignment="bottom")
         options = {s.id: s for s in state.sources(cfg)}
         if options:
             c1.selectbox(

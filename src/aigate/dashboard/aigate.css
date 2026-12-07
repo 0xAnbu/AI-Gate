@@ -423,11 +423,15 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 [data-testid="stSelectboxVirtualDropdown"] [role="option"][aria-selected="true"],
 [data-testid="stMultiSelectDropdown"] [role="option"][aria-selected="true"] { background: #4a1a2a !important; }
 /* `.ms-pop label` del prototipo lleva una casilla de 13 px antes del texto. */
-[role="option"]::before {
+/* La casilla es solo del multiselect (`.ms-pop label` del prototipo); los desplegables de una
+ * sola opción son `option` nativos y no llevan casilla. */
+[role="listbox"][aria-multiselectable="true"] [role="option"]::before,
+[data-testid="stMultiSelectDropdown"] [role="option"]::before {
   content: ''; flex: none; width: 13px; height: 13px; border-radius: 3px;
   border: 1px solid #6f6470; background: #2f2b31; box-sizing: border-box;
 }
-[role="option"][aria-selected="true"]::before {
+[role="listbox"][aria-multiselectable="true"] [role="option"][aria-selected="true"]::before,
+[data-testid="stMultiSelectDropdown"] [role="option"][aria-selected="true"]::before {
   content: '✓'; display: grid; place-items: center; font-size: 11px; line-height: 1;
   color: #14202e; border-color: #a8c8f5; background-color: #a8c8f5;
 }
@@ -440,18 +444,17 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 [data-testid="stMultiSelectDropdown"] [role="option"]:hover,
 [data-testid="stSelectboxVirtualDropdown"] [role="option"][aria-selected="true"],
 [data-testid="stMultiSelectDropdown"] [role="option"][aria-selected="true"] { background: #4a1a2a !important; }
-/* `.ms-pop label` del prototipo lleva una casilla de 13 px antes del texto. */
-[role="option"]::before {
-  content: ''; flex: none; width: 13px; height: 13px; border-radius: 3px;
-  border: 1px solid #6f6470; background: #2f2b31; box-sizing: border-box;
-}
-[role="option"][aria-selected="true"]::before {
-  border-color: #a8c8f5; background-color: #a8c8f5;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2.2 6.4l2.4 2.4 5-5.6' fill='none' stroke='%2314202e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
-  background-size: 11px 11px; background-position: center; background-repeat: no-repeat;
-}
 [data-testid="stSelectboxVirtualDropdown"] [role="option"],
 [data-testid="stMultiSelectDropdown"] [role="option"] { padding-left: 10px; }
+/* El input interno de los selectores no dibuja caja propia: el borde lo pone la caja del campo. */
+[data-testid="stSelectbox"] input, [data-testid="stMultiSelect"] input {
+  border: 0 !important; outline: none !important; box-shadow: none !important;
+  background: transparent !important; padding: 0 !important; height: auto !important;
+  min-height: 0 !important; width: 100%;
+}
+[data-testid="stSelectbox"] input:focus, [data-testid="stMultiSelect"] input:focus {
+  border: 0 !important; outline: none !important; box-shadow: none !important;
+}
 input, textarea { color: #f8e6eb !important; caret-color: #f2b5c6; }
 input::placeholder, textarea::placeholder { color: #c99fac !important; }
 /* .field>label { color:#f2d7df; font-size:12.5px; font-weight:600; gap:6px } */
