@@ -1,36 +1,38 @@
-"""Lado privilegiado de E7: aplica planes tipados en el namespace autorizado del agente.
+"""Lado privilegiado de E7: aplica planes tipados en el ámbito autorizado del agente.
 
-Se instala como copia propiedad de root en ``/usr/local/lib/aigate-enforcer`` y se invoca
-con ``sudo -n /usr/local/libexec/aigate-enforcer`` (sin argumentos; petición JSON por
-stdin, respuesta JSON por stdout). Solo usa la biblioteca estándar.
+Dos despliegues del mismo núcleo, con el mismo contrato de petición y respuesta:
 
-Superficie aceptada (nada más):
+* **Linux** — copia propiedad de root en ``/usr/local/lib/aigate-enforcer``, invocada con
+  ``sudo -n /usr/local/libexec/aigate-enforcer`` (sin argumentos; petición JSON por stdin,
+  respuesta JSON por stdout), motor :class:`~aigate.enforcement.engine_nft.NftEngine`;
+* **Windows** — ``aigate.enforcement.winhelper`` servido por Named Pipe a un proceso no
+  privilegiado, motor :class:`~aigate.enforcement.wfp.WfpEngine`.
+
+Solo usa la biblioteca estándar. Superficie aceptada (nada más):
 
 * ``op``: ``status`` | ``preview`` | ``apply`` | ``rollback`` | ``cleanup`` | ``rebind``;
-* ``agent``: nombre definido en ``/etc/aigate/enforcer.json`` (root). El namespace, la
-  interfaz del perímetro, el uid del agente, el binario nft y el directorio de estado
-  salen **solo** de esa configuración, nunca de la petición;
-* ``revision``: id, huellas y entradas tipadas del plan E6 (sin texto nft);
+* ``agent``: nombre definido en la configuración privilegiada (``/etc/aigate/enforcer.json``
+  en Linux; ``enforcer.json`` del directorio de estado en Windows). El ámbito, la interfaz
+  del perímetro, la identidad del agente y el directorio de estado salen **solo** de esa
+  configuración, nunca de la petición;
+* ``revision``: id, huellas y entradas tipadas del plan E6 (sin texto del backend);
 * ``agent_process``: ``{pid, starttime}`` que se acredita contra el kernel;
 * ``expected_effective`` (token ``{epoch, generation, revision, digest}``) y ``request_id``.
 
 Invariante común (E7.1): toda operación, también ``status`` y la recuperación automática,
-empieza fijando el namespace configurado por descriptor y rechazando el del host; ninguna
-escritura en nftables ocurre si ese namespace no es el **vinculado** al estado persistido
-(o no hay nada vinculado) ni si existe una ``inet aigate_policy`` sin marca de propiedad.
-La generación cambia en cada transición confirmada (protección ABA) y cada ``request_id``
-queda ligado a la huella de su petición.
+empieza fijando el ámbito configurado (namespace de red en Linux, identidad de seguridad en
+Windows) y rechazando el del host; ninguna escritura ocurre si ese ámbito no es el
+**vinculado** al estado persistido (o no hay nada vinculado) ni si existe un estado propio
+sin marca de propiedad. La generación cambia en cada transición confirmada (protección ABA)
+y cada ``request_id`` queda ligado a la huella de su petición.
 """
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
 import re
-import stat
-import subprocess
 import sys
 import tempfile
 import time
@@ -41,8 +43,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
-from . import nft
-from .scope import PinnedScope, ScopeError, accredit, open_netns, recheck
+from aigate import platform
+
+from . import engine as engines
+from .engine import BackendError, Engine, Entry, Header, Pin, Scope, TableState
+from .nft import MAX_ENTRIES, PlanError, canonical, parse_entries, plan_digest
+from .scope import ScopeError
 
 CONFIG_PATH: Final = "/etc/aigate/enforcer.json"
 STATE_FORMAT: Final = 2
@@ -79,7 +85,7 @@ ACTIONS: Final[dict[str, str]] = {
     "restore_unverified": "aplicar una revisión o cleanup y comprobar status.kernel_consistent",
     "no_history": "no hay revisión efectiva anterior; aplicar una revisión guardada",
     "rebind_not_needed": "el namespace ya es el vinculado; usar apply/rollback/cleanup",
-    "nft_error": "revisar el mensaje de nft; el estado efectivo anterior se conserva",
+    "nft_error": "revisar el mensaje del backend; el estado efectivo anterior se conserva",
     "verification_failed": "consultar status; la revisión anterior sigue siendo la efectiva",
     "internal_error": "resultado sin confirmar; consultar status (reconcilia) antes de reintentar",
 }
@@ -93,10 +99,6 @@ class Rejected(Exception):
         super().__init__(message)
 
 
-class NftError(RuntimeError):
-    pass
-
-
 class SimulatedCrash(RuntimeError):
     """Solo en pruebas: interrumpe la operación en un punto concreto."""
 
@@ -105,15 +107,30 @@ def now_iso(clock: Callable[[], float] = time.time) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(clock()))
 
 
-CODE_MODULES: Final = ("nft.py", "scope.py", "helper.py")
+CODE_MODULES: Final = (
+    "nft.py",
+    "scope.py",
+    "engine.py",
+    "engine_nft.py",
+    "wfp.py",
+    "winpipe.py",
+    "winhelper.py",
+    "helper.py",
+)
 
 
 def code_version(directory: Path | None = None) -> str:
-    """Fingerprint of the privileged modules; installed copy vs. checkout under test."""
+    """Fingerprint of the privileged modules; installed copy vs. checkout under test.
+
+    Solo entran los módulos presentes: el servidor Windows no instala ``nft.py`` como
+    backend activo, pero su huella no puede depender de ficheros ausentes.
+    """
     base = Path(__file__).resolve().parent if directory is None else directory
     digest = hashlib.sha256()
     for name in CODE_MODULES:
-        digest.update(name.encode() + b"\0" + (base / name).read_bytes())
+        path = base / name
+        if path.is_file():
+            digest.update(name.encode() + b"\0" + path.read_bytes())
     return digest.hexdigest()[:16]
 
 
@@ -122,25 +139,28 @@ HELPER_VERSION: Final = code_version()
 # --- Configuración -----------------------------------------------------------------------
 
 
-def _check_root_owned(path: Path, what: str) -> None:
-    info = path.lstat()
-    if (
-        stat.S_ISLNK(info.st_mode)
-        or info.st_uid != 0
-        or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
-    ):
-        raise Rejected(
-            "untrusted_config", f"{what} {path} debe ser de root y no escribible por otros"
-        )
+def _check_trusted(path: Path, what: str) -> None:
+    """Configuración y binarios del helper: propietario administrativo y nadie más escribe."""
+    problem = platform.trust_problem(path, privileged=True)
+    if problem is not None:
+        raise Rejected("untrusted_config", f"{what}: {problem}")
 
 
 def load_config(path: str | Path, require_root: bool = True) -> dict[str, Any]:
+    """Lee la configuración privilegiada. Claves por plataforma, resto del contrato común.
+
+    Linux: ``authorized_uid``, ``state_dir``, ``host_netns_path``, ``nft_path`` y, por
+    agente, ``netns_path``/``perimeter_iface``/``uid``. Windows: ``authorized_sid``,
+    ``state_dir``, ``pipe_name`` y, por agente, ``scope_sid``/``account``/``perimeter_iface``.
+    """
     source = Path(path)
     if require_root:
-        _check_root_owned(source, "configuración")
+        _check_trusted(source, "configuración")
     config = json.loads(source.read_text(encoding="utf-8"))
     if config.get("format") != 1 or not isinstance(config.get("agents"), dict):
         raise Rejected("invalid_config", f"{source}: formato desconocido")
+    if platform.WINDOWS:
+        return _load_windows(config, source, require_root)
     for key in ("authorized_uid",):
         if not isinstance(config.get(key), int):
             raise Rejected("invalid_config", f"{source}: falta {key}")
@@ -158,69 +178,42 @@ def load_config(path: str | Path, require_root: bool = True) -> dict[str, Any]:
         ):
             raise Rejected("invalid_config", f"agente {name}: netns_path, perimeter_iface y uid")
     if require_root:
-        _check_root_owned(Path(config["nft_path"]), "binario nft")
+        _check_trusted(Path(config["nft_path"]), "binario nft")
     return config
 
 
-# --- nft en un namespace fijado -------------------------------------------------------------
+_SID_RE: Final = re.compile(r"^S-1-(?:\d+-){1,14}\d+$")
+_PIPE_RE: Final = re.compile(r"^(?:\\\\\.\\pipe\\)?[A-Za-z0-9._-]{1,128}$")
 
 
-class NftRunner:
-    """Run the configured nft binary, entering the network namespace held by ``netns_fd``."""
+def _load_windows(config: dict[str, Any], source: Path, require_root: bool) -> dict[str, Any]:
+    """Validación de la configuración del lado privilegiado en Windows."""
+    for key in ("authorized_sid",):
+        if not isinstance(config.get(key), str) or not _SID_RE.match(config[key]):
+            raise Rejected("invalid_config", f"{source}: falta authorized_sid válido")
+    state_dir = config.get("state_dir")
+    if not isinstance(state_dir, str) or not os.path.isabs(state_dir):
+        raise Rejected("invalid_config", f"{source}: state_dir debe ser una ruta absoluta")
+    pipe = config.get("pipe_name", "aigate-enforcer")
+    if not isinstance(pipe, str) or not _PIPE_RE.match(pipe):
+        raise Rejected("invalid_config", f"{source}: pipe_name inválido")
+    for name, agent in config["agents"].items():
+        if not re.match(r"^[a-z0-9][a-z0-9_-]{0,31}$", name):
+            raise Rejected("invalid_config", f"agente inválido {name!r}")
+        if not isinstance(agent.get("scope_sid"), str) or not _SID_RE.match(agent["scope_sid"]):
+            raise Rejected("invalid_config", f"agente {name}: scope_sid inválido")
+        if "account" in agent and not isinstance(agent["account"], str):
+            raise Rejected("invalid_config", f"agente {name}: account debe ser texto")
+        agent.setdefault("perimeter_iface", "")
+    if require_root:
+        _check_trusted(Path(state_dir), "directorio de estado")
+    return config
 
-    def __init__(self, nft_path: str):
-        self.nft_path = nft_path
 
-    def run(self, netns_fd: int | None, args: list[str], script: str | None = None) -> str:
-        def enter() -> None:
-            if netns_fd is not None:
-                os.setns(netns_fd, os.CLONE_NEWNET)
+# --- Motor de enforcement -------------------------------------------------------------------
 
-        try:
-            result = subprocess.run(
-                [self.nft_path, *args],
-                input=script,
-                capture_output=True,
-                text=True,
-                timeout=15,
-                env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"},
-                preexec_fn=enter,
-                pass_fds=() if netns_fd is None else (netns_fd,),
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError) as error:
-            # binario ausente, setns denegado o timeout: error explícito, nunca éxito
-            raise NftError(f"no se pudo ejecutar nft: {error}") from error
-        if result.returncode != 0:
-            raise NftError(result.stderr.strip() or f"nft salió con {result.returncode}")
-        return result.stdout
-
-    def table(self, netns_fd: int) -> nft.TableState:
-        try:
-            text = self.run(netns_fd, ["-j", "list", "table", nft.TABLE_FAMILY, nft.TABLE_NAME])
-        except NftError as error:
-            if "No such file" in str(error) or "does not exist" in str(error):
-                return nft.ABSENT
-            raise
-        return nft.parse_table(text)
-
-    def ruleset_digest(self, netns_fd: int | None, exclude_own: bool) -> str:
-        """Stateless ruleset fingerprint (no counters), optionally without our table."""
-        data = json.loads(self.run(netns_fd, ["-s", "-j", "list", "ruleset"]))
-        items = []
-        for item in data.get("nftables", []):
-            if "metainfo" in item:
-                continue
-            body = next(iter(item.values()))
-            is_own = (
-                isinstance(body, dict)
-                and body.get("family") == nft.TABLE_FAMILY
-                and nft.TABLE_NAME in (body.get("name"), body.get("table"))
-            )
-            if exclude_own and is_own:
-                continue
-            items.append(item)
-        return hashlib.sha256(nft.canonical(items)).hexdigest()[:16]
+# El binario nft, el namespace y las transacciones viven en los motores: ``engine_nft.py``
+# (Linux) y ``wfp.py`` (Windows). Este módulo solo orquesta el estado y las peticiones.
 
 
 # --- Estado persistente ---------------------------------------------------------------------
@@ -301,27 +294,11 @@ def token(state: dict[str, Any]) -> dict[str, Any]:
 def fingerprint(request: dict[str, Any]) -> str:
     """Canonical fingerprint of everything that determines an operation (not request_id)."""
     relevant = {k: request.get(k) for k in sorted(_KEYS[request["op"]] - {"request_id"})}
-    return hashlib.sha256(nft.canonical(relevant)).hexdigest()[:32]
+    return hashlib.sha256(canonical(relevant)).hexdigest()[:32]
 
 
 def _rejection(code: str, message: str) -> dict[str, Any]:
     return {"code": code, "message": message, "action": ACTIONS.get(code.removeprefix("scope_"))}
-
-
-@dataclass
-class NsPin:
-    """The configured namespace, opened once per request and used for every nft call."""
-
-    fd: int
-    id: str
-    host_id: str
-
-    def evidence(self) -> dict[str, Any]:
-        return {
-            "netns_id": self.id,
-            "host_netns_id": self.host_id,
-            "not_host": self.id != self.host_id,
-        }
 
 
 @dataclass
@@ -331,25 +308,28 @@ class Ctx:
     agent: str
     cfg: dict[str, Any]
     state: dict[str, Any]
-    pin: NsPin
+    pin: Pin
     fingerprint: str | None
 
 
 class Enforcer:
-    """Privileged core. ``hooks`` is for tests only (fault injection); ``main`` never sets it."""
+    """Privileged core. ``hooks`` is for tests only (fault injection); ``main`` never sets it.
+
+    Todo lo que depende del sistema operativo lo resuelve ``engine`` (nftables o WFP); aquí
+    solo viven el estado persistente, la idempotencia por ``request_id``, la reconciliación
+    y las comprobaciones de ámbito.
+    """
 
     def __init__(
         self,
         config: dict[str, Any],
-        runner: NftRunner,
+        engine: Engine,
         clock: Callable[[], float] = time.time,
-        proc: Path = Path("/proc"),
         hooks: dict[str, Callable[[], None]] | None = None,
     ):
         self.config = config
-        self.runner = runner
+        self.engine = engine
         self.clock = clock
-        self.proc = proc
         self.hooks = hooks or {}
         self.state_dir = Path(config["state_dir"])
 
@@ -364,11 +344,8 @@ class Enforcer:
     def _locked(self, agent: str) -> Iterator[None]:
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         with (self.state_dir / f"{agent}.lock").open("a") as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX)
-            try:
+            with platform.exclusive(handle):
                 yield
-            finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
 
     def _state_path(self, agent: str) -> Path:
         return self.state_dir / f"{agent}.json"
@@ -393,9 +370,9 @@ class Enforcer:
 
     # -- validación de la petición --
 
-    def _validate(self, request: Any, caller_uid: int) -> tuple[str, str, dict[str, Any]]:
-        if caller_uid != self.config["authorized_uid"]:
-            raise Rejected("unauthorized", f"uid {caller_uid} no autorizado")
+    def _validate(self, request: Any, caller: Any) -> tuple[str, str, dict[str, Any]]:
+        if not self.engine.authorized_caller(self.config, caller):
+            raise Rejected("unauthorized", f"{caller} no autorizado")
         if not isinstance(request, dict):
             raise Rejected("invalid_request", "la petición debe ser un objeto JSON")
         op = request.get("op")
@@ -414,9 +391,7 @@ class Enforcer:
             raise Rejected("invalid_request", "expected_effective obligatorio (token de status)")
         return op, agent, self.config["agents"][agent]
 
-    def _target(
-        self, request: dict[str, Any], agent: str
-    ) -> tuple[dict[str, Any], list[nft.Entry]]:
+    def _target(self, request: dict[str, Any], agent: str) -> tuple[dict[str, Any], list[Entry]]:
         revision = request.get("revision")
         if not isinstance(revision, dict) or set(revision) != {
             "id",
@@ -434,13 +409,13 @@ class Enforcer:
             if not isinstance(revision[key], str) or not _DIGEST_RE.match(revision[key]):
                 raise Rejected("invalid_revision", f"{key} inválido")
         try:
-            entries = nft.parse_entries(revision["entries"], agent)
-        except nft.PlanError as error:
+            entries = parse_entries(revision["entries"], agent)
+        except PlanError as error:
             raise Rejected(f"plan_{error.code}", str(error)) from error
-        if nft.plan_digest(entries) != revision["plan_digest"]:
+        if plan_digest(entries) != revision["plan_digest"]:
             raise Rejected("plan_digest_mismatch", "las entradas no corresponden a plan_digest")
         excluded = revision["excluded"]
-        if not isinstance(excluded, list) or len(excluded) > nft.MAX_ENTRIES:
+        if not isinstance(excluded, list) or len(excluded) > MAX_ENTRIES:
             raise Rejected("invalid_revision", "excluded debe ser una lista")
         installed = {
             "revision": revision["id"],
@@ -469,28 +444,14 @@ class Enforcer:
                 f"{request['expected_effective']}",
             )
 
-    # -- namespace, vinculación y propiedad --
+    # -- ámbito, vinculación y propiedad --
 
-    def _pin(self, agent_cfg: dict[str, Any]) -> NsPin:
-        """Open the configured namespace and refuse the host's (every op, recovery included)."""
-        fd, netns_id = open_netns(agent_cfg["netns_path"])
-        try:
-            info = os.stat(self.config["host_netns_path"])
-        except OSError as error:
-            os.close(fd)
-            raise ScopeError("host_unreadable", f"no se identifica el host: {error}") from error
-        host_id = (info.st_dev, info.st_ino)
-        if netns_id == host_id:
-            os.close(fd)
-            raise ScopeError("host_netns", "el namespace configurado es el del host: rechazado")
-        return NsPin(fd, f"{netns_id[0]}:{netns_id[1]}", f"{host_id[0]}:{host_id[1]}")
-
-    def _owned_or_absent(self, fd: int, agent: str) -> nft.TableState:
-        table = self.runner.table(fd)
+    def _owned_or_absent(self, pin: Pin, agent: str) -> TableState:
+        table = self.engine.table(pin)
         if table.exists and (not table.owned or table.header.get("agent") != agent):
             raise Rejected(
                 "foreign_table",
-                f"existe {nft.TABLE_FAMILY} {nft.TABLE_NAME} de propiedad incierta "
+                f"existe {self.engine.describe()['table']} de propiedad incierta "
                 f"({table.comment!r}); no se toca",
             )
         return table
@@ -569,42 +530,28 @@ class Enforcer:
 
     # -- kernel --
 
-    def _header(self, agent: str, installed: dict[str, Any]) -> nft.Header:
-        return nft.Header(
+    def _header(self, agent: str, installed: dict[str, Any]) -> Header:
+        return Header(
             agent, installed["revision"], installed["digest"], installed["plan"], installed["op_id"]
         )
 
-    def _entries(self, installed: dict[str, Any] | None, agent: str) -> list[nft.Entry]:
-        return [] if installed is None else nft.parse_entries(installed["entries"], agent)
+    def _entries(self, installed: dict[str, Any] | None, agent: str) -> list[Entry]:
+        return [] if installed is None else parse_entries(installed["entries"], agent)
 
     def _kernel_matches(
         self, ctx: Ctx, installed: dict[str, Any] | None
-    ) -> tuple[bool, nft.TableState, list[str]]:
-        table = self.runner.table(ctx.pin.fd)
-        if installed is None:
-            problems = [] if not table.exists else ["tabla presente sin revisión efectiva"]
-            return not table.exists, table, problems
-        problems = nft.verify(
-            table,
-            self._entries(installed, ctx.agent),
-            ctx.cfg["perimeter_iface"],
-            self._header(ctx.agent, installed),
-        )
+    ) -> tuple[bool, TableState, list[str]]:
+        table = self.engine.table(ctx.pin)
+        header = None if installed is None else self._header(ctx.agent, installed)
+        problems = self.engine.verify(table, self._entries(installed, ctx.agent), ctx.cfg, header)
         return not problems, table, problems
 
     def _install(self, ctx: Ctx, installed: dict[str, Any] | None) -> None:
         """The only kernel writer: ownership re-checked, then validate and replace/delete."""
-        self._owned_or_absent(ctx.pin.fd, ctx.agent)
-        if installed is None:
-            script = nft.render_delete()
-        else:
-            script = nft.render(
-                self._entries(installed, ctx.agent),
-                ctx.cfg["perimeter_iface"],
-                self._header(ctx.agent, installed),
-            )
-        self.runner.run(ctx.pin.fd, ["-c", "-f", "-"], script)
-        self.runner.run(ctx.pin.fd, ["-f", "-"], script)
+        self._owned_or_absent(ctx.pin, ctx.agent)
+        entries = None if installed is None else self._entries(installed, ctx.agent)
+        header = None if installed is None else self._header(ctx.agent, installed)
+        self.engine.install(ctx.pin, entries, ctx.cfg, header)
 
     # -- reconciliación --
 
@@ -725,7 +672,7 @@ class Enforcer:
         self._check_binding(ctx)
         reconciled = self._reconcile(ctx)
         self._save(ctx.agent, state)
-        extra = {"reconciled": reconciled, "namespace": ctx.pin.evidence(), "replayed": False}
+        extra = {"reconciled": reconciled, "namespace": ctx.pin.evidence, "replayed": False}
         if ctx.op in MUTATING:
             ctx.fingerprint = fingerprint(request)
             entry = state["requests"].get(request["request_id"])
@@ -743,7 +690,7 @@ class Enforcer:
                 )
         return extra | getattr(self, f"_op_{ctx.op}")(request, ctx)
 
-    def handle(self, request: Any, caller_uid: int) -> dict[str, Any]:
+    def handle(self, request: Any, caller: Any) -> dict[str, Any]:
         op_id = uuid.uuid4().hex[:16]
         base = {
             "ok": False,
@@ -752,9 +699,10 @@ class Enforcer:
             "at": now_iso(self.clock),
             "error": None,
             "helper_version": HELPER_VERSION,
+            "backend": self.engine.backend,
         }
         try:
-            op, agent, agent_cfg = self._validate(request, caller_uid)
+            op, agent, agent_cfg = self._validate(request, caller)
         except Rejected as error:
             return base | {"result": "rejected", "error": _rejection(error.code, str(error))}
         base |= {
@@ -768,12 +716,12 @@ class Enforcer:
         with self._locked(agent):
             try:
                 state = self._load(agent)
-                pin = self._pin(agent_cfg)
+                pin = self.engine.pin(agent_cfg, self.config)
                 try:
                     ctx = Ctx(op, op_id, agent, agent_cfg, state, pin, None)
                     response = base | {"ok": True} | self._dispatch(request, ctx)
                 finally:
-                    os.close(pin.fd)
+                    pin.close()
             except Rejected as error:
                 response = base | {
                     "result": "rejected",
@@ -784,7 +732,7 @@ class Enforcer:
                     "result": "rejected",
                     "error": _rejection(f"scope_{error.code}", str(error)),
                 }
-            except NftError as error:
+            except BackendError as error:
                 response = base | {"result": "failed", "error": _rejection("nft_error", str(error))}
             state = self._load(agent)
             if (
@@ -812,21 +760,14 @@ class Enforcer:
                     self._save(agent, state)
             return response | {"current": self._current(state)}
 
-    def _scope(self, request: dict[str, Any], ctx: Ctx) -> PinnedScope:
+    def _scope(self, request: dict[str, Any], ctx: Ctx) -> Scope:
         process = request.get("agent_process")
         if not isinstance(process, dict) or set(process) != {"pid", "starttime"}:
             raise Rejected("invalid_request", "agent_process = {pid, starttime}")
-        scope = accredit(
-            ctx.agent,
-            ctx.cfg,
-            self.config["host_netns_path"],
-            process["pid"],
-            process["starttime"],
-            self.proc,
-        )
-        if f"{scope.netns_id[0]}:{scope.netns_id[1]}" != ctx.pin.id:
+        scope = self.engine.accredit(ctx.agent, process, ctx.cfg, self.config)
+        if scope.id != ctx.pin.id:
             scope.close()
-            raise ScopeError("netns_changed", "el namespace cambió durante la petición")
+            raise ScopeError("netns_changed", "el ámbito cambió durante la petición")
         return scope
 
     def _op_status(self, request: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
@@ -848,7 +789,7 @@ class Enforcer:
                 "header": table.header,
                 "counters": table.counters(),
             },
-            "foreign_digest": self.runner.ruleset_digest(ctx.pin.fd, exclude_own=True),
+            "foreign_digest": self.engine.ruleset_digest(ctx.pin, exclude_own=True),
         }
 
     def _diff(
@@ -867,11 +808,9 @@ class Enforcer:
         target["op_id"] = ctx.op_id
         scope = self._scope(request, ctx)
         try:
-            self._owned_or_absent(ctx.pin.fd, ctx.agent)
-            script = nft.render(
-                entries, ctx.cfg["perimeter_iface"], self._header(ctx.agent, target)
-            )
-            self.runner.run(ctx.pin.fd, ["-c", "-f", "-"], script)  # solo comprobación
+            self._owned_or_absent(ctx.pin, ctx.agent)
+            # solo comprobación: compila el plan sin dejarlo instalado
+            self.engine.check(ctx.pin, entries, ctx.cfg, self._header(ctx.agent, target))
             return {
                 "result": "preview",
                 "scope_verified": True,
@@ -898,17 +837,15 @@ class Enforcer:
     ) -> dict[str, Any]:
         state = ctx.state
         previous = state["effective"]
-        self._owned_or_absent(ctx.pin.fd, ctx.agent)
+        self._owned_or_absent(ctx.pin, ctx.agent)
         if target is not None:
             target = target | {"op_id": ctx.op_id, "installed_at": now_iso(self.clock)}
-            script = nft.render(
-                self._entries(target, ctx.agent),
-                ctx.cfg["perimeter_iface"],
-                self._header(ctx.agent, target),
+            # transacción completa válida antes de aceptarla como pendiente
+            self.engine.check(
+                ctx.pin, self._entries(target, ctx.agent), ctx.cfg, self._header(ctx.agent, target)
             )
-            self.runner.run(ctx.pin.fd, ["-c", "-f", "-"], script)  # transacción completa válida
-        host_before = self.runner.ruleset_digest(None, exclude_own=False)
-        foreign_before = self.runner.ruleset_digest(ctx.pin.fd, exclude_own=True)
+        host_before = self.engine.ruleset_digest(None, exclude_own=False)
+        foreign_before = self.engine.ruleset_digest(ctx.pin, exclude_own=True)
         # La huella del request_id se persiste con el pendiente, antes de tocar el kernel.
         state["requests"][request["request_id"]] = {
             "fingerprint": ctx.fingerprint,
@@ -931,9 +868,9 @@ class Enforcer:
         self._fault("after_kernel")
         verified, table, problems = self._kernel_matches(ctx, target)
         if scope is not None:
-            problems += recheck(scope, self.proc)
-        host_after = self.runner.ruleset_digest(None, exclude_own=False)
-        foreign_after = self.runner.ruleset_digest(ctx.pin.fd, exclude_own=True)
+            problems += self.engine.recheck(scope)
+        host_after = self.engine.ruleset_digest(None, exclude_own=False)
+        foreign_after = self.engine.ruleset_digest(ctx.pin, exclude_own=True)
         common = {
             "requested": None
             if target is None
@@ -1052,7 +989,7 @@ class Enforcer:
 
     def _op_cleanup(self, request: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
         self._check_expected(request, ctx.state)
-        table = self._owned_or_absent(ctx.pin.fd, ctx.agent)
+        table = self._owned_or_absent(ctx.pin, ctx.agent)
         if ctx.state["effective"] is None and not table.exists:
             return {
                 "result": "already_clean",
@@ -1076,7 +1013,7 @@ class Enforcer:
             raise Rejected("rebind_not_needed", "no hay un cambio de namespace que adoptar")
         scope = self._scope(request, ctx)
         try:
-            table = self._owned_or_absent(ctx.pin.fd, ctx.agent)
+            table = self._owned_or_absent(ctx.pin, ctx.agent)
             if table.exists:
                 self._install(ctx, None)  # tabla propia de origen desconocido: solo se retira
             empty, _, problems = self._kernel_matches(ctx, None)
@@ -1142,7 +1079,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 2
-    if os.geteuid() != 0:
+    if not platform.elevated():
         print(
             json.dumps({"ok": False, "error": {"code": "not_root", "message": "invocar con sudo"}})
         )
@@ -1157,7 +1094,7 @@ def main(argv: list[str] | None = None) -> int:
         config = load_config(CONFIG_PATH)
         state_dir = Path(config["state_dir"])
         state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        _check_root_owned(state_dir, "directorio de estado")
+        _check_trusted(state_dir, "directorio de estado")
         raw = sys.stdin.read(MAX_REQUEST + 1)
         if len(raw) > MAX_REQUEST:
             raise Rejected("invalid_request", "petición demasiado grande")
@@ -1167,7 +1104,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"ok": False, "error": {"code": code, "message": str(error)}}))
         return 2
     try:
-        response = Enforcer(config, NftRunner(config["nft_path"])).handle(request, int(caller))
+        response = Enforcer(config, engines.select(config)).handle(request, int(caller))
     except Exception as error:  # estado ilegible, disco lleno…: JSON explícito, nunca éxito
         error_type = type(error).__name__
         response = {

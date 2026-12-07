@@ -46,10 +46,10 @@ from aigate.enforcement.client import (  # noqa: E402
     agent_process,
     expected_effective,
 )
+from aigate.enforcement.engine_nft import NftEngine  # noqa: E402
 from aigate.enforcement.helper import (  # noqa: E402
     HELPER_VERSION,
     Enforcer,
-    NftRunner,
     SimulatedCrash,
 )
 from aigate.policy.store import PolicyStore  # noqa: E402
@@ -174,15 +174,15 @@ def own_table(holder: int) -> str:
         return ""
 
 
-class NoopWritesRunner(NftRunner):
+class NoopWritesRunner(NftEngine):
     """Fault injection: after ``broken = True``, ``nft -f`` pretends success and does nothing."""
 
     broken = False
 
-    def run(self, netns_fd, args, script=None):
+    def run(self, pin, args, script=None):
         if self.broken and args[:1] == ["-f"]:
             return ""
-        return super().run(netns_fd, args, script)
+        return super().run(pin, args, script)
 
 
 def scenarios(lab: dict, tmp: Path) -> dict:
@@ -205,7 +205,7 @@ def scenarios(lab: dict, tmp: Path) -> dict:
 
     def client(conf, hooks=None, uid=None, runner=None) -> EnforcementClient:
         uid = os.getuid() if uid is None else uid
-        runner = runner or NftRunner(conf["nft_path"])
+        runner = runner or NftEngine(conf["nft_path"])
         return EnforcementClient(
             store, "lab-agent", LocalTransport(Enforcer(conf, runner, hooks=hooks), uid)
         )
@@ -516,7 +516,7 @@ def main() -> int:
 
         def transport() -> LocalTransport:
             return LocalTransport(
-                Enforcer(lab["config"], NftRunner(lab["config"]["nft_path"])), os.getuid()
+                Enforcer(lab["config"], NftEngine(lab["config"]["nft_path"])), os.getuid()
             )
 
         walkthrough = demo.run(cfg, transport(), tmp / "store", reopen=transport)

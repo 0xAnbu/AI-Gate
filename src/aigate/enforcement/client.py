@@ -32,6 +32,7 @@ import subprocess
 import uuid
 from typing import Any, Final, Protocol
 
+from aigate import platform
 from aigate.enforcement import nft
 from aigate.enforcement.helper import Enforcer
 from aigate.enforcement.scope import starttime_of
@@ -111,13 +112,25 @@ class SudoTransport:
 class LocalTransport:
     """In-process core, with a JSON round trip to mimic the wire format."""
 
-    def __init__(self, enforcer: Enforcer, caller_uid: int):
+    def __init__(self, enforcer: Enforcer, caller: int | str):
         self.enforcer = enforcer
-        self.caller_uid = caller_uid
+        # ``caller`` se pasa tal cual al núcleo: uid numérico en Linux, texto del SID en
+        # Windows (``S-1-5-21-…``). El motor compara contra ``authorized_uid`` o
+        # ``authorized_sid`` según la plataforma; nunca se convierte ni se reinterpreta aquí.
+        self.caller = caller
 
     def call(self, request: dict[str, Any]) -> dict[str, Any]:
-        response = self.enforcer.handle(json.loads(json.dumps(request)), self.caller_uid)
+        response = self.enforcer.handle(json.loads(json.dumps(request)), self.caller)
         return json.loads(json.dumps(response))
+
+
+def build_default_transport(pipe_name: str = "aigate-enforcer", timeout: float = 60.0) -> Transport:
+    """Transporte de la plataforma: ``sudo -n`` en Linux, Named Pipe del helper en Windows."""
+    if platform.WINDOWS:
+        from aigate.enforcement.winpipe import PipeTransport
+
+        return PipeTransport(pipe_name, timeout)
+    return SudoTransport()
 
 
 def agent_process(pid: int) -> dict[str, int]:
