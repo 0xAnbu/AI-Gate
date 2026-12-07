@@ -96,7 +96,8 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 .brand small { display: block; color: #e6c6cf; font-size: 10px; letter-spacing: 1.6px; margin-top: 7px; }
 .nav-label { font-size: 10.5px; letter-spacing: 1.9px; text-transform: uppercase; font-weight: 700; color: #e0bcc6; margin: 10px 12px 6px; }
 [data-testid="stSidebar"] [data-testid="stPageLink"] a, [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {
-  display: flex; gap: 11px; align-items: center; padding: 11px 11px; border-radius: 8px;
+  display: flex; gap: 11px; align-items: center; padding: 11px !important; border-radius: 8px;
+  line-height: normal !important; min-height: 0 !important; height: auto !important;
   border: 1px solid transparent; color: #ecd3da; background: transparent; position: relative; overflow: hidden;
 }
 [data-testid="stSidebar"] [data-testid="stPageLink"] a:hover, [class*="st-key-nav-active"] [data-testid="stPageLink"] a {
@@ -109,7 +110,14 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
   content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px;
   background: #f2b5c6; box-shadow: 0 0 9px #f0a3b8;
 }
-[data-testid="stSidebar"] [data-testid="stPageLink"] p { font-size: 14px; color: inherit; font-weight: 550; }
+[data-testid="stSidebar"] [data-testid="stPageLink"] p {
+  font-size: 14px !important; color: inherit; font-weight: 550; margin: 0 !important;
+  line-height: normal !important; padding: 0 !important;
+}
+/* Separación entre los enlaces (el prototipo usa `.nav { gap: 5px }` y 42 px de alto): el
+ * contenedor mide 45 px y el enlace 40, así que quedan 5 px entre uno y otro. */
+[class*="st-key-nav-"] { height: 40px !important; min-height: 40px !important; overflow: visible !important; }
+[class*="st-key-nav-"] [data-testid="stPageLink"] a { height: 40px !important; box-sizing: border-box; }
 [data-testid="stLayoutWrapper"]:has(> .st-key-sidebar-bottom), .st-key-sidebar-bottom { margin-top: auto; }
 .node {
   padding: 12px;
@@ -334,8 +342,10 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
   border-right: 1.6px solid #e9c3cf; border-bottom: 1.6px solid #e9c3cf;
   transform: translateY(-70%) rotate(45deg); pointer-events: none;
 }
-[data-testid="stSelectbox"] > div > [role="group"] button svg,
-[data-testid="stMultiSelect"] > div > [role="group"] button svg { display: none !important; }
+[data-testid="stSelectbox"] > div > [role="group"] > button svg,
+[data-testid="stMultiSelect"] > div > [role="group"] > button svg { display: none !important; }
+/* La × de cada etiqueta es `.tag button` en el prototipo: se mantiene visible. */
+[data-testid="stMultiSelect"] span[data-tag] button svg { display: block !important; width: 10px; height: 10px; }
 /* .ms-btn { display:flex; align-items:center; gap:6px; flex-wrap:wrap; text-align:left;
  *           cursor:pointer; padding-right:32px; position:relative } */
 /* A diferencia del prototipo (que envuelve en varias líneas), aquí las etiquetas van en una
@@ -412,8 +422,36 @@ code { color: #ffd9e2; background: #2c0f1bcc; border-radius: 4px; }
 [data-testid="stMultiSelectDropdown"] [role="option"]:hover,
 [data-testid="stSelectboxVirtualDropdown"] [role="option"][aria-selected="true"],
 [data-testid="stMultiSelectDropdown"] [role="option"][aria-selected="true"] { background: #4a1a2a !important; }
-[data-testid="stSelectboxVirtualDropdown"] [role="option"] input,
-[data-testid="stMultiSelectDropdown"] [role="option"] input { accent-color: #e7a3b6; }
+/* `.ms-pop label` del prototipo lleva una casilla de 13 px antes del texto. */
+[role="option"]::before {
+  content: ''; flex: none; width: 13px; height: 13px; border-radius: 3px;
+  border: 1px solid #6f6470; background: #2f2b31; box-sizing: border-box;
+}
+[role="option"][aria-selected="true"]::before {
+  content: '✓'; display: grid; place-items: center; font-size: 11px; line-height: 1;
+  color: #14202e; border-color: #a8c8f5; background-color: #a8c8f5;
+}
+[data-testid="stSelectboxVirtualDropdown"] [role="option"],
+[data-testid="stMultiSelectDropdown"] [role="option"] {
+  display: flex; gap: 9px; align-items: center; padding: 8px 10px; border-radius: 6px;
+  cursor: pointer; font-size: 13px !important; color: #f7e6e9 !important;
+}
+[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover,
+[data-testid="stMultiSelectDropdown"] [role="option"]:hover,
+[data-testid="stSelectboxVirtualDropdown"] [role="option"][aria-selected="true"],
+[data-testid="stMultiSelectDropdown"] [role="option"][aria-selected="true"] { background: #4a1a2a !important; }
+/* `.ms-pop label` del prototipo lleva una casilla de 13 px antes del texto. */
+[role="option"]::before {
+  content: ''; flex: none; width: 13px; height: 13px; border-radius: 3px;
+  border: 1px solid #6f6470; background: #2f2b31; box-sizing: border-box;
+}
+[role="option"][aria-selected="true"]::before {
+  border-color: #a8c8f5; background-color: #a8c8f5;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2.2 6.4l2.4 2.4 5-5.6' fill='none' stroke='%2314202e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-size: 11px 11px; background-position: center; background-repeat: no-repeat;
+}
+[data-testid="stSelectboxVirtualDropdown"] [role="option"],
+[data-testid="stMultiSelectDropdown"] [role="option"] { padding-left: 10px; }
 input, textarea { color: #f8e6eb !important; caret-color: #f2b5c6; }
 input::placeholder, textarea::placeholder { color: #c99fac !important; }
 /* .field>label { color:#f2d7df; font-size:12.5px; font-weight:600; gap:6px } */
