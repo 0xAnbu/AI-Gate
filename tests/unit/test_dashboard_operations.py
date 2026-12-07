@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from aigate import platform
 from aigate.dashboard.operations import (
     ConfirmationError,
     Journal,
@@ -182,4 +183,6 @@ def test_invalidated_expired_and_forged_confirmations_are_refused(tmp_path) -> N
 def test_journal_files_are_private(journal) -> None:
     conf = journal.prepare("cleanup", "lab-agent", request_for(), {})
     for path in (journal.root, journal.root / "confirmations" / f"{conf['id']}.json"):
-        assert Path(path).stat().st_mode & 0o077 == 0
+        # Propietario el usuario actual y nadie más puede escribir: en Linux son los bits
+        # del modo; en Windows, la ACL del fichero.
+        assert platform.trust_problem(Path(path), privileged=False) is None
