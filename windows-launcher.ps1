@@ -352,7 +352,8 @@ Write-Step "sistema: Windows $([Environment]::OSVersion.Version) (PowerShell $($
 Write-Step "checkout: $RepoRoot"
 
 if (-not (Assert-PortAvailable)) {
-    return
+    # La consola de este checkout ya responde: éxito sin arrancar nada.
+    exit 0
 }
 Install-Environment
 Show-SystemTools
@@ -366,3 +367,6 @@ Write-Step 'Ctrl+C para parar'
 if (-not $WhatIfPreference) {
     exit $LASTEXITCODE
 }
+# Simulación: el código de salida no puede heredar el de las sondas (p. ej. `policy status`
+# sobre un almacén que aún no existe devuelve 1 y no es un fallo del launcher).
+exit 0

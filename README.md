@@ -232,9 +232,11 @@ duplica ni ejecuta ese procedimiento.
 
 La portabilidad nativa a Windows 11 x86-64 está implementada sobre el mismo núcleo: Job Objects
 para agrupar procesos, identidad de seguridad dedicada para el ámbito, WFP para el enforcement,
-Pktmon + Zeek para la captura y un helper privilegiado por Named Pipe. **No está validada en
-Windows real** (todo el desarrollo se hizo desde Linux): los estados de cada componente y lo que
-falta por acreditar están en [`docs/WINDOWS_HANDOFF.md`](docs/WINDOWS_HANDOFF.md).
+Pktmon + Zeek para la captura y un helper privilegiado por Named Pipe. Su suite pasa en el runner
+de Windows del CI, pero **no está acreditada funcionalmente** (instalar filtros WFP, crear job
+objects, servir el Named Pipe o capturar con Pktmon se escribieron desde Linux y allí solo se
+ejercitan con dobles): estados de cada componente y qué falta en
+[`docs/WINDOWS_HANDOFF.md`](docs/WINDOWS_HANDOFF.md).
 
 Un solo comando, como usuario ordinario —nunca con Administrador—, hace solo lo que falta
 (entorno Python, demostrador y consola):
