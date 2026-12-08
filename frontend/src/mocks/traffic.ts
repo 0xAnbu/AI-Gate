@@ -10,14 +10,8 @@
 
 import { asText, isRecord } from './json';
 import { draftPlan } from './rules';
-import {
-  digestOf,
-  mockState,
-  MockContractError,
-  nowIso,
-  refIdentity,
-  type SourceDto,
-} from './state';
+import { digestOf, mockState, MockContractError, nowIso, refIdentity } from './state';
+import type { SourceDto } from './scenarios';
 
 /** Tope y sufijos que declara el backend para `POST /sources/upload`. */
 export const UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
@@ -194,9 +188,7 @@ function decisionOf(seed: DecisionSeed, source: SourceDto): Record<string, unkno
 
 function requireSource(sourceId: unknown): SourceDto {
   const id = asText(sourceId);
-  const source = id === null
-    ? undefined
-    : mockState().sources.find((item) => item.id === id);
+  const source = id === null ? undefined : mockState().sources.find((item) => item.id === id);
   if (source === undefined) {
     throw new MockContractError(
       404,
@@ -229,12 +221,9 @@ export function uploadSource(filename: unknown, size: number): SourceDto {
     );
   }
   if (size > UPLOAD_MAX_BYTES) {
-    throw new MockContractError(
-      413,
-      'validation_failed',
-      'El fichero supera el tamaño admitido.',
-      { details: { max_bytes: String(UPLOAD_MAX_BYTES) } },
-    );
+    throw new MockContractError(413, 'validation_failed', 'El fichero supera el tamaño admitido.', {
+      details: { max_bytes: String(UPLOAD_MAX_BYTES) },
+    });
   }
   const source: SourceDto = {
     id: `upload:${name}`,
@@ -254,9 +243,7 @@ function countsOf(decisions: Record<string, unknown>[]): Record<string, number> 
     const category = asText(observed.category) ?? 'sin evidencia';
     counts[category] = (counts[category] ?? 0) + 1;
   }
-  return Object.fromEntries(
-    Object.entries(counts).sort((left, right) => right[1] - left[1]),
-  );
+  return Object.fromEntries(Object.entries(counts).sort((left, right) => right[1] - left[1]));
 }
 
 function facetsOf(decisions: Record<string, unknown>[]): Record<string, string[]> {
@@ -282,9 +269,7 @@ function facetsOf(decisions: Record<string, unknown>[]): Record<string, string[]
       if (text !== null) values[key]?.add(text);
     }
   }
-  return Object.fromEntries(
-    Object.entries(values).map(([key, set]) => [key, [...set].sort()]),
-  );
+  return Object.fromEntries(Object.entries(values).map(([key, set]) => [key, [...set].sort()]));
 }
 
 /** `POST /traffic/monitor`: MONITOR de una fuente publicada, sin efectos de red. */
@@ -396,9 +381,10 @@ export function simulateDraft(body: unknown): Record<string, unknown> {
   const payload = isRecord(body) ? body : {};
   const useModel = payload.use_model !== false;
   const base = asText(payload.base) ?? 'head';
-  const source = payload.source_id === null || payload.source_id === undefined
-    ? null
-    : requireSource(payload.source_id);
+  const source =
+    payload.source_id === null || payload.source_id === undefined
+      ? null
+      : requireSource(payload.source_id);
   const key = {
     source: source === null ? null : digestOf(source),
     base: refIdentity(base),

@@ -251,11 +251,7 @@ export function createRule(payload: unknown, options: DraftOptions): DraftMutati
   return { draft: commitDraft([...state.draft.rules, rule]), rule_id: rule.id };
 }
 
-export function updateRule(
-  ruleId: string,
-  payload: unknown,
-  options: DraftOptions,
-): DraftMutation {
+export function updateRule(ruleId: string, payload: unknown, options: DraftOptions): DraftMutation {
   assertVersion(options.expectedVersion);
   if (!isRecord(payload) || asText(payload.id) !== ruleId) {
     throw fail(422, 'rule_invalid', 'El id del cuerpo debe coincidir con el de la ruta.', {
@@ -346,7 +342,8 @@ function planOf(rules: RuleDto[], revision: string | null): Record<string, unkno
   const enabled = sortRules(rules.filter((rule) => rule.enabled));
   const entries = enabled.map((rule) => {
     const limitations: string[] = [];
-    if (rule.scope === 'any') limitations.push('scope any: sin punto de aplicación en el namespace');
+    if (rule.scope === 'any')
+      limitations.push('scope any: sin punto de aplicación en el namespace');
     if (rule.kind === 'ml') limitations.push('depende del clasificador: no se traduce al filtro');
     if (rule.action === 'ALLOW' || rule.action === 'ALERT' || rule.action === 'REVIEW') {
       limitations.push(`acción ${rule.action}: no instala nada en el filtro`);
@@ -510,9 +507,10 @@ export function saveDraft(
   assertVersion(expectedVersion);
   const state = mockState();
   const digest = digestOf(state.draft.rules);
-  const head = state.draft.head === null
-    ? undefined
-    : state.revisions.find((revision) => revision.id === state.draft.head);
+  const head =
+    state.draft.head === null
+      ? undefined
+      : state.revisions.find((revision) => revision.id === state.draft.head);
   if (head !== undefined && head.digest === digest) {
     return { revision: detailOf(head), created: false };
   }

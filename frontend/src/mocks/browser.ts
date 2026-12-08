@@ -46,12 +46,14 @@ let started = false;
  */
 export async function enableMocking(environment: MockStartup): Promise<ScenarioName> {
   resolveMockMode({ flag: environment.flag, production: environment.production });
-  const scenario = resolveScenarioName(environment.scenario ?? scenarioFromUrl());
+  // La variable de entorno manda; si no dice nada, `?mock=` elige el escenario.
+  const requested = (environment.scenario ?? '').trim();
+  const scenario = resolveScenarioName(requested === '' ? scenarioFromUrl() : requested);
   resetMockState(scenario);
   if (!started) {
     await worker.start({
       serviceWorker: { url: MOCK_WORKER_URL },
-      onUnhandledRequest: 'bypass',
+      onUnhandledFrame: 'bypass',
       quiet: false,
     });
     started = true;

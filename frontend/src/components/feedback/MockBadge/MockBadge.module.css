@@ -1,0 +1,21 @@
+/* Aviso de modo simulado: fijo abajo, por encima del contenido y sin tapar la
+   cabecera. Solo usa variables del tema. */
+.banner {
+  position: fixed;
+  inset: auto var(--spacing-lg) var(--spacing-lg);
+  z-index: var(--z-tooltip);
+  border-radius: var(--radius-callout);
+  box-shadow: var(--shadow-dialog);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+
+.banner code {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs-plus);
+}

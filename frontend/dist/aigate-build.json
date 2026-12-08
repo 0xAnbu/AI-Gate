@@ -2,13 +2,13 @@
   "bundle_format": 1,
   "api_version": "v1",
   "name": "aigate-console",
-  "built_at": "2026-12-08T16:08:44Z",
+  "built_at": "2026-12-08T16:21:42Z",
   "files": {
     "assets/cloth-LiVgzJpN.webp": "9fc5d6e25cdb85721c222d25a8fad1e13b3553bf4688f01dd8ff5f044f2fe565",
-    "assets/index-BTQtIPXO.js": "7a2e2ba4fff7a2c179046864f06444af59900913e6b9b6660f37ab4085e6116d",
     "assets/index-Cqill_qr.css": "fe1fbe994caf7f0e7124b0060dd401b9cc478e152bee6b9f6379503dbce69edb",
+    "assets/index-DnZBjbpf.js": "346a10bd9c21e917449e824bd0833b397aa7f64cd4e5b8ddc9d0408fc0499908",
     "assets/metric-cloth-92uACMkq.webp": "0915bd74f5742397213219122f5bd852a9e86ac2d99ea575464f3560ac5d34e8",
     "assets/rose-PM7duIki.webp": "d9fec2858bd3be5d10161f1c771986b9fa0195ab06e9648051deb8660c8d7991",
-    "index.html": "5cd24c3c7aa791d970b9b59e5498cc56f12e40c693092b44dfdebd36ed0559f8"
+    "index.html": "97729aa966b2d7be11b67f91aa77bfb04dca81227d71e493c68117c161c7f2f8"
   }
 }

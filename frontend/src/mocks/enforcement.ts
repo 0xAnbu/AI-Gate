@@ -185,8 +185,7 @@ function confirmationContext(kind: string, ref: string | null): Record<string, u
     process: AGENT_PROCESS,
     token: { ...state.token },
     status_at: state.status?.at ?? null,
-    effective_before:
-      state.token.revision === null ? null : { revision: state.token.revision },
+    effective_before: state.token.revision === null ? null : { revision: state.token.revision },
     revision: kind === 'apply' ? ref : null,
     digest: null,
     plan_digest: null,
@@ -318,7 +317,10 @@ function operationOutcome(operation: OperationDto): Record<string, unknown> {
  * Un segundo envío del mismo identificador devuelve la misma operación; una
  * confirmación caducada, invalidada o de otro estado responde `409 stale`.
  */
-export function confirm(confirmationId: unknown, acknowledgeRemoval: unknown): Record<string, unknown> {
+export function confirm(
+  confirmationId: unknown,
+  acknowledgeRemoval: unknown,
+): Record<string, unknown> {
   const state = mockState();
   const confirmation = requireConfirmation(confirmationId);
   if (confirmation.state === 'consumed') {
@@ -344,9 +346,7 @@ export function confirm(confirmationId: unknown, acknowledgeRemoval: unknown): R
   const token = confirmation.context.token;
   if (!isRecord(token) || !sameToken(token, state.token)) {
     confirmation.state = 'invalidated';
-    confirmation.invalid_reasons.push(
-      'el estado efectivo consultado cambió desde la preparación',
-    );
+    confirmation.invalid_reasons.push('el estado efectivo consultado cambió desde la preparación');
     throw new MockContractError(
       409,
       'stale',
@@ -410,12 +410,9 @@ export function listOperations(limit: number): Record<string, unknown> {
 function requireOperation(operationId: string): OperationDto {
   const operation = mockState().operations.find((item) => item.id === operationId);
   if (operation === undefined) {
-    throw new MockContractError(
-      404,
-      'not_found',
-      `No existe la operación ${operationId}.`,
-      { details: { id: operationId } },
-    );
+    throw new MockContractError(404, 'not_found', `No existe la operación ${operationId}.`, {
+      details: { id: operationId },
+    });
   }
   return operation;
 }
@@ -611,7 +608,9 @@ function evidenceOf(): EvidenceDto {
         : { revision: state.token.revision, digest: state.token.digest },
     correlation: {
       state: scenarioVerdict ? 'reconciled' : 'unknown',
-      label: scenarioVerdict ? 'Reconciliada con el almacén' : 'Desconocida: sin consulta al helper',
+      label: scenarioVerdict
+        ? 'Reconciliada con el almacén'
+        : 'Desconocida: sin consulta al helper',
     },
     endpoints: { host: '10.203.7.1', allowed_port: 18080, blocked_port: 18081 },
     servers: { started: false, ready: { allowed: true, blocked: true } },
