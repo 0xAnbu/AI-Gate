@@ -92,7 +92,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const method = options.method ?? 'GET';
   const mutating = MUTATING_METHODS[method] === true;
   const headers: Record<string, string> = { accept: 'application/json', ...options.headers };
-  if (options.body !== undefined) headers['content-type'] = 'application/json';
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  // El navegador fija el boundary del multipart: aquí no se serializa ni se declara tipo.
+  if (options.body !== undefined && !isForm) headers['content-type'] = 'application/json';
   if (mutating) {
     const session =
       options.session ??
@@ -106,7 +108,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       method,
       headers: { ...headers, ...extraHeaders },
       credentials: 'include',
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      ...(options.body !== undefined
+        ? { body: isForm ? (options.body as FormData) : JSON.stringify(options.body) }
+        : {}),
       ...(options.signal ? { signal: options.signal } : {}),
     });
 

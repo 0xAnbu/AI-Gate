@@ -178,3 +178,36 @@ def test_contract_lists_every_documented_responsibility(client: TestClient) -> N
         "/api/v1/verification/evidence",
     ):
         assert expected in paths, expected
+
+
+def test_evidence_of_a_real_decision_is_found_by_event_id() -> None:
+    """Regresión: el motor identifica los eventos por `event_id`, no por `id`."""
+    repo_root = Path(__file__).resolve().parents[2]
+    cfg = ConsoleConfig(
+        root=repo_root,
+        store_dir=None,
+        console_dir=repo_root / "var" / "console",
+        run_dir=repo_root / "var" / "console" / "run",
+        transport="sudo",
+    )
+    console = Console(cfg)
+    app = create_app(ApiSettings.local(), console=console)
+    client = TestClient(app, base_url=LOCAL)
+    token = client.get("/api/v1/session").json()["csrf_token"]
+    client.headers.update({"origin": LOCAL, "x-aigate-csrf": token})
+
+    sources = client.get("/api/v1/sources").json()
+    fixture = next(item for item in sources if item["kind"] == "fixture")
+    monitored = client.post(
+        "/api/v1/traffic/monitor", json={"source_id": fixture["id"], "use_model": False}
+    ).json()
+    event_id = monitored["decisions"][0]["event_id"]
+
+    response = client.get(
+        "/api/v1/traffic/evidence",
+        params={"source_id": fixture["id"], "event_id": event_id},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["event_id"] == event_id
+    assert response.json()["classes"], "un evento monitorizado debe traer evidencias"

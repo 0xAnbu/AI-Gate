@@ -152,3 +152,42 @@ describe('apiRequest', () => {
     await expect(apiRequest('/rules/1', { method: 'DELETE' })).resolves.toBeUndefined();
   });
 });
+
+describe('apiRequest con multipart', () => {
+  it('envía FormData tal cual y deja que el navegador fije el tipo', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          session_cookie: 'aigate_session',
+          csrf_token: 'token-1',
+          csrf_header: 'x-aigate-csrf',
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ id: 'upload:abc.json' }, 201));
+    const form = new FormData();
+    form.append('file', new Blob(['[]'], { type: 'application/json' }), 'events.json');
+
+    await apiRequest('/sources/upload', { method: 'POST', body: form });
+
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(init.body).toBe(form);
+    expect(init.headers).not.toHaveProperty('content-type');
+  });
+
+  it('sigue serializando JSON cuando el cuerpo no es FormData', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          session_cookie: 'aigate_session',
+          csrf_token: 'token-1',
+          csrf_header: 'x-aigate-csrf',
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    await apiRequest('/simulation', { method: 'POST', body: { base: 'head' } });
+
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(init.body).toBe('{"base":"head"}');
+  });
+});

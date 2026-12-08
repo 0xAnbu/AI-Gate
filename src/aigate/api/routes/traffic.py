@@ -192,7 +192,12 @@ def evidence_of_decision(request: Request, source_id: str, event_id: str) -> dic
     loaded = guard(load_traffic, console.cfg, source, True)
     result = guard(monitor, console.store, "head", loaded, model_path(console.cfg, True))
     decision = next(
-        (item for item in result.get("decisions", ()) if str(item.get("id")) == event_id), None
+        (
+            item
+            for item in result.get("decisions", ())
+            if str(item.get("event_id") or item.get("id")) == event_id
+        ),
+        None,
     )
     if decision is None:
         raise ApiError("not_found", "No existe ese evento en la fuente.", status=404)
