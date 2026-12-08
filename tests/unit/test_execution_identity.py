@@ -4,6 +4,9 @@ Los casos de ``/proc`` se construyen sobre un árbol falso para poder forzar car
 el kernel real son difíciles de reproducir (PID reutilizado, cgroup recreado, namespace
 sustituido, pérdida de acceso). Los casos marcados «kernel real» usan un scope transitorio
 de systemd de verdad y se omiten si el entorno no lo admite.
+
+El módulo prueba el backend de **Linux**: ``/proc``, uids y unidades de systemd. El backend de
+Windows (Job Objects) tiene su propio contrato en ``test_execution_windows.py``.
 """
 
 from __future__ import annotations
@@ -20,6 +23,9 @@ import pytest
 from aigate.execution import cgroup, identity
 from aigate.execution.cgroup import Support
 from aigate.execution.identity import IdentityError
+
+if sys.platform == "win32":  # pragma: no cover - backend de Linux
+    pytest.skip("backend cgroup v2/proc: laboratorio de Linux", allow_module_level=True)
 
 UID = os.getuid()
 EID = "0123456789abcdef"
@@ -266,6 +272,7 @@ def test_kernel_real_scope_identity_and_cleanup(tmp_path):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
     )
     foreign = subprocess.Popen(["sleep", "1.2"])
     record = None

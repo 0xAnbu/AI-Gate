@@ -15,22 +15,19 @@ import os
 import sys
 from pathlib import Path
 
+from aigate import platform
+
 APP = Path(__file__).resolve().parent / "app.py"
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def _in_user_namespace() -> bool:
-    try:
-        return Path("/proc/self/uid_map").read_text().split()[:3] != ["0", "0", "4294967295"]
-    except OSError:
-        return False
+#: Nombre del privilegio administrativo en el mensaje de error, por plataforma.
+_PRIVILEGED = "Administrador" if platform.WINDOWS else "root"
 
 
 def command(address: str, port: int) -> list[str]:
     if not ipaddress.ip_address(address).is_loopback:
         raise SystemExit(f"la consola solo escucha en loopback, no en {address}")
-    if os.geteuid() == 0 and not _in_user_namespace():
-        raise SystemExit("la consola se ejecuta como usuario ordinario, no como root")
+    if platform.elevated() and not platform.sandboxed():
+        raise SystemExit(f"la consola se ejecuta como usuario ordinario, no como {_PRIVILEGED}")
     return [
         sys.executable,
         "-m",

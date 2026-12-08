@@ -53,6 +53,8 @@ def test_without_record_the_status_is_not_running(console, monkeypatch):
 
 
 def test_record_without_support_is_stale_not_verified(console, monkeypatch, tmp_path):
+    if sys.platform == "win32":  # pragma: no cover - registro de Linux
+        pytest.skip("registro con cgroup/namespace: en Windows el backend es winidentity")
     record = {
         "schema_version": 1,
         "execution_id": "0123456789abcdef",
@@ -110,6 +112,7 @@ def test_dead_execution_after_a_verified_launch(console, tmp_path):
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert launcher.returncode == 0, launcher.stderr
@@ -148,6 +151,7 @@ def test_live_execution_is_verified_from_the_console(console):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
     )
     try:
         deadline = time.monotonic() + 8

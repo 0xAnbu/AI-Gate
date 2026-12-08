@@ -520,12 +520,15 @@ def confirm_dialog(conf_id: str) -> None:
     context = conf["context"]
     kind = conf["kind"]
     namespace = context.get("namespace") or {}
+    scope_label = services.scope_label(namespace)
     before = context.get("effective_before")
     theme.html_block(
         theme.callout(
             theme.esc(
-                f"{operations.KIND_LABELS[kind]} en el namespace del agente. Cambia el "
-                "filtro nftables de AIGate; reglas ajenas y firewall del host no se tocan."
+                f"{operations.KIND_LABELS[kind]} en el ámbito del agente "
+                f"({scope_label.lower()}). Cambia el filtro de AIGate "
+                f"({services.capabilities(cons.cfg)['enforcement']}); reglas ajenas y firewall "
+                "del host no se tocan."
             ),
             "warn",
         )
@@ -533,11 +536,8 @@ def confirm_dialog(conf_id: str) -> None:
     items = [
         ("Agente", theme.esc(context["agent"])),
         (
-            "Namespace",
-            theme.esc(
-                f"aigate-e7 · netns {namespace.get('netns_id')} "
-                f"(host {namespace.get('host_netns_id')})"
-            ),
+            scope_label,
+            theme.esc(f"{namespace.get('scope_id')} (host {namespace.get('host_scope_id')})"),
         ),
         (
             "Proceso acreditado",
@@ -1147,7 +1147,10 @@ def _status_panel(cons: Console, view: dict[str, Any]) -> None:
                     f"{response.get('helper_version') or '—'} (checkout {services.HELPER_VERSION})"
                 ),
             ),
-            ("Namespace", theme.cell((response.get("namespace") or {}).get("netns_id"))),
+            (
+                services.scope_label(response.get("namespace")),
+                theme.cell((response.get("namespace") or {}).get("scope_id")),
+            ),
             (
                 "Agente",
                 theme.esc(

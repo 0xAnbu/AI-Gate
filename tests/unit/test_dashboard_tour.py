@@ -120,6 +120,7 @@ def test_coverage_document_is_up_to_date() -> None:
         [sys.executable, str(ROOT / "scripts" / "tour_matrix.py"), "--check"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr

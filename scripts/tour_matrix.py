@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from aigate.dashboard import tour, tour_content  # noqa: E402
+from aigate.platform import enable_utf8_stdio  # noqa: E402
 
 OUT = ROOT / "docs" / "TOUR_COVERAGE.md"
 LEVELS = {1: "Introducción", 2: "Sección", 3: "Flujo de trabajo"}
@@ -77,6 +78,7 @@ def build() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    enable_utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--check", action="store_true", help="no escribe; falla si hay diferencias")
     args = parser.parse_args(argv)

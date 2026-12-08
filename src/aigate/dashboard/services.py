@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
+from aigate import platform
 from aigate.enforcement import demo
 from aigate.enforcement.client import (
     EnforcementClient,
@@ -34,21 +35,13 @@ from aigate.enforcement.client import (
     SudoTransport,
     Transport,
     agent_process,
+    build_default_transport,
     expected_effective,
 )
-from aigate.enforcement.helper import HELPER_VERSION, Enforcer, NftRunner, load_config
+from aigate.enforcement.engine import select as select_engine
+from aigate.enforcement.helper import CONFIG_PATH, HELPER_VERSION, Enforcer, Rejected, load_config
 from aigate.enforcement.nft import PlanError
-from aigate.execution.cgroup import detect as execution_support
-from aigate.execution.identity import (
-    IdentityError,
-    load_record,
-)
-from aigate.execution.identity import (
-    summarize as summarize_execution,
-)
-from aigate.execution.identity import (
-    verify as verify_execution,
-)
+from aigate.execution import IdentityError, backend_support, identity_backend
 from aigate.features.dataset import DatasetError, load_inventory
 from aigate.policy import api
 from aigate.policy.events import Event, EvidenceError, load_events
@@ -60,10 +53,18 @@ ROOT: Final = Path(__file__).resolve().parents[3]
 AGENT: Final = demo.AGENT
 CONSOLE_ENV: Final = "AIGATE_CONSOLE_DIR"
 TRANSPORT_ENV: Final = "AIGATE_ENFORCER_TRANSPORT"
+#: Alias corto del transporte: lo usan los scripts de Windows (``run.ps1``).
+TRANSPORT_ENV_SHORT: Final = "AIGATE_TRANSPORT"
 LAB_CONFIG_ENV: Final = "AIGATE_ENFORCER_LAB_CONFIG"
 RUN_DIR_ENV: Final = "AIGATE_LAB_RUN_DIR"
 EXECUTION_RECORD_ENV: Final = "AIGATE_EXECUTION_RECORD"
-TRANSPORTS: Final = ("sudo", "userns-lab")
+TRANSPORTS: Final = ("sudo", "userns-lab", "pipe")
+#: Nombre del named pipe del helper en Windows si su configuración no lo indica.
+PIPE_NAME: Final = "aigate-enforcer"
+#: Configuración del helper en Windows: la misma ruta que deja ``install-helper.ps1``.
+PIPE_CONFIG: Final = Path("C:/ProgramData/AIGate/enforcer.json")
+#: Nombre del ámbito acreditado según el tipo de identidad del backend.
+SCOPE_LABELS: Final[dict[str, str]] = {"netns": "Namespace", "sid": "Identidad (SID)"}
 UPLOAD_MAX_BYTES: Final = 5 * 1024 * 1024
 UPLOAD_SUFFIXES: Final = (".json", ".jsonl", ".yaml", ".yml")
 _FIXTURE_RE: Final = re.compile(r"^events-[a-z0-9-]+\.json$")
@@ -82,6 +83,11 @@ CORRELATION_LABELS: Final[dict[str, str]] = {
 
 class ConsoleError(RuntimeError):
     """Error accionable para el operador (configuración, entrada o precondición)."""
+
+
+#: Backend de ejecución de la plataforma (``aigate.execution.backend_support``). Las pruebas
+#: lo sustituyen por un ``Support`` sintético para fijar cada estado de la vista.
+execution_support = backend_support
 
 
 # --- configuración del servidor ---------------------------------------------------------------
@@ -148,40 +154,77 @@ class ConsoleConfig:
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> ConsoleConfig:
         env = dict(os.environ if env is None else env)
-        transport = env.get(TRANSPORT_ENV) or "sudo"
+        transport = env.get(TRANSPORT_ENV) or env.get(TRANSPORT_ENV_SHORT) or default_transport()
         if transport not in TRANSPORTS:
             raise ConsoleError(f"{TRANSPORT_ENV} debe ser uno de {TRANSPORTS}")
         lab_config = _absolute(env, LAB_CONFIG_ENV)
         if transport == "userns-lab" and lab_config is None:
             raise ConsoleError(f"{TRANSPORT_ENV}=userns-lab exige {LAB_CONFIG_ENV}")
+        console_dir = _absolute(env, CONSOLE_ENV) or ROOT / "var" / "console"
         return cls(
             root=ROOT,
             store_dir=None,  # PolicyStore: $AIGATE_POLICY_STORE o var/policy del checkout
-            console_dir=_absolute(env, CONSOLE_ENV) or ROOT / "var" / "console",
-            run_dir=_absolute(env, RUN_DIR_ENV) or Path(f"/run/user/{os.getuid()}/aigate-e7"),
+            console_dir=console_dir,
+            run_dir=_absolute(env, RUN_DIR_ENV) or platform.run_dir(console_dir),
             transport=transport,
             lab_config=lab_config,
             execution_record=_absolute(env, EXECUTION_RECORD_ENV),
         )
 
 
-def in_user_namespace() -> bool:
-    """``True`` inside a non-initial user namespace (``unshare -r``)."""
-    try:
-        fields = Path("/proc/self/uid_map").read_text().split()
-    except OSError:
-        return False
-    return fields[:3] != ["0", "0", "4294967295"]
+def default_transport() -> str:
+    """Transporte por defecto: named pipe del helper en Windows, ``sudo`` en Linux."""
+    return "pipe" if platform.WINDOWS else "sudo"
+
+
+def capabilities(cfg: ConsoleConfig) -> dict[str, str]:
+    """Backend activo por responsabilidad del sistema, con plataforma y transporte elegido."""
+    return platform.capabilities() | {"platform": platform.name(), "transport": cfg.transport}
+
+
+def scope_label(evidence: dict[str, Any] | None) -> str:
+    """Nombre del ámbito acreditado: namespace de red en Linux, SID en Windows."""
+    return SCOPE_LABELS.get(str((evidence or {}).get("scope_kind")), "Ámbito")
 
 
 def build_transport(cfg: ConsoleConfig) -> Transport:
-    """Real helper via the fixed sudo rule; in-process core only inside a user-namespace lab."""
+    """Transporte del helper que fija la configuración del servidor.
+
+    * ``pipe`` (Windows): helper privilegiado por named pipe local;
+    * ``sudo`` (Linux): la regla fija ``sudo -n /usr/local/libexec/aigate-enforcer``;
+    * ``userns-lab`` (Linux): núcleo en proceso, solo dentro de un namespace de usuario.
+
+    ``pipe`` lo resuelve ``build_default_transport`` con el nombre que declara la
+    configuración del helper; ``sudo`` es la regla fija de Linux.
+    """
+    if cfg.transport == "pipe":
+        return build_default_transport(pipe_name=helper_pipe_name(cfg))
     if cfg.transport == "sudo":
         return SudoTransport()
-    if not in_user_namespace():
+    if not platform.sandboxed():
         raise ConsoleError("userns-lab solo se admite dentro de un namespace de usuario (unshare)")
     config = load_config(cfg.lab_config, require_root=False)
-    return LocalTransport(Enforcer(config, NftRunner(config["nft_path"])), os.getuid())
+    return LocalTransport(Enforcer(config, select_engine(config)), platform.current_uid())
+
+
+def helper_config(cfg: ConsoleConfig) -> Path:
+    """Configuración del helper que puede leer la consola: la del laboratorio o la instalada."""
+    if cfg.lab_config is not None:
+        return cfg.lab_config
+    return PIPE_CONFIG if platform.WINDOWS else Path(CONFIG_PATH)
+
+
+def helper_pipe_name(cfg: ConsoleConfig) -> str:
+    """Nombre del named pipe declarado por el helper; el valor por defecto fuera de Windows."""
+    if not platform.WINDOWS:  # pragma: no cover - el pipe solo existe en Windows
+        return PIPE_NAME
+    source = helper_config(cfg)
+    if not source.is_file():
+        return PIPE_NAME
+    try:
+        return load_config(source, require_root=False).get("pipe_name") or PIPE_NAME
+    except (OSError, ValueError, Rejected) as error:
+        raise ConsoleError(f"configuración del helper ilegible ({source}): {error}") from error
 
 
 # --- fuentes de tráfico -----------------------------------------------------------------------
@@ -466,7 +509,7 @@ def correlate(store: PolicyStore, agent: str, response: dict | None) -> dict[str
         "epoch": current["token"]["epoch"],
         "generation": current["generation"],
         "binding": (current.get("binding") or {}).get("netns_id"),
-        "namespace": (response.get("namespace") or {}).get("netns_id"),
+        "namespace": (response.get("namespace") or {}).get("scope_id"),
         "agent": agent,
         "effective": effective,
     }
@@ -569,7 +612,7 @@ def readiness(status: dict[str, Any] | None, correlation: dict[str, Any]) -> lis
         (
             "namespace",
             bool((response.get("namespace") or {}).get("not_host")),
-            (response.get("namespace") or {}).get("netns_id") or "sin namespace fijado",
+            (response.get("namespace") or {}).get("scope_id") or "sin ámbito fijado",
         ),
         (
             "recuperación",
@@ -648,11 +691,12 @@ class Console:
         """Identidad del contexto de ejecución: configurada, registrada y observada **ahora**.
 
         Solo lectura y sin privilegios: lee un registro 0600 escrito por el lanzador y vuelve
-        a observar ``/proc``. No consulta al helper ni muta nada. Distingue explícitamente lo
-        declarado por la configuración (``agent``), lo registrado en el lanzamiento
-        (``record``) y lo observado en este instante (``observation``): sin observación no hay
-        ``VERIFIED``. Si el entorno no admite cgroups v2 se degrada a ``UNSUPPORTED`` y el
-        resto de la consola sigue funcionando igual.
+        a observar el contexto en vivo del agente. No consulta al helper ni muta nada.
+        Distingue explícitamente lo declarado por la configuración (``agent``), lo registrado
+        en el lanzamiento (``record``) y lo observado en este instante (``observation``): sin
+        observación no hay ``VERIFIED``. Si la plataforma no ofrece backend de ejecución
+        (cgroups v2 en Linux, Job Objects en Windows) se degrada a ``UNSUPPORTED`` y el resto
+        de la consola sigue funcionando igual.
         """
         support = execution_support()
         path = self.cfg.execution
@@ -669,7 +713,7 @@ class Console:
         if not path.is_file():
             return view
         try:
-            record = load_record(path)
+            record = identity_backend.load_record(path)
         except IdentityError as error:
             return view | {"status": "UNAVAILABLE", "reason": f"registro no válido: {error}"}
         view["record"] = record
@@ -677,11 +721,12 @@ class Console:
             return view | {
                 "status": "STALE",
                 "reason": (
-                    f"cgroups no disponible ahora ({support.reason}): vigencia no garantizable"
+                    "backend de ejecución no disponible ahora "
+                    f"({support.reason}): vigencia no garantizable"
                 ),
             }
-        observation = verify_execution(record, support=support)
-        summary = summarize_execution(record, observation)
+        observation = identity_backend.verify(record)
+        summary = identity_backend.summarize(record, observation)
         status = observation.status
         if status == "UNAVAILABLE":
             status = "STALE"  # la comprobación falla: lo registrado no se puede reafirmar

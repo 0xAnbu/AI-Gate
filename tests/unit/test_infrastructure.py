@@ -122,6 +122,7 @@ def test_zeek_is_operational_when_installed() -> None:
         [zeek, "--version"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
 

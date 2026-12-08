@@ -45,6 +45,22 @@ def _lab_node(cons: services.Console) -> str:
     )
 
 
+def _platform_node(cons: services.Console) -> str:
+    """Bottom sidebar card: backend activo de cada responsabilidad dependiente del sistema."""
+    caps = services.capabilities(cons.cfg)
+    rows = [
+        f"Plataforma {caps['platform']} · transporte {caps['transport']}",
+        f"Ejecución: {caps['execution']}",
+        f"Enforcement: {caps['enforcement']}",
+        f"Ámbito: {caps['scope']}",
+    ]
+    body = "<br>".join(theme.esc(row) for row in rows)
+    return (
+        '<div class="node texture"><div class="node-title">'
+        f"<span>Backend activo</span></div><p>{body}</p></div>"
+    )
+
+
 def main() -> None:
     try:
         cons = state.console()
@@ -70,6 +86,7 @@ def main() -> None:
                 st.page_link(page, label=page.title, icon=page.icon)
         with st.container(key="sidebar-bottom"):
             theme.html_block(_lab_node(cons))
+            theme.html_block(_platform_node(cons))
             theme.html_block('<div class="version">AIGATE · E8 · LABORATORIO LOCAL</div>')
     if st.get_option("server.address") not in ("127.0.0.1", "localhost", "::1"):
         theme.html_block(

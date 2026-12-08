@@ -27,6 +27,7 @@ def cli(store: Path, *args: str) -> subprocess.CompletedProcess:
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         env=ENV,
     )
 
@@ -149,6 +150,7 @@ def test_store_location_does_not_depend_on_the_working_directory(tmp_path, monke
         cwd="/",
         capture_output=True,
         text=True,
+        encoding="utf-8",
         env={**ENV, "AIGATE_POLICY_STORE": str(target)},
     )
     assert result.returncode == 0, result.stderr
@@ -187,6 +189,7 @@ def test_concurrent_writers_with_same_expected_revision(store, tmp_path) -> None
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
         )
         for name, f in (("A", "sni-exception.yaml"), ("B", "port-exception.yaml"))
     ]

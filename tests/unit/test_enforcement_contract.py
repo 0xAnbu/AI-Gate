@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,8 +28,15 @@ from aigate.enforcement.client import (
     expected_effective,
 )
 from aigate.enforcement.demo import AGENT, LabConfig, revision_rules
+from aigate.enforcement.engine_nft import NftEngine
 from aigate.enforcement.scope import ScopeError, accredit, starttime_of
 from aigate.policy.store import PolicyStore
+
+if sys.platform == "win32":  # pragma: no cover - el contrato se prueba con ficheros nsfs
+    pytest.skip(
+        "simula el ámbito con ficheros nsfs de /proc y uids: laboratorio de Linux",
+        allow_module_level=True,
+    )
 
 PROCESS = {"pid": os.getpid(), "starttime": starttime_of(os.getpid())}
 NETNS_ID = "{0.st_dev}:{0.st_ino}".format(os.stat("/proc/self/ns/net"))
@@ -58,7 +66,7 @@ def config(tmp_path: Path, uid: int = os.getuid()) -> dict:
 
 
 def client(store, tmp_path, caller: int = os.getuid()) -> EnforcementClient:
-    enforcer = helper.Enforcer(config(tmp_path), helper.NftRunner("/nonexistent/nft"))
+    enforcer = helper.Enforcer(config(tmp_path), NftEngine("/nonexistent/nft"))
     return EnforcementClient(store, AGENT, LocalTransport(enforcer, caller))
 
 
@@ -216,7 +224,7 @@ def test_unauthorized_caller_is_rejected(store, tmp_path) -> None:
 
 def test_host_namespace_is_refused_before_any_operation(store, tmp_path) -> None:
     conf = config(tmp_path) | {"host_netns_path": "/proc/self/ns/net"}
-    enforcer = helper.Enforcer(conf, helper.NftRunner("/nonexistent/nft"))
+    enforcer = helper.Enforcer(conf, NftEngine("/nonexistent/nft"))
     for op in ("status", "cleanup"):
         request = {"op": op, "agent": AGENT, "request_id": f"h-{op}"}
         if op == "cleanup":
@@ -281,7 +289,7 @@ def test_failure_before_the_id_check_never_overwrites_a_recorded_result(store, t
 
 
 def test_malformed_agent_is_rejected_as_json(store, tmp_path) -> None:
-    enforcer = helper.Enforcer(config(tmp_path), helper.NftRunner("/nonexistent/nft"))
+    enforcer = helper.Enforcer(config(tmp_path), NftEngine("/nonexistent/nft"))
     response = enforcer.handle({"op": "status", "agent": [1], "request_id": "x"}, os.getuid())
     assert response["error"]["code"] == "unknown_agent"
 
@@ -403,7 +411,8 @@ def test_config_must_be_root_owned_when_required(tmp_path) -> None:
 def test_helper_version_identifies_the_privileged_modules(tmp_path) -> None:
     source = Path(helper.__file__).parent
     for name in helper.CODE_MODULES:
-        (tmp_path / name).write_bytes((source / name).read_bytes())
+        if (source / name).is_file():
+            (tmp_path / name).write_bytes((source / name).read_bytes())
     assert helper.code_version(tmp_path) == helper.HELPER_VERSION
     (tmp_path / "nft.py").write_bytes(b"# alterado\n")
     assert helper.code_version(tmp_path) != helper.HELPER_VERSION

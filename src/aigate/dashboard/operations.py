@@ -4,10 +4,10 @@ La consola nunca confía en ``st.session_state``, en botones deshabilitados ni e
 Streamlit para no repetir una operación. La garantía está aquí, en disco::
 
     <console_dir>/              (0700)
-      lock                      flock exclusivo, solo durante secciones críticas cortas
+      lock                      bloqueo exclusivo, solo durante secciones críticas cortas
       confirmations/<id>.json   confirmación preparada: petición exacta + contexto mostrado
       operations/<id>.json      operación creada al consumir la confirmación (mismo id)
-      operations/<id>.send      flock por operación mientras hay un envío en curso
+      operations/<id>.send      bloqueo por operación mientras hay un envío en curso
       evidence/<id>.json        verificaciones de conectividad (verification.py)
       status.json               último ``status`` del helper que vio el operador
       recoveries.json           reconciliaciones observadas en status/preview/operaciones
@@ -29,7 +29,6 @@ Contrato:
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -41,6 +40,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
+from aigate import platform
 from aigate.enforcement.client import EnforcementUnavailable
 from aigate.policy.store import atomic_write_json
 
@@ -121,12 +121,8 @@ class Journal:
 
     @contextmanager
     def _locked(self) -> Iterator[None]:
-        with (self.root / "lock").open("a") as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+        with (self.root / "lock").open("a") as handle, platform.exclusive(handle):
+            yield
 
     @staticmethod
     def _check_id(item_id: str) -> str:
@@ -263,11 +259,9 @@ class Journal:
     def in_flight(self, op_id: str) -> bool:
         """``True`` if another thread/process holds the send lock of this operation."""
         with (self.root / "operations" / f"{self._check_id(op_id)}.send").open("a") as handle:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+            if not platform.try_lock(handle):
                 return True
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            platform.unlock(handle)
             return False
 
     def _update(self, op_id: str, **changes: Any) -> dict[str, Any]:
@@ -283,10 +277,8 @@ class Journal:
             OperationInFlight: otro envío de esta misma operación está en curso.
         """
         with (self.root / "operations" / f"{self._check_id(op_id)}.send").open("a") as handle:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as error:
-                raise OperationInFlight(f"la operación {op_id} se está enviando") from error
+            if not platform.try_lock(handle):
+                raise OperationInFlight(f"la operación {op_id} se está enviando")
             try:
                 operation = self.operation(op_id)
                 if operation["state"] in RESOLVED:
@@ -314,7 +306,7 @@ class Journal:
                     resolved_at=now_iso(self.clock),
                 )
             finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+                platform.unlock(handle)
 
     # -- estado observado y evidencias --
 

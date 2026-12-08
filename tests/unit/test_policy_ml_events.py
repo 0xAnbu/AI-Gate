@@ -6,7 +6,7 @@ El bundle es SINTÉTICO: regresión logística ajustada aquí y publicada con
 
 from __future__ import annotations
 
-import os
+import json
 import random
 import shutil
 
@@ -171,7 +171,11 @@ def test_absent_incompatible_and_invalid_inputs_keep_deterministic_evaluation(
 
     broken = tmp_path / "broken"
     shutil.copytree(bundle.path, broken)
-    os.chmod(broken / "metadata.json", 0o666)
+    # El bundle se vuelve incompatibile por su contrato, no por permisos: en Windows el modo
+    # POSIX no existe y el fichero seguiría siendo confiable.
+    metadata = json.loads((broken / "metadata.json").read_text(encoding="utf-8"))
+    metadata["input_contract"]["contract_id"] = "0000000000000000"
+    (broken / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
     incompatible = score_events(events, broken)
     assert {e.status for e in incompatible.values()} == {"incompatible"}
 

@@ -21,6 +21,7 @@ from typing import Any
 import yaml
 
 from aigate.features.dataset import PROCESSED_ROOT, DatasetError
+from aigate.platform import enable_utf8_stdio
 from aigate.policy import api, engine
 from aigate.policy.events import EvidenceError
 from aigate.policy.rules import RuleValidationError
@@ -223,6 +224,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    enable_utf8_stdio()
     args = build_parser().parse_args(argv)
     try:
         result = _run(args)

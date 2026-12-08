@@ -53,7 +53,8 @@ from aigate.enforcement.client import (  # noqa: E402
     LocalTransport,
     expected_effective,
 )
-from aigate.enforcement.helper import HELPER_VERSION, Enforcer, NftRunner  # noqa: E402
+from aigate.enforcement.engine_nft import NftEngine  # noqa: E402
+from aigate.enforcement.helper import HELPER_VERSION, Enforcer  # noqa: E402
 from aigate.policy.store import PolicyStore  # noqa: E402
 
 LAB_EVENTS = "events-lab-e7.json"
@@ -399,7 +400,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
         }
         wrong_console = services.Console(
             services.ConsoleConfig(**{**cfg.__dict__, "console_dir": tmp / "console-wrong"}),
-            LocalTransport(Enforcer(wrong, NftRunner(wrong["nft_path"])), os.getuid()),
+            LocalTransport(Enforcer(wrong, NftEngine(wrong["nft_path"])), os.getuid()),
         )
         record = wrong_console.refresh_status()
         rec.check(

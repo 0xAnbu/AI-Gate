@@ -26,6 +26,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from aigate import platform
+
 
 class ScopeError(RuntimeError):
     """El ámbito no se puede acreditar; ``code`` lo identifica para la consola."""
@@ -56,6 +58,8 @@ def read_uid(pid: int, proc: Path) -> int:
 
 def starttime_of(pid: int, proc: Path = Path("/proc")) -> int:
     """Public helper for the unprivileged client: starttime of one of the user's processes."""
+    if proc == Path("/proc"):
+        return platform.process_start_time(pid)
     return read_stat(pid, proc)[1]
 
 
@@ -72,6 +76,11 @@ class PinnedScope:
     pidfd: int
     members: list[dict[str, Any]] = field(default_factory=list)
     verified_at: float = 0.0
+
+    @property
+    def id(self) -> str:
+        """Identidad del ámbito, comparable con ``binding.netns_id``."""
+        return f"{self.netns_id[0]}:{self.netns_id[1]}"
 
     def close(self) -> None:
         for fd in (self.netns_fd, self.pidfd):

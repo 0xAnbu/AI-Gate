@@ -68,6 +68,7 @@ from aigate.features.quality import (
     manifest_overview,
 )
 from aigate.features.windows import WINDOW_SECONDS
+from aigate.platform import enable_utf8_stdio
 
 ARTIFACT_VERSION: Final = 1
 MANIFEST_DIR: Final = Path("data/manifests/v2")
@@ -408,6 +409,7 @@ def load_artifact(
 
 
 def main(argv: list[str] | None = None) -> int:
+    enable_utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--manifests", default=str(MANIFEST_DIR))
     parser.add_argument("--processed", default=str(PROCESSED_ROOT))

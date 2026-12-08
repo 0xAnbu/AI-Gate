@@ -33,9 +33,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import platform
-import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,6 +48,7 @@ import sklearn
 from aigate.features import schema as feature_schema
 from aigate.features.export import ARTIFACT_VERSION
 from aigate.features.windows import WINDOW_SECONDS
+from aigate.platform import enable_utf8_stdio, trust_problem
 
 BUNDLE_FORMAT: Final = 1
 PRODUCER: Final = "aigate.models.train"
@@ -182,13 +181,10 @@ def _check_compatible_versions(recorded: dict[str, str]) -> None:
 
 
 def _check_trusted(path: Path) -> None:
-    info = path.lstat()
-    if stat.S_ISLNK(info.st_mode):
-        raise IncompatibleModelError(f"{path}: enlace simbólico; no se sigue")
-    if info.st_uid != os.getuid():
-        raise IncompatibleModelError(f"{path}: pertenece a otro usuario; bundle no confiable")
-    if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
-        raise IncompatibleModelError(f"{path}: escribible por grupo u otros; bundle no confiable")
+    """Solo bundles locales propios: sin enlaces ni escritura de terceros (``aigate.platform``)."""
+    problem = trust_problem(path, privileged=False)
+    if problem is not None:
+        raise IncompatibleModelError(f"{problem}; bundle no confiable")
 
 
 def self_check_frame() -> pd.DataFrame:
@@ -393,6 +389,7 @@ def describe(bundle: Bundle) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    enable_utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--bundle", default=str(DEFAULT_BUNDLE))
     parser.add_argument("--input", help="TSV con cabecera = MODEL_FEATURES ('-' = stdin)")

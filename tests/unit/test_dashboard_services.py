@@ -123,6 +123,7 @@ def test_web_simulation_equals_cli_and_goes_stale(cfg, console) -> None:
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         env=ENV,
         cwd=ROOT,
         check=True,

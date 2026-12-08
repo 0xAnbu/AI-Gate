@@ -5,7 +5,7 @@ Ubicación: ``--store``/``PolicyStore(root)``; si no se indica, la variable de e
 arranque); si tampoco existe, ``var/policy/`` del checkout (valor de desarrollo,
 ignorado por Git). Disposición::
 
-    lock                 # flock exclusivo para escribir, compartido para leer
+    lock                 # bloqueo exclusivo de la plataforma durante cada operación
     state.json           # head, secuencia, borrador (base, versión, reglas), applied
     revisions/rNNNN.json # revisión inmutable una vez publicada en state.json
 
@@ -16,7 +16,7 @@ Garantías:
   fallo antes de publicar deja visible la última revisión válida completa.
 * **Sin sobrescrituras silenciosas.** Guardar exige la revisión esperada (por defecto,
   la base del borrador) y editar el borrador admite su versión esperada; ambas se
-  comprueban dentro del mismo ``flock`` exclusivo → :class:`RevisionConflict`.
+  comprueban dentro del mismo bloqueo exclusivo → :class:`RevisionConflict`.
 * **Guardar ≠ instalar ≠ verificar.** E6 nunca aplica: ``installed_revision`` es ``None``
   y cada revisión informa ``effective_state = not_applied``. E7 registrará el plan
   instalado y la conectividad verificada.
@@ -26,7 +26,6 @@ Garantías:
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -39,6 +38,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
+from aigate import platform
 from aigate.policy.rules import (
     Issue,
     Rule,
@@ -99,14 +99,6 @@ def rules_digest(rules: Iterable[Mapping[str, Any]]) -> str:
     return hashlib.sha256(_canonical(ordered)).hexdigest()[:16]
 
 
-def _fsync_dir(path: Path) -> None:
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
 def atomic_write_json(path: Path, value: Any) -> None:
     data = (json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode()
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
@@ -119,7 +111,7 @@ def atomic_write_json(path: Path, value: Any) -> None:
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
-    _fsync_dir(path.parent)
+    platform.fsync_dir(path.parent)
 
 
 @dataclass(frozen=True)
@@ -205,15 +197,12 @@ class PolicyStore:
         return self.root / REVISIONS_DIR / f"{revision_id}.json"
 
     @contextmanager
-    def _locked(self, exclusive: bool) -> Iterator[None]:
+    def _locked(self) -> Iterator[None]:
+        """Bloqueo exclusivo del almacén; el portable no distingue lectura de escritura."""
         if not self._state_path.is_file():
             raise StoreError(f"No hay almacén en {self.root}. Créalo con: init")
-        with (self.root / LOCK_FILE).open("a") as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
-            try:
-                yield
-            finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+        with (self.root / LOCK_FILE).open("a") as handle, platform.exclusive(handle):
+            yield
 
     def _read_state(self) -> dict[str, Any]:
         try:
@@ -254,27 +243,23 @@ class PolicyStore:
         """Create an empty store; idempotent. Returns ``True`` if it was created."""
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         (self.root / REVISIONS_DIR).mkdir(exist_ok=True, mode=0o700)
-        with (self.root / LOCK_FILE).open("a") as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX)
-            try:
-                if self._state_path.exists():
-                    self._read_state()
-                    return False
-                self._publish_state(
-                    {
-                        "format": STORE_FORMAT,
-                        "head": None,
-                        "seq": 0,
-                        "applied": None,
-                        "draft": {"base": None, "version": 0, "rules": []},
-                    }
-                )
-                return True
-            finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+        with (self.root / LOCK_FILE).open("a") as handle, platform.exclusive(handle):
+            if self._state_path.exists():
+                self._read_state()
+                return False
+            self._publish_state(
+                {
+                    "format": STORE_FORMAT,
+                    "head": None,
+                    "seq": 0,
+                    "applied": None,
+                    "draft": {"base": None, "version": 0, "rules": []},
+                }
+            )
+            return True
 
     def status(self) -> dict[str, Any]:
-        with self._locked(False):
+        with self._locked():
             state = self._read_state()
         draft = state["draft"]
         head_rules: tuple[dict[str, Any], ...] = ()
@@ -298,15 +283,15 @@ class PolicyStore:
         }
 
     def draft(self) -> dict[str, Any]:
-        with self._locked(False):
+        with self._locked():
             return self._read_state()["draft"]
 
     def head(self) -> str | None:
-        with self._locked(False):
+        with self._locked():
             return self._read_state()["head"]
 
     def revision(self, revision_id: str) -> Revision:
-        with self._locked(False):
+        with self._locked():
             state = self._read_state()
             if not _REV_RE.match(revision_id) or int(revision_id[1:]) > state["seq"]:
                 raise StoreError(f"revisión {revision_id} no publicada")
@@ -314,7 +299,7 @@ class PolicyStore:
 
     def history(self) -> list[dict[str, Any]]:
         """Published revisions, newest first, with saved/applied status."""
-        with self._locked(False):
+        with self._locked():
             state = self._read_state()
             out = []
             current = state["head"]
@@ -367,7 +352,7 @@ class PolicyStore:
     # -- borrador --
 
     def _mutate_draft(self, expected_version: int | None, change) -> dict[str, Any]:
-        with self._locked(True):
+        with self._locked():
             state = self._read_state()
             draft = state["draft"]
             self._check_version(state, expected_version)
@@ -491,7 +476,7 @@ class PolicyStore:
         entonces, la operación falla con :class:`RevisionConflict`. Un borrador idéntico a
         la revisión vigente devuelve ``created = False`` sin crear revisión.
         """
-        with self._locked(True):
+        with self._locked():
             state = self._read_state()
             draft = state["draft"]
             base = draft["base"] if expected_head == FROM_DRAFT_BASE else expected_head
@@ -512,7 +497,7 @@ class PolicyStore:
         report = validate_rules(list(items))
         if not report.ok:
             raise RuleValidationError(report.errors)
-        with self._locked(True):
+        with self._locked():
             state = self._read_state()
             self._check_head(state, expected_head)
             return self._commit(state, [r.to_dict() for r in report.rules], message, None)
@@ -530,7 +515,7 @@ class PolicyStore:
         operador) se comprueba en el mismo bloqueo que ``expected_head``: una pestaña
         antigua no descarta cambios pendientes guardados después (correctivo E8-C02).
         """
-        with self._locked(True):
+        with self._locked():
             state = self._read_state()
             self._check_head(state, expected_head)
             self._check_version(state, expected_version)
