@@ -1,0 +1,59 @@
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  min-width: 0;
+}
+
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2xs);
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--spacing-2xs);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-tablist);
+  background: var(--overlay-tablist);
+}
+
+.tab {
+  padding: var(--spacing-sm) var(--spacing-lg);
+  border: 1px solid transparent;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-label);
+  letter-spacing: var(--letter-spacing-label);
+  cursor: pointer;
+  transition: var(--transition-properties);
+}
+
+.tab:hover {
+  color: var(--color-ink-strong);
+  background: var(--color-selection-surface);
+}
+
+.selected {
+  color: var(--color-ink-strong);
+  border-color: var(--color-line-badge);
+  background-image: var(--overlay-tab-active), var(--texture-button);
+  background-size:
+    100%,
+    330px auto;
+  background-position:
+    center,
+    55% 9%;
+  background-repeat: no-repeat;
+}
+
+.panel {
+  min-width: 0;
+  color: var(--color-ink);
+}
+
+.panel:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
+}

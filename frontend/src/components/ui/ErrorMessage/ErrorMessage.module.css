@@ -1,0 +1,66 @@
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  border: 1px solid var(--color-block-border);
+  border-radius: var(--radius-callout);
+  background-color: var(--color-block-surface);
+  color: var(--color-block);
+  font-size: var(--font-size-sm-plus);
+}
+
+.icon {
+  margin-top: 2px;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+  min-width: 0;
+}
+
+.title {
+  font-weight: var(--font-weight-label);
+  color: var(--color-ink-strong);
+}
+
+.message {
+  line-height: var(--line-height-relaxed);
+}
+
+.code {
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-xs);
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fields li {
+  display: flex;
+  gap: var(--spacing-sm);
+  font-size: var(--font-size-xs-plus);
+}
+
+.fieldName {
+  color: var(--color-ink-strong);
+  font-family: var(--font-family-mono);
+}
+
+.fieldHint {
+  color: var(--color-ink-muted);
+}
+
+.actions {
+  display: flex;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-2xs);
+}

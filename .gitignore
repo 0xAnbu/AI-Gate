@@ -11,6 +11,9 @@ __pycache__/
 build/
 develop-eggs/
 dist/
+# El artefacto compilado del frontend SÍ se versiona: lo sirve el backend desde
+# el mismo origen y un clon limpio debe arrancar sin Node (contrato del ticket #20).
+!frontend/dist/
 downloads/
 eggs/
 .eggs/
@@ -248,3 +251,13 @@ context/*
 
 # Markdown viewer
 index.html
+
+# ---- Frontend (consola React) -------------------------------------------
+# El frontend SÍ se versiona, incluido su artefacto compilado: el backend lo
+# sirve desde el mismo origen y un clon limpio debe arrancar sin Node (#20).
+# Estas excepciones vencen a los patrones genéricos anteriores (`lib/`,
+# `index.html` del visor de markdown y `dist/` de empaquetado Python).
+!frontend/index.html
+!frontend/src/lib/
+!frontend/dist/
+!frontend/dist/index.html

@@ -1,0 +1,4 @@
+.page {
+  max-width: 620px;
+  margin: var(--spacing-3xl) auto;
+}

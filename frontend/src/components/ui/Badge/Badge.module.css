@@ -1,0 +1,76 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px var(--spacing-xs);
+  border: 1px solid var(--color-line-badge);
+  border-radius: var(--radius-badge);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: var(--letter-spacing-label);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+  color: var(--color-block);
+  background-image: var(--overlay-badge), var(--texture-badge);
+  background-size: 100%, var(--texture-size-badge);
+  background-position: center, var(--texture-position-badge);
+  background-repeat: no-repeat;
+}
+
+.dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  flex: none;
+}
+
+.text {
+  display: inline-block;
+}
+
+.neutral {
+  color: var(--color-neutral);
+  border-color: var(--color-neutral-border);
+  background-image: var(--overlay-chip), var(--texture-badge);
+  background-position: center, var(--texture-position-chip);
+}
+
+.info {
+  color: var(--color-info);
+  border-color: var(--color-info-border);
+  background-image: var(--overlay-badge-info), var(--texture-badge);
+}
+
+.allow {
+  color: var(--color-allow);
+  border-color: var(--color-allow-border);
+  background-image: var(--overlay-badge-allow), var(--texture-badge);
+  background-position:
+    center,
+    12% 90%;
+}
+
+.review,
+.alert {
+  color: var(--color-alert);
+  border-color: var(--color-alert-border);
+  background-image: var(--overlay-badge-alert), var(--texture-badge);
+  background-position:
+    center,
+    30% 20%;
+}
+
+.review {
+  color: var(--color-review);
+  border-color: var(--color-review-border);
+}
+
+.block {
+  color: var(--color-block);
+  border-color: var(--color-block-border);
+}
+
+.solid {
+  box-shadow: var(--shadow-swatch-active);
+}

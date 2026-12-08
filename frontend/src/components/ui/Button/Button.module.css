@@ -1,0 +1,91 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  min-height: var(--control-height);
+  padding: var(--control-padding-block) var(--control-padding-inline);
+  border: 1px solid var(--color-line-badge);
+  border-radius: var(--radius-button);
+  color: var(--color-ink-on-texture);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-label);
+  line-height: var(--line-height-tight);
+  cursor: pointer;
+  background-color: var(--color-surface-sunken);
+  background-image: var(--overlay-button), var(--texture-button);
+  background-size:
+    100% 100%,
+    var(--texture-size-button);
+  background-position: center, var(--texture-position-button);
+  background-repeat: no-repeat;
+  box-shadow: var(--shadow-button);
+  transition: var(--transition-properties);
+}
+
+.button:hover:not(:disabled) {
+  filter: brightness(1.23);
+  transform: var(--transform-hover-lift);
+}
+
+.button:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+  filter: saturate(0.5);
+  transform: none;
+}
+
+.primary {
+  background-image: var(--overlay-button-primary), var(--texture-button);
+  background-position: center, var(--texture-position-button-primary);
+  border-color: var(--color-line-active);
+  box-shadow: var(--shadow-button-primary);
+}
+
+.ghost {
+  background-image: var(--overlay-button-ghost), var(--texture-button);
+  background-position:
+    center,
+    8% 82%;
+  min-height: var(--control-height-sm);
+  color: var(--color-ink);
+}
+
+.net {
+  background-image: var(--overlay-button-net), var(--texture-button);
+  border-color: var(--color-gold);
+  box-shadow: var(--shadow-button-net);
+}
+
+.sm {
+  min-height: var(--control-height-sm);
+  padding: var(--spacing-xs) var(--spacing-md);
+  font-size: var(--font-size-sm-plus);
+}
+
+.md {
+  min-height: var(--control-height);
+}
+
+.block {
+  width: 100%;
+}
+
+.label {
+  display: inline-block;
+}
+
+.loading {
+  width: 0.75em;
+  height: 0.75em;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: button-spin 0.7s linear infinite;
+}
+
+@keyframes button-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

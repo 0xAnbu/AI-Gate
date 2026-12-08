@@ -1,0 +1,168 @@
+/* ============================================================================
+ * tokens.css — vocabulario del sistema de diseño «abrigo burdeos».
+ *
+ * Este archivo contiene SOLO decisiones no cromáticas (escala tipográfica,
+ * espaciado, radios, medidas, transiciones, capas y geometría de las texturas).
+ * Los colores, sombras, degradados y las propias texturas viven en
+ * `themes/burgundy.css`: cambiar de tema significa sustituir ese archivo, nunca
+ * tocar componentes.
+ *
+ * Fuente de los valores: `src/aigate/dashboard/aigate.css` y
+ * `src/aigate/dashboard/theme.py` (consola E8), documentados en
+ * `docs/DESIGN_SYSTEM.md`.
+ *
+ * Puntos de corte del layout (no pueden ser variables CSS porque se usan en
+ * `@media`): 1180px (menú compacto), 970px (menú de iconos), 700px (una columna).
+ * ========================================================================== */
+
+:root {
+  /* ---- Tipografía ------------------------------------------------------- */
+  --font-family-base:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --font-family-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+
+  --font-size-micro: 10px;
+  --font-size-2xs: 10.5px;
+  --font-size-xs: 11px;
+  --font-size-xs-plus: 11.5px;
+  --font-size-sm: 12px;
+  --font-size-sm-plus: 12.5px;
+  --font-size-md: 13px;
+  --font-size-base: 14px;
+  --font-size-lg: 17px;
+  --font-size-xl: 21px;
+  --font-size-brand: 24px;
+  --font-size-hero: 34px;
+  --font-size-number: 37px;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 550;
+  --font-weight-semibold: 600;
+  --font-weight-label: 650;
+  --font-weight-bold: 700;
+  --font-weight-heavy: 750;
+  --font-weight-black: 800;
+
+  --line-height-tight: 1.2;
+  --line-height-snug: 1.35;
+  --line-height-normal: 1.45;
+  --line-height-relaxed: 1.5;
+
+  --letter-spacing-tight: -1.25px;
+  --letter-spacing-brand: -1.3px;
+  --letter-spacing-number: -1.7px;
+  --letter-spacing-label: 0.3px;
+  --letter-spacing-caps: 0.65px;
+  --letter-spacing-wide: 1.2px;
+  --letter-spacing-wider: 1.9px;
+  --letter-spacing-eyebrow: 2px;
+
+  /* ---- Espaciado (escala de 4 sobre base 2) ---------------------------- */
+  --spacing-none: 0;
+  --spacing-3xs: 2px;
+  --spacing-2xs: 4px;
+  --spacing-xs: 6px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 22px;
+  --spacing-2xl: 26px;
+  --spacing-3xl: 32px;
+
+  /* ---- Radios ---------------------------------------------------------- */
+  --radius-2xs: 4px;
+  --radius-badge: 5px;
+  --radius-chip: 7px;
+  --radius-field: 8px;
+  --radius-button: 8px;
+  --radius-callout: 9px;
+  --radius-tablist: 9px;
+  --radius-empty: 10px;
+  --radius-panel: 12px;
+  --radius-metric: 13px;
+  --radius-card: 15px;
+  --radius-dialog: 17px;
+  --radius-pill: 999px;
+
+  /* ---- Bordes ---------------------------------------------------------- */
+  --border-hairline: 1px solid var(--color-line);
+  --border-strong: 1px solid var(--color-line-strong);
+  --border-focus-width: 2px;
+  --border-focus-offset: 3px;
+  --border-accent-width: 3px;
+
+  /* ---- Medidas de control ---------------------------------------------- */
+  --control-height: 38px;
+  --control-height-sm: 30px;
+  --control-height-field: 40px;
+  --control-padding-block: 9px;
+  --control-padding-inline: 14px;
+  --icon-size-xs: 14px;
+  --icon-size-sm: 16px;
+  --icon-size: 19px;
+  --icon-size-lg: 22px;
+  --brandmark-size-block: 46px;
+  --brandmark-size-inline: 43px;
+  --dot-size: 7px;
+
+  /* ---- Layout ---------------------------------------------------------- */
+  --layout-sidebar-width: 238px;
+  --layout-sidebar-width-compact: 204px;
+  --layout-sidebar-width-icons: 72px;
+  --layout-sidebar-padding-block: 15px;
+  --layout-sidebar-padding-inline: 15px;
+  --layout-topbar-height: 62px;
+  --layout-content-padding: 26px;
+  --layout-gap: 15px;
+  --layout-stack-gap: 0.9rem;
+  --layout-panel-scroll-height: 560px;
+  --layout-hero-min-height: 150px;
+  --layout-metric-min-height: 133px;
+
+  /* ---- Geometría de las capas textiles (--fabric/--scale/--pos) -------- */
+  --texture-size-sidebar: auto 125%;
+  --texture-position-sidebar: 24% 40%;
+  --texture-size-panel: 1350px auto;
+  --texture-position-panel: 37% 70%;
+  --texture-size-panel-side: 820px auto;
+  --texture-position-panel-side: 83% 75%;
+  --texture-size-panel-head: 790px auto;
+  --texture-position-panel-head: 71% 21%;
+  --texture-size-card: 850px auto;
+  --texture-position-card: 50% 39%;
+  --texture-size-metric: 820px auto;
+  --texture-position-metric: 12% 34%;
+  --texture-size-button: 370px auto;
+  --texture-position-button: 80% 60%;
+  --texture-position-button-primary: 39% 25%;
+  --texture-size-field: 530px auto;
+  --texture-position-field: 24% 80%;
+  --texture-size-badge: 220px auto;
+  --texture-position-badge: 70% 22%;
+  --texture-size-chip: 380px auto;
+  --texture-position-chip: 77% 84%;
+  --texture-size-dialog: 850px auto;
+  --texture-position-dialog: 32% 50%;
+  --texture-size-row: 1100px auto;
+  --texture-position-row: 35% 20%;
+  --texture-position-row-alt: 80% 50%;
+  --texture-size-brandmark: 330px auto;
+  --texture-position-brandmark: 86% 22%;
+  --texture-size-node: 480px auto;
+  --texture-position-node: 11% 72%;
+
+  /* ---- Transiciones y capas -------------------------------------------- */
+  --transition-fast: 0.15s ease;
+  --transition-base: 0.25s ease;
+  --transition-properties: filter var(--transition-fast), transform var(--transition-fast);
+  --transform-hover-lift: translateY(-1px);
+  --opacity-disabled: 0.5;
+  --opacity-muted: 0.7;
+
+  --z-base: 0;
+  --z-raised: 1;
+  --z-sticky: 2;
+  --z-tooltip: 40;
+  --z-modal: 60;
+}

@@ -1,0 +1,31 @@
+.spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+}
+
+.ring {
+  display: block;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--color-line-strong);
+  border-top-color: currentColor;
+  animation: spinner-rotate 0.8s linear infinite;
+}
+
+.sm .ring {
+  width: 14px;
+  height: 14px;
+  border-width: 1.5px;
+}
+
+.md .ring {
+  width: 22px;
+  height: 22px;
+}
+
+@keyframes spinner-rotate {
+  to {
+    transform: rotate(1turn);
+  }
+}

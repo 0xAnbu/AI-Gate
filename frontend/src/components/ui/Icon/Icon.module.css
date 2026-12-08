@@ -1,0 +1,27 @@
+.icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.xs {
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
+}
+
+.sm {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+}
+
+.md {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.lg {
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
+}
