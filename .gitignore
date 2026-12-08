@@ -261,3 +261,7 @@ index.html
 !frontend/src/lib/
 !frontend/dist/
 !frontend/dist/index.html
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/

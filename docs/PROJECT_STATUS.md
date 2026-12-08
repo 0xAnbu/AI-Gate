@@ -298,14 +298,14 @@ primera prueba en [`docs/WINDOWS_HANDOFF.md`](WINDOWS_HANDOFF.md); decisiones D-
 | 15 | El ámbito `historical` procede del manifiesto y del perímetro registrado, no de identidad de proceso | Atribuye el tráfico coherente del namespace al agente; E6 no acredita pertenencia actual | E7 debe acreditar perímetro y pertenencia en vivo (D-043) |
 | 16 | Validación privilegiada de E7.1 y E8 | — | **Cerrada**: E7.1 19/19, recorrido web, tabla testigo y host preservados, laboratorio retirado (`docs/HANDOFF.md`) |
 | 17 | El filtro de E7 afecta a todos los procesos del namespace del agente | «Solo mi agente» = solo el namespace acreditado | Documentado (`POLICY.md` §10.3) y enumerado en cada respuesta |
-| 18 | Los selectores CSS de la consola dependen de Streamlit 1.67.0 | Una actualización puede degradar el estilo (no la función) | Lista en `docs/DESIGN_SYSTEM.md` §8; repetir el recorrido visual al actualizar |
+| 18 | ~~Los selectores CSS de la consola dependen de Streamlit 1.67.0~~ | **Resuelto**: los tutoriales y el estilo viven en React con `data-tour-id` propios y tokens CSS | Cierra la deuda D-060 |
 | 19 | Texturas del prototipo y HTML que las incrusta ya publicados, sin derechos confirmados | No autoriza distribución nueva; mantener Abrigo local y separar los recursos privados de cualquier distribución | D-059 y `docs/HANDOFF.md` |
 | 20 | Validación con un cliente de IA real dentro del perímetro no ejecutada en E9 | El bloqueo se acredita con fixture de laboratorio y con procesos reales, no con un cliente LLM | Laboratorio sin egreso (D-051) y sin `sudo` sin contraseña; requiere decisión de alcance (`docs/VALIDATION.md` §6) |
 | 21 | Un cgroup no permite reglas nftables por proceso; la regla cubre todo el namespace | No se crean selectores de política por cgroup/PID ni se rellena el PID de los eventos Zeek | Documentado y probado (D-063, CG14) |
 | 22 | La demo pública es tráfico de laboratorio (servicio local), no de un agente LLM | No sirve como evidencia de detección de agentes reales | Marcada como `LAB_DEMO` en datos y consola (D-064) |
 | 23 | La instalación se validó en un clon limpio sobre un host que ya tenía `zeek`, `nft`, `ip` y `tcpdump` | No acredita un sistema operativo limpio | Declarado; la falta de dependencia se reporta con instrucción accionable |
 | 24 | El progreso de los tutoriales vive en el navegador (`localStorage`) | No se sincroniza entre equipos ni perfiles | Decisión D-071; se reinicia desde el centro de ayuda |
-| 25 | Los tutoriales dependen de `streamlit==1.67.0` para sus selectores, igual que el sistema visual | Una actualización puede degradarlos | `scripts/tour_browser_check.py` lo detecta; los selectores están en un único registro |
+| 25 | ~~Los tutoriales dependen de `streamlit==1.67.0` para sus selectores~~ | **Resuelto**: motor React con objetivos `data-tour-id` y contenido declarativo en JSON | Cierra la deuda D-061 |
 
 ## 6. Decisiones
 
@@ -357,7 +357,7 @@ declaran.
 
 | Criterio | Estado |
 |---|---|
-| Capa de aplicación independiente de Streamlit (`config`, `ports`, `facade`, 9 servicios) | **Cumplido**: `dashboard/{services,operations,verification}.py` son adaptadores de reexportación; 604 pruebas verdes |
+| Capa de aplicación independiente de cualquier interfaz (`config`, `ports`, `facade`, 9 servicios) | **Cumplido**: los adaptadores de reexportación se retiraron con Streamlit; las pruebas de comportamiento apuntan a `aigate.application` |
 | API `/api/v1` versionada, tipada y documentada | **Cumplido**: 30 rutas, OpenAPI servido, tipos TypeScript derivados con prueba de deriva |
 | Garantías de reglas en el backend | **Cumplido**: `no_selectors` → 422, conflicto de versión → 409, confirmaciones obligatorias fuera de la vista |
 | Lectura ≠ mutación en enforcement | **Cumplido**: el refresco del helper es un `POST` explícito; consultar no reconcilia |
@@ -368,5 +368,5 @@ declaran.
 | Pantallas React de funcionalidades | **En curso** (#21 tráfico, #22 reglas/revisiones/simulación, #23 enforcement/verificación/historial) |
 | Modo mock MSW | **En curso** (#25) |
 | Tutoriales migrados a React | **Pendiente** (#24) |
-| Retirada de Streamlit | **No ejecutada**: exige paridad demostrada (#28); hoy `dashboard/` es adaptador |
+| Retirada de Streamlit | **Cumplida** (#28): dependencia eliminada de `requirements.txt`/`pyproject.toml`, capa de presentación borrada, `python -m aigate.dashboard` es un alias que delega en el servidor único |
 | Windows en máquina real | **No acreditado** en esta entrega: solo CI declarado |

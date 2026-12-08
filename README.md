@@ -16,7 +16,7 @@ No es un detector universal de tráfico generado por IA. Es un gateway experimen
 - **Entrega 8 — Consola web:** **validación técnica cerrada** (`E8_DONE`, C01). Tráfico, edición y simulación de reglas, aplicación confirmada, verificación independiente e historial. Evidencia y correspondencia con los commits en [`docs/HANDOFF.md`](docs/HANDOFF.md).
 - **Entrega 9 — Validación integral, demo e instalación:** **implementada y validada** (incluida E9.1 y cgroups v2). Instalación con un comando, demo pública reproducible desde una captura real de laboratorio, análisis de errores del modelo y **identidad del contexto de ejecución** por cgroups v2. Estado real, procedencias y límites en [`docs/VALIDATION.md`](docs/VALIDATION.md); recorrido en [`docs/DEMO.md`](docs/DEMO.md); diseño de la identidad en [`docs/PROCESS_IDENTITY.md`](docs/PROCESS_IDENTITY.md).
 
-- **Refactorización arquitectónica (en curso):** desacoplamiento frontend/backend con React + TypeScript y FastAPI, retirada progresiva de Streamlit y paridad funcional comprobada antes de retirarla. Spec: [#11](https://github.com/0xAnbu/AI-Gate/issues/11); tickets verticales con dependencias: [#12–#28](https://github.com/0xAnbu/AI-Gate/issues/12). Punto de partida y destino de cada funcionalidad en [`docs/refactor/BASELINE.md`](docs/refactor/BASELINE.md) y [`docs/refactor/MIGRATION_MATRIX.md`](docs/refactor/MIGRATION_MATRIX.md); reglas de edición por ámbito en [`AGENTS.md`](AGENTS.md).
+- **Refactorización arquitectónica (integrada):** desacoplamiento frontend/backend con React + TypeScript y FastAPI, y Streamlit retirado tras comprobar la paridad. La consola es ahora un servidor único que sirve API y SPA en el mismo origen. Spec: [#11](https://github.com/0xAnbu/AI-Gate/issues/11); tickets verticales con dependencias: [#12–#28](https://github.com/0xAnbu/AI-Gate/issues/12). Punto de partida y destino de cada funcionalidad en [`docs/refactor/BASELINE.md`](docs/refactor/BASELINE.md) y [`docs/refactor/MIGRATION_MATRIX.md`](docs/refactor/MIGRATION_MATRIX.md); reglas de edición por ámbito en [`AGENTS.md`](AGENTS.md).
 
 **Alcance:** administración local por operador confiable. No hay aislamiento frente a un agente que
 comparta las capacidades del operador; loopback, CORS y XSRF no son autenticación. La identidad
@@ -36,7 +36,7 @@ El MVP previsto cubre:
 - Clasificación con Random Forest y baseline de Logistic Regression.
 - Motor de políticas independiente del modelo, con whitelist, blacklist, umbrales y acciones `ALLOW`, `ALERT`, `BLOCK` y `REVIEW`.
 - Aplicación de decisiones mediante nftables en un laboratorio aislado con network namespaces.
-- Monitorización con Streamlit.
+- Monitorización desde la consola React.
 
 ## Clases de tráfico
 
@@ -108,7 +108,8 @@ Invariante de diseño: el modelo **no** ejecuta acciones. La política decide; e
 | PyYAML | 6.0.3 | Configuración y políticas. |
 | nftables | 1.1.7 | Aplicación de reglas de filtrado. |
 | iproute2 | 7.2.0 | Network namespaces, veth y diagnóstico. |
-| Streamlit | 1.67.0 | Dashboard de monitorización. |
+| FastAPI + Uvicorn | 0.128 / 0.54 | API `/api/v1` y servidor único de la consola. |
+| React + Vite + TypeScript | 19 / 7 / 5 | Consola en `frontend/`, compilada a `frontend/dist/`. |
 | pytest | 9.2.0 | Tests. |
 | Ruff | 0.17.5 | Linting y formato. |
 | pre-commit | 4.7.0 | Hooks de Git configurados e instalados. |
@@ -152,7 +153,9 @@ aigate/
 │   ├── models/__init__.py  # Entrenamiento, predicción y serialización
 │   ├── policy/             # Motor de políticas E6: rules, events, engine, store, api, CLI
 │   ├── enforcement/        # E7: nft, scope, helper (root, stdlib), client (E8), demo
-│   └── dashboard/          # E8: consola Streamlit (app, traffic, rules, services, operations, verification, theme)
+│   ├── api/                # contrato /api/v1: app factory, rutas, esquemas, seguridad
+│   ├── application/        # casos de uso, configuración y composición
+│   └── dashboard/          # alias de compatibilidad: python -m aigate.dashboard
 ├── tests/
 │   ├── __init__.py
 │   └── unit/
@@ -374,7 +377,7 @@ python -m aigate.models.inference --describe                  # versión, umbral
 python -m aigate.models.inference --input flows.tsv           # score y clase por flujo (TSV con las 11 features)
 python -m aigate.policy --help                                # motor de políticas E6; recorrido en docs/POLICY.md §8
 make dashboard                                                # consola (API + React) en http://127.0.0.1:8501 (usuario ordinario)
-make dashboard-streamlit                                      # adaptador de compatibilidad: consola Streamlit anterior
+make dashboard-compat                                         # alias del comando histórico (delega en el servidor único)
 make dashboard-lab                                            # consola E8 en el laboratorio userns (kernel real, sin sudo): http://127.0.0.1:8599
 make up                                                       # instalación + demo + consola en un comando (E9.1)
 .venv/bin/python scripts/e9_demo.py prepare                   # demo pública desde captura real de laboratorio (var/demo)
@@ -438,7 +441,7 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — modelo E5: protocolo, métricas, limitaciones y contrato de inferencia.
 - [`docs/POLICY.md`](docs/POLICY.md) — motor de políticas E6 (reglas, precedencia, evidencia, traducibilidad, revisiones, CLI) y aplicación E7 en el namespace del agente (§10).
 - [`docs/DASHBOARD.md`](docs/DASHBOARD.md) — consola web E8: arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación y pruebas.
-- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — sistema de diseño «Abrigo burdeos»: texturas, tokens, superficies, estados, contraste y selectores de Streamlit.
+- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — sistema de diseño «Abrigo burdeos»: texturas, tokens, superficies, estados y contraste (implementado en `frontend/src/styles/`).
 - [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md) — pasos reproducibles a mano desde las capturas hasta el modelo.
 - [`docs/TOURS.md`](docs/TOURS.md) — tutoriales interactivos: arquitectura, contrato de un paso, cómo añadir/modificar/borrar y verificación.
 - [`docs/TOUR_COVERAGE.md`](docs/TOUR_COVERAGE.md) — matriz de cobertura funcionalidad → tutorial → paso (generada).

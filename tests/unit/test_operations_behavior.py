@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from aigate import platform
-from aigate.dashboard.operations import (
+from aigate.application.services.operations import (
     ConfirmationError,
     Journal,
     OperationInFlight,
@@ -67,7 +67,7 @@ def test_double_confirm_and_rerun_send_once(journal) -> None:
 #: producía fallos intermitentes sin ninguna relación con el producto.
 _CONSUME = (
     "import json, sys\n"
-    "from aigate.dashboard.operations import Journal\n"
+    "from aigate.application.services.operations import Journal\n"
     "print(json.dumps(Journal(sys.argv[1]).consume(sys.argv[2])[1]))\n"
 )
 

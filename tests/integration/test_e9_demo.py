@@ -23,7 +23,8 @@ from typing import Any
 import pytest
 
 from aigate.capture.migrate import load_manifest_v2
-from aigate.dashboard.services import ConsoleConfig, available_sources
+from aigate.application.config import ConsoleConfig
+from aigate.application.services.sources import available_sources
 from aigate.features import schema as feature_schema
 from aigate.features.dataset import load_inventory
 from aigate.policy import api

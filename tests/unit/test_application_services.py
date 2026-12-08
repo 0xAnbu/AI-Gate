@@ -3,7 +3,7 @@
 Tres contratos que el desacoplamiento de #11 no puede perder:
 
 * los casos de uso importan sin Streamlit ni FastAPI instalados (y sin importarlos de rebote);
-* ``aigate.dashboard.*`` re-exporta **exactamente** esos objetos, no copias;
+* ``aigate.dashboard`` es solo el adaptador del comando histórico, sin lógica propia;
 * ``ConsoleConfig.from_env`` conserva los contratos de entorno documentados.
 """
 
@@ -25,9 +25,7 @@ from aigate.application.services import (
     traffic,
     verification,
 )
-from aigate.dashboard import operations as compat_operations
-from aigate.dashboard import services as compat_services
-from aigate.dashboard import verification as compat_verification
+
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -110,46 +108,6 @@ EXPECTED = {
     facade: ("Console",),
 }
 
-#: Lo que el adaptador de compatibilidad re-exporta del módulo que lo posee.
-COMPAT = {
-    compat_services: (
-        (config, "ConsoleConfig"),
-        (config, "ConsoleError"),
-        (config, "TRANSPORT_ENV"),
-        (config, "capabilities"),
-        (config, "default_transport"),
-        (sources, "Source"),
-        (sources, "LoadedSource"),
-        (sources, "available_sources"),
-        (sources, "store_upload"),
-        (traffic, "load_traffic"),
-        (traffic, "filter_decisions"),
-        (traffic, "replay_frame"),
-        (simulation, "simulate"),
-        (simulation, "stale_reasons"),
-        (revisions, "correlate"),
-        (operations, "Journal"),
-        (execution, "execution_support"),
-        (execution, "agent_identity"),
-        (execution, "readiness"),
-        (execution, "blocking"),
-        (facade, "Console"),
-    ),
-    compat_operations: (
-        (operations, "Journal"),
-        (operations, "ConfirmationError"),
-        (operations, "OperationInFlight"),
-        (operations, "describe_operation"),
-        (operations, "now_iso"),
-    ),
-    compat_verification: (
-        (verification, "run"),
-        (verification, "is_current"),
-        (verification, "verdicts"),
-        (verification, "PORTS"),
-    ),
-}
-
 _PROBE = """
 import sys
 
@@ -191,20 +149,22 @@ def test_application_layer_imports_without_the_interfaces() -> None:
     assert result.returncode == 0, result.stderr[-2000:]
 
 
-def test_compatibility_modules_reexport_the_same_objects() -> None:
-    copied = {
-        f"{module.__name__}.{name}": name
-        for module, pairs in COMPAT.items()
-        for owner, name in pairs
-        if getattr(module, name) is not getattr(owner, name)
-    }
-    assert not copied
+def test_the_dashboard_package_is_only_a_command_adapter() -> None:
+    """Retirada la consola Streamlit, el paquete no puede volver a tener lógica."""
+    import aigate.dashboard as adapter
+
+    exported = {name for name in dir(adapter) if not name.startswith("_")}
+    assert exported == set(), f"el adaptador no expone lógica propia: {exported}"
+    assert adapter.__all__ == []
 
 
-def test_the_adapter_forwards_writes_to_the_owner(monkeypatch) -> None:
-    """Sustituir un símbolo en ``dashboard.services`` cambia lo que lee la aplicación."""
-    monkeypatch.setattr(compat_services, "execution_support", lambda: "sustituido")
-    assert execution.execution_support() == "sustituido"
+def test_the_legacy_command_delegates_to_the_single_server() -> None:
+    """``python -m aigate.dashboard`` sigue siendo el mismo contrato, sin Streamlit."""
+    import aigate.api.__main__ as api_entry
+    import aigate.dashboard.__main__ as compat_entry
+
+    assert compat_entry.main is api_entry.main
+    assert compat_entry.build_parser is api_entry.build_parser
 
 
 def test_the_facade_exposes_no_hidden_singleton() -> None:

@@ -217,8 +217,8 @@ init_stores() {
        (¿directorio no escribible? revisa permisos de $REPO/var)"
     "$PY" - <<'PY' || die "no se pudo inicializar el registro de la consola var/console
 (¿directorio no escribible? revisa permisos de $REPO/var)"
-from aigate.dashboard.operations import Journal
-from aigate.dashboard.services import ConsoleConfig
+from aigate.application.services.operations import Journal
+from aigate.application.config import ConsoleConfig
 
 print(f"  consola: {Journal(ConsoleConfig.from_env().console_dir).root}")
 PY

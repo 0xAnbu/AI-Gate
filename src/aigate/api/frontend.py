@@ -109,3 +109,82 @@ def verify_bundle(bundle: Bundle) -> list[str]:
         if relative not in declared:
             problems.append(f"no declarado en el manifiesto: {relative}")
     return problems
+
+
+def resolve_asset(bundle: Bundle, relative: str) -> Path | None:
+    """Ruta de un fichero del bundle, sin permitir salir de su raíz."""
+    candidate = (bundle.root / relative).resolve()
+    try:
+        candidate.relative_to(bundle.root.resolve())
+    except ValueError:
+        return None
+    return candidate if candidate.is_file() else None
+
+
+def mount(app, root: Path, *, api_version: str = "v1", validate: bool = True) -> None:
+    """Sirve el SPA en el mismo origen y resuelve la navegación de cliente.
+
+    Nunca intercepta ``/api/``: una ruta de API inexistente sigue devolviendo el
+    error del contrato, no el ``index.html``. Un fichero con extensión que no
+    existe devuelve 404 en vez del SPA.
+    """
+    from fastapi.responses import FileResponse, HTMLResponse
+
+    state: dict[str, object] = {"bundle": None, "error": None}
+
+    def bundle() -> Bundle | None:
+        if state["bundle"] is None and state["error"] is None:
+            try:
+                loaded = load_bundle(root, api_version=api_version)
+                if validate:
+                    problems = verify_bundle(loaded)
+                    if problems:
+                        state["error"] = ApiError(
+                            FRONTEND_INCOMPATIBLE,
+                            "El frontend compilado no coincide con su manifiesto; recompílalo.",
+                            status=503,
+                            details={"problems": "; ".join(problems[:5])},
+                        )
+                        return None
+                state["bundle"] = loaded
+            except ApiError as error:
+                state["error"] = error
+                return None
+        if state["error"] is not None:
+            return None
+        return state["bundle"]  # type: ignore[return-value]
+
+    def index() -> HTMLResponse | ApiError:
+        current = bundle()
+        if current is None:
+            return state["error"]  # type: ignore[return-value]
+        page = current.root / "index.html"
+        return HTMLResponse(page.read_text(encoding="utf-8"))
+
+    @app.get("/aigate-build.json", include_in_schema=False)
+    def manifest():
+        current = bundle()
+        if current is None:
+            raise state["error"]  # type: ignore[misc]
+        return current.manifest
+
+    @app.get("/assets/{asset_path:path}", include_in_schema=False)
+    def asset(asset_path: str):
+        current = bundle()
+        if current is None:
+            raise state["error"]  # type: ignore[misc]
+        found = resolve_asset(current, f"assets/{asset_path}")
+        if found is None:
+            raise ApiError(FRONTEND_INCOMPATIBLE, "Recurso no encontrado.", status=404)
+        return FileResponse(found)
+
+    @app.get("/{spa_path:path}", include_in_schema=False)
+    def spa(spa_path: str):
+        if spa_path.startswith("api/") or spa_path in {"api", "docs", "redoc"}:
+            raise ApiError("not_found", "No existe esa ruta de la API.", status=404)
+        if "." in Path(spa_path).name:
+            raise ApiError("not_found", "Recurso no encontrado.", status=404)
+        current = bundle()
+        if current is None:
+            raise state["error"]  # type: ignore[misc]
+        return HTMLResponse((current.root / "index.html").read_text(encoding="utf-8"))

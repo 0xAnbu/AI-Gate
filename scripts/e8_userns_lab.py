@@ -4,7 +4,7 @@
 Dos usos, ambos desde la raíz del repositorio:
 
 ``walkthrough`` — recorrido de la consola sin navegador, a través de los mismos servicios que
-usa la web (:class:`aigate.dashboard.services.Console`, registro persistente y verificación)::
+usa la web (:class:`aigate.dashboard.Console`, registro persistente y verificación)::
 
     unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out F.json
 
@@ -45,7 +45,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import e7_userns_lab as e7  # noqa: E402
 
-from aigate.application import facade as services  # noqa: E402
+from aigate.application import config as config_module  # noqa: E402
+from aigate.application.facade import Console  # noqa: E402
+from aigate.application.services import revisions as revisions_service  # noqa: E402
+from aigate.application.services import simulation as sim_service  # noqa: E402
+from aigate.application.services import sources as sources_service  # noqa: E402
+from aigate.application.services import traffic as traffic_service  # noqa: E402
 from aigate.application.services import verification  # noqa: E402
 from aigate.application.services.operations import ConfirmationError  # noqa: E402
 from aigate.enforcement import demo  # noqa: E402
@@ -61,11 +66,11 @@ from aigate.policy.store import PolicyStore  # noqa: E402
 LAB_EVENTS = "events-lab-e7.json"
 
 
-def setup(tmp: Path) -> tuple[dict, services.ConsoleConfig]:
+def setup(tmp: Path) -> tuple[dict, config_module.ConsoleConfig]:
     lab = e7.build(tmp)
     config_path = tmp / "enforcer.json"
     config_path.write_text(json.dumps(lab["config"]), encoding="utf-8")
-    cfg = services.ConsoleConfig(
+    cfg = config_module.ConsoleConfig(
         root=ROOT,
         store_dir=tmp / "policy",
         console_dir=tmp / "console",
@@ -108,9 +113,9 @@ class FlakyTransport:
         raise EnforcementUnavailable("transport_timeout", "fallo inyectado (laboratorio E8)")
 
 
-def _confirm_in_child(cfg: services.ConsoleConfig, conf_id: str, queue) -> None:
+def _confirm_in_child(cfg: config_module.ConsoleConfig, conf_id: str, queue) -> None:
     try:
-        operation = services.Console(cfg).confirm(conf_id)
+        operation = Console(cfg).confirm(conf_id)
         queue.put({"op": operation["id"], "state": operation["state"]})
     except Exception as error:  # noqa: BLE001 - se informa al proceso padre
         queue.put({"error": f"{type(error).__name__}: {error}"})
@@ -122,7 +127,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
     holder = lab["holder"].pid
     try:
         foreign_before, host_before = e7.foreign_listing(holder), e7.host_listing()
-        console = services.Console(cfg)
+        console = Console(cfg)
         store = console.store
         lab_cfg = cfg.lab()
 
@@ -141,8 +146,8 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
         version = store.draft()["version"]
         store.add_rule(rules[1], expected_version=version)
         store.add_rule(rules[0], expected_version=version + 1)
-        loaded = services.load_traffic(cfg, services.Source("fixture", LAB_EVENTS, LAB_EVENTS))
-        sim = rec.step("simulate", services.simulate(store, "head", loaded, None))
+        loaded = traffic_service.load_traffic(cfg, sources_service.Source("fixture", LAB_EVENTS, LAB_EVENTS))
+        sim = rec.step("simulate", sim_service.simulate(store, "head", loaded, None))
         rec.check(
             "F12/H.1.4",
             "simulación: ALLOW→BLOCK en 18443 del agente; plan accept antes de drop",
@@ -214,7 +219,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
         other = PolicyStore(tmp / "other-store")
         other.init()
         other.save_rules([rules[1]], "otro contenido con el mismo id", expected_head=None)
-        mismatch = services.correlate(other, cfg.agent, applied["record"]["response"])
+        mismatch = revisions_service.correlate(other, cfg.agent, applied["record"]["response"])
         rec.check(
             "F28",
             "mismo id r0001 con otro digest → discrepancia",
@@ -239,7 +244,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
         console.refresh_status()
         conf = console.prepare("apply", saved.id)
         operation, created = console.journal.consume(conf["id"])
-        restarted = services.Console(cfg)
+        restarted = Console(cfg)
         pending = restarted.journal.unresolved(cfg.agent)
         resumed = restarted.dispatch(operation["id"])
         rec.check(
@@ -337,7 +342,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
         try:
             restarted.confirm(old["id"])
             local = "enviada"
-        except services.ConsoleError as error:
+        except config_module.ConsoleError as error:
             local = str(error)
         helper_reply = restarted.client().send(old["request"])
         rec.check(
@@ -357,7 +362,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
         try:
             restarted.confirm(conf["id"])
             refused = False
-        except services.ConsoleError:
+        except config_module.ConsoleError:
             refused = True
         done = restarted.confirm(conf["id"], acknowledged_removal=True)
         rec.check(
@@ -374,7 +379,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
 
         def probe_with_change(lab_conf):
             result = original(lab_conf)
-            other_console = services.Console(cfg)
+            other_console = Console(cfg)
             other_console.refresh_status()
             other_console.confirm(other_console.prepare("rollback")["id"])
             return result
@@ -399,8 +404,8 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
             "lab-agent": lab["config"]["agents"]["lab-agent"]
             | {"netns_path": lab["config"]["host_netns_path"]}
         }
-        wrong_console = services.Console(
-            services.ConsoleConfig(**{**cfg.__dict__, "console_dir": tmp / "console-wrong"}),
+        wrong_console = Console(
+            config_module.ConsoleConfig(**{**cfg.__dict__, "console_dir": tmp / "console-wrong"}),
             LocalTransport(Enforcer(wrong, NftEngine(wrong["nft_path"])), os.getuid()),
         )
         record = wrong_console.refresh_status()
@@ -477,10 +482,10 @@ def inner(sock: Path, ready: Path) -> int:
     tmp = Path(tempfile.mkdtemp(prefix="aigate-e8-web-"))
     lab, cfg = setup(tmp)
     env = os.environ | {
-        services.TRANSPORT_ENV: "userns-lab",
-        services.LAB_CONFIG_ENV: str(cfg.lab_config),
-        services.RUN_DIR_ENV: str(cfg.run_dir),
-        services.CONSOLE_ENV: str(cfg.console_dir),
+        config_module.TRANSPORT_ENV: "userns-lab",
+        config_module.LAB_CONFIG_ENV: str(cfg.lab_config),
+        config_module.RUN_DIR_ENV: str(cfg.run_dir),
+        config_module.CONSOLE_ENV: str(cfg.console_dir),
         "AIGATE_POLICY_STORE": str(cfg.store_dir),
     }
     web = subprocess.Popen(

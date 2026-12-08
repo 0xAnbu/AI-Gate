@@ -11,8 +11,15 @@ from pathlib import Path
 import pytest
 import yaml
 
-from aigate.dashboard import services, theme
-from aigate.dashboard.services import Console, ConsoleConfig, ConsoleError, Source
+from aigate.application import config as config_module
+from aigate.application.config import ConsoleConfig, ConsoleError
+from aigate.application.facade import Console
+from aigate.application.services import execution as execution_service
+from aigate.application.services import revisions as revisions_service
+from aigate.application.services import simulation as sim_service
+from aigate.application.services import sources as sources_service
+from aigate.application.services import traffic as traffic_service
+from aigate.application.services.sources import Source
 from aigate.enforcement.client import SudoTransport
 from aigate.policy.rules import RuleValidationError, parse_rule
 
@@ -44,57 +51,56 @@ def lab_rules() -> list[dict]:
 
 
 def test_sources_are_server_listed_and_keys_cannot_escape(cfg) -> None:
-    ids = {s.id for s in services.available_sources(cfg)}
+    ids = {s.id for s in sources_service.available_sources(cfg)}
     assert "fixture:events-lab-e7.json" in ids
     for forged in ("../../etc/passwd", "events-port.json/../../x"):
         with pytest.raises(ConsoleError, match="no disponible"):
-            services.load_traffic(cfg, Source("fixture", forged, "x"))
+            traffic_service.load_traffic(cfg, Source("fixture", forged, "x"))
     with pytest.raises(ConsoleError):
-        services.load_traffic(cfg, Source("replay", "../processed", "x"))
+        traffic_service.load_traffic(cfg, Source("replay", "../processed", "x"))
 
 
 def test_upload_validates_format_size_and_content(cfg) -> None:
     with pytest.raises(ConsoleError, match="formato"):
-        services.store_upload(cfg, "model.joblib", b"\x80\x04")
+        sources_service.store_upload(cfg, "model.joblib", b"\x80\x04")
     with pytest.raises(ConsoleError, match="MiB"):
-        services.store_upload(cfg, "big.json", b"[" + b" " * services.UPLOAD_MAX_BYTES + b"]")
+        sources_service.store_upload(cfg, "big.json", b"[" + b" " * sources_service.UPLOAD_MAX_BYTES + b"]")
     with pytest.raises(ConsoleError, match="no válido"):
-        services.store_upload(cfg, "bad.json", b'[{"event_id": "x", "orig_h": "no-ip"}]')
+        sources_service.store_upload(cfg, "bad.json", b'[{"event_id": "x", "orig_h": "no-ip"}]')
     data = json.dumps([{"event_id": "solo-id"}]).encode()
-    source = services.store_upload(cfg, "../../../tmp/nombre.json", data)
+    source = sources_service.store_upload(cfg, "../../../tmp/nombre.json", data)
     assert source.key.endswith(".json") and "/" not in source.key  # nombre por contenido
-    loaded = services.load_traffic(cfg, source)
+    loaded = traffic_service.load_traffic(cfg, source)
     assert [e.event_id for e in loaded.events] == ["solo-id"]
 
 
 def test_missing_evidence_is_shown_as_missing(cfg, console) -> None:
-    source = services.store_upload(cfg, "e.json", json.dumps([{"event_id": "x"}]).encode())
-    decision = services.monitor(console.store, "head", services.load_traffic(cfg, source), None)[
+    source = sources_service.store_upload(cfg, "e.json", json.dumps([{"event_id": "x"}]).encode())
+    decision = traffic_service.monitor(console.store, "head", traffic_service.load_traffic(cfg, source), None)[
         "decisions"
     ][0]
-    facets = services.facets(decision)
+    facets = traffic_service.facets(decision)
     assert facets["category"] == "sin evidencia" and facets["protocol"] == "sin dato"
     assert decision["ts"] is None and decision["observed"]["category"] is None
-    assert services.filter_decisions([decision], {}, (0.0, 1e12)) == []  # sin ts no se ubica
-    assert services.evidence_classes(decision, None) == [
+    assert traffic_service.filter_decisions([decision], {}, (0.0, 1e12)) == []  # sin ts no se ubica
+    assert traffic_service.evidence_classes(decision, None) == [
         {"class": "Desconocido", "basis": "sin evidencia de categoría, ámbito ni ML"}
     ]
-    assert theme.cell(None) == theme.ABSENT
 
 
 def test_filters_combine_dimensions_with_and_values_with_or(cfg, console) -> None:
     console.store.save_rules(lab_rules(), "lab", expected_head=None)
-    result = services.monitor(console.store, "head", services.load_traffic(cfg, LAB), None)
+    result = traffic_service.monitor(console.store, "head", traffic_service.load_traffic(cfg, LAB), None)
     decisions = result["decisions"]
-    blocked = services.filter_decisions(decisions, {"action": ["BLOCK"]})
+    blocked = traffic_service.filter_decisions(decisions, {"action": ["BLOCK"]})
     assert {d["event_id"] for d in blocked} == {
         "lab-agent-18443-a",
         "lab-child-18443-a",
         "lab-agent-tls-nosni",
     }
-    both = services.filter_decisions(decisions, {"action": ["BLOCK", "ALLOW"], "protocol": ["udp"]})
+    both = traffic_service.filter_decisions(decisions, {"action": ["BLOCK", "ALLOW"], "protocol": ["udp"]})
     assert [d["event_id"] for d in both] == ["lab-agent-dns"]
-    assert services.facet_options(decisions)["rule"] == [
+    assert traffic_service.facet_options(decisions)["rule"] == [
         "bl-lab-host",
         "por defecto",
         "wl-lab-allowed",
@@ -104,8 +110,8 @@ def test_filters_combine_dimensions_with_and_values_with_or(cfg, console) -> Non
 def test_web_simulation_equals_cli_and_goes_stale(cfg, console) -> None:
     store = console.store
     store.replace_draft(lab_rules())
-    loaded = services.load_traffic(cfg, LAB)
-    sim = services.simulate(store, "head", loaded, None)
+    loaded = traffic_service.load_traffic(cfg, LAB)
+    sim = sim_service.simulate(store, "head", loaded, None)
     cli = subprocess.run(
         [
             sys.executable,
@@ -130,9 +136,9 @@ def test_web_simulation_equals_cli_and_goes_stale(cfg, console) -> None:
     )
     assert sim["impact"] == json.loads(cli.stdout)
     assert sim["impact"]["transitions"] == {"ALLOW→BLOCK": 3}
-    assert services.stale_reasons(sim, services.simulation_key(store, "head", loaded, None)) == []
+    assert sim_service.stale_reasons(sim, sim_service.simulation_key(store, "head", loaded, None)) == []
     store.set_enabled("bl-lab-host", False, expected_version=store.draft()["version"])
-    assert services.stale_reasons(sim, services.simulation_key(store, "head", loaded, None)) == [
+    assert sim_service.stale_reasons(sim, sim_service.simulation_key(store, "head", loaded, None)) == [
         "el borrador"
     ]
 
@@ -141,11 +147,11 @@ def test_domain_exception_on_shared_ip_never_widens_the_block(cfg, console) -> N
     rules = yaml.safe_load((ROOT / "fixtures/policy/sni-exception.yaml").read_text())["rules"]
     console.store.save_rules(rules, "sni", expected_head=None)
     source = Source("fixture", "events-sni.json", "sni")
-    result = services.monitor(console.store, "head", services.load_traffic(cfg, source), None)
+    result = traffic_service.monitor(console.store, "head", traffic_service.load_traffic(cfg, source), None)
     actions = {d["observed"]["domain"]: d["action"] for d in result["decisions"]}
     assert actions == {"permitido.example": "ALLOW", "otro.example": "BLOCK", None: "REVIEW"}
     console.store.replace_draft(rules)
-    plan = services.simulate(console.store, "head", None, None)["plan"]
+    plan = sim_service.simulate(console.store, "head", None, None)["plan"]
     assert plan["install_order"] == []
     assert "bl-shared-ip" in [m["rule_id"] for m in plan["summary"]["monitor_only"]]
     block = next(d for d in result["decisions"] if d["action"] == "BLOCK")
@@ -181,9 +187,9 @@ def test_ml_rule_cannot_block_and_incompatible_model_keeps_deterministic(
     bogus.mkdir()
     (bogus / "metadata.json").write_text("{}")
     console.store.save_rules(lab_rules(), "lab", expected_head=None)
-    loaded = services.load_traffic(cfg, LAB)
-    with_model = services.monitor(console.store, "head", loaded, bogus)
-    without = services.monitor(console.store, "head", loaded, None)
+    loaded = traffic_service.load_traffic(cfg, LAB)
+    with_model = traffic_service.monitor(console.store, "head", loaded, bogus)
+    without = traffic_service.monitor(console.store, "head", loaded, None)
     assert set(with_model["ml"]["states"]) <= {"absent", "incompatible"}
     assert [d["action"] for d in with_model["decisions"]] == [
         d["action"] for d in without["decisions"]
@@ -195,10 +201,10 @@ def test_without_helper_apply_is_unavailable_but_monitor_works(cfg, console) -> 
     assert record["error"].startswith("helper_missing")
     view = console.status_view()
     assert not view["apply_ready"]
-    assert {c["check"] for c in services.blocking(view["checks"], "apply")} >= {"helper"}
+    assert {c["check"] for c in execution_service.blocking(view["checks"], "apply")} >= {"helper"}
     with pytest.raises(ConsoleError):
         console.prepare("apply", "r0001")
-    result = services.monitor(console.store, "head", services.load_traffic(cfg, LAB), None)
+    result = traffic_service.monitor(console.store, "head", traffic_service.load_traffic(cfg, LAB), None)
     assert result["events"] == 6 and result["effective_state"] == "not_applied"
 
 
@@ -220,51 +226,54 @@ def test_effective_revision_needs_id_digest_and_plan(console) -> None:
     revision = store.save_rules(lab_rules(), "lab", expected_head=None)
     plan = console.client().revision_payload(revision.id)["plan_digest"]
     good = {"revision": revision.id, "digest": revision.digest, "plan": plan}
-    assert services.correlate(store, "lab-agent", _status(None))["state"] == "none"
-    assert services.correlate(store, "lab-agent", _status(good))["state"] == "reconciled"
+    assert revisions_service.correlate(store, "lab-agent", _status(None))["state"] == "none"
+    assert revisions_service.correlate(store, "lab-agent", _status(good))["state"] == "reconciled"
     assert (
-        services.correlate(store, "lab-agent", _status(good | {"digest": "0" * 16}))["state"]
+        revisions_service.correlate(store, "lab-agent", _status(good | {"digest": "0" * 16}))["state"]
         == "mismatch"
     )
     assert (
-        services.correlate(store, "lab-agent", _status(good | {"plan": "0" * 16}))["state"]
+        revisions_service.correlate(store, "lab-agent", _status(good | {"plan": "0" * 16}))["state"]
         == "plan_mismatch"
     )
     assert (
-        services.correlate(store, "lab-agent", _status(good | {"revision": "r0042"}))["state"]
+        revisions_service.correlate(store, "lab-agent", _status(good | {"revision": "r0042"}))["state"]
         == "external"
     )
-    assert services.correlate(store, "lab-agent", None)["state"] == "unknown"
+    assert revisions_service.correlate(store, "lab-agent", None)["state"] == "unknown"
 
 
 def test_replay_keeps_order_and_relative_intervals(cfg, console) -> None:
-    decisions = services.monitor(console.store, "head", services.load_traffic(cfg, LAB), None)[
+    decisions = traffic_service.monitor(console.store, "head", traffic_service.load_traffic(cfg, LAB), None)[
         "decisions"
     ]
     shuffled = decisions[::-1]
-    assert services.replay_frame(shuffled, 0.0)["revealed"][0]["event_id"] == "lab-agent-18080-a"
-    view = services.replay_frame(shuffled, 3.0)
+    assert traffic_service.replay_frame(shuffled, 0.0)["revealed"][0]["event_id"] == "lab-agent-18080-a"
+    view = traffic_service.replay_frame(shuffled, 3.0)
     assert [d["event_id"] for d in view["revealed"]] == [
         "lab-agent-18080-a",
         "lab-agent-18443-a",
         "lab-child-18443-a",
     ]
     assert view["duration"] == 8.0 and not view["done"]
-    assert services.replay_frame(shuffled, 8.0)["done"]
+    assert traffic_service.replay_frame(shuffled, 8.0)["done"]
     assert all(d["enforcement"]["network_effect"] is False for d in view["revealed"])
 
 
-def test_html_from_data_is_escaped() -> None:
-    hostile = '<img src=x onerror="alert(1)">'
-    assert "<img" not in theme.cell(hostile)
-    assert "<img" not in theme.badge(hostile)
-    assert "<img" not in theme.table(("a",), [[theme.cell(hostile)]])
+def test_the_presentation_layer_no_longer_escapes_html() -> None:
+    """El escapado de HTML desapareció con la capa de presentación Python.
+
+    Su equivalente vive en el frontend: el cuerpo de un tutorial se convierte a
+    elementos de React con lista blanca (`features/tours/components/TourOverlay/body.tsx`)
+    y los datos del backend se pintan como texto, nunca como markup.
+    """
+    assert not hasattr(Console, "html")
 
 
 def test_console_config_rejects_relative_paths_and_unknown_transport() -> None:
     with pytest.raises(ConsoleError):
-        ConsoleConfig.from_env({services.CONSOLE_ENV: "relativo/consola"})
+        ConsoleConfig.from_env({config_module.CONSOLE_ENV: "relativo/consola"})
     with pytest.raises(ConsoleError):
-        ConsoleConfig.from_env({services.TRANSPORT_ENV: "shell"})
+        ConsoleConfig.from_env({config_module.TRANSPORT_ENV: "shell"})
     with pytest.raises(ConsoleError):
-        ConsoleConfig.from_env({services.TRANSPORT_ENV: "userns-lab"})
+        ConsoleConfig.from_env({config_module.TRANSPORT_ENV: "userns-lab"})
