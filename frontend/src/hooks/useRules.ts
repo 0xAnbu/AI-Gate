@@ -42,6 +42,9 @@ export function useDiff(oldRef: string, newRef: string) {
   return useQuery({
     queryKey: rulesKeys.diff(oldRef, newRef),
     queryFn: () => fetchDiff(oldRef, newRef),
+    // Sin las dos referencias no hay diferencia que pedir: una consulta con `from` vacío no es un
+    // estado de carga, es una petición inválida.
+    enabled: oldRef !== '' && newRef !== '',
     retry: false,
   });
 }

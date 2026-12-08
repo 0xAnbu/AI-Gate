@@ -19,14 +19,11 @@ import {
   kindBadge,
   issuesByRule,
   selectorRows,
-  shortDigest,
 } from '../../presentation/rules';
 import styles from './ReglasPage.module.css';
 
 export interface DraftTabProps {
   readonly draft: Draft;
-  /** Digest del HEAD guardado; `null` cuando todavía no hay revisión publicada. */
-  readonly headDigest: string | null;
   /** `true` cuando el borrador difiere del HEAD guardado. */
   readonly pending: boolean;
   readonly diff: Diff | null;
@@ -54,7 +51,6 @@ export interface DraftTabProps {
  */
 export function DraftTab({
   draft,
-  headDigest,
   pending,
   diff,
   validation,
@@ -257,8 +253,6 @@ export function DraftTab({
               { label: 'Consultado', value: consultedAt ?? <Absent /> },
             ]}
           />
-          <SectionTitle>Digest del HEAD</SectionTitle>
-          <code className={styles.code}>{shortDigest(headDigest)}</code>
         </Panel>
         <Panel
           title="Validación"

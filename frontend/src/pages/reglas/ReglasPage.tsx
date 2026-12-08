@@ -84,6 +84,8 @@ export function ReglasPage() {
   const evidence = useEvidence();
   const sources = useSources();
   const draft = draftQuery.data ?? null;
+  const revisions = revisionsQuery.data ?? [];
+  const revisionIds = revisions.map((revision) => revision.id);
 
   const diffDraft = useDiff('head', 'draft');
   const validation = useValidation(draft?.rules, draft?.version ?? 0);
@@ -97,7 +99,10 @@ export function ReglasPage() {
   // Como el baseline: se compara desde la revisión publicada más reciente (`index=min(1, len)`).
   const [oldRef, setOldRef] = useState('');
   const [newRef, setNewRef] = useState('draft');
-  const compare = useDiff(oldRef, newRef);
+  // Sin elección explícita se compara desde la revisión publicada más reciente, como el baseline
+  // (`index=min(1, len(ids))` en `_history_tab`); la consulta usa esa misma referencia.
+  const compareFrom = oldRef === '' ? (revisionIds[0] ?? '') : oldRef;
+  const compare = useDiff(compareFrom, newRef);
 
   const [simSourceId, setSimSourceId] = useState<string | null>(null);
   const [simBase, setSimBase] = useState('head');
@@ -118,8 +123,6 @@ export function ReglasPage() {
       : { sourceId: source.id, ref: 'head', manifestAgent: true, useModel: false },
   );
 
-  const revisions = revisionsQuery.data ?? [];
-  const revisionIds = revisions.map((revision) => revision.id);
   const headDigest = revisions.find((revision) => revision.id === draft?.head)?.digest ?? null;
   const correlation = helper.data?.correlation ?? {
     state: 'unknown',
@@ -248,7 +251,6 @@ export function ReglasPage() {
       return (
         <DraftTab
           draft={draft}
-          headDigest={headDigest}
           pending={pending}
           diff={diff}
           validation={validation.data ?? null}
@@ -333,11 +335,10 @@ export function ReglasPage() {
     return (
       <HistoryTab
         revisions={revisions}
-        draft={draft}
+        oldRef={compareFrom}
         effectiveRevision={correlation.effectiveRevision}
         correlated={correlation.state === 'reconciled'}
         diff={compare.data ?? null}
-        oldRef={oldRef}
         newRef={newRef}
         onCompare={(nextOld, nextNew) => {
           setOldRef(nextOld);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import type { ConnectivityEvidence, Operation } from '../../api/enforcement';
-import type { Diff, Draft, Revision } from '../../api/rules';
+import type { Diff, Revision } from '../../api/rules';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
@@ -13,7 +13,6 @@ import styles from './ReglasPage.module.css';
 
 export interface HistoryTabProps {
   readonly revisions: readonly Revision[];
-  readonly draft: Draft;
   readonly effectiveRevision: string | null;
   readonly correlated: boolean;
   /** Diferencias consultadas para el par elegido (o `null` mientras se leen). */
@@ -37,7 +36,6 @@ export interface HistoryTabProps {
  */
 export function HistoryTab({
   revisions,
-  draft,
   effectiveRevision,
   correlated,
   diff,
@@ -178,9 +176,6 @@ export function HistoryTab({
                 wrap
               />
             )}
-            <p className={styles.muted}>
-              {`borrador v${draft.version} (base ${draft.base ?? 'vacía'}) · restaurar publica una revisión nueva y sustituye el borrador; no aplica nada`}
-            </p>
           </>
         )}
       </Panel>
