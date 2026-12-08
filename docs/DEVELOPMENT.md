@@ -78,4 +78,4 @@ Los recursos compilados (`frontend/dist/`) están versionados para que un clon l
 
 ## Compatibilidad durante la transición
 
-`python -m aigate.dashboard` y `make dashboard-streamlit` siguen disponibles mientras exista el adaptador de compatibilidad. No son una segunda interfaz ni una segunda lógica: consumen los mismos casos de uso que la API.
+`python -m aigate.dashboard` y `make dashboard-compat` siguen disponibles como **alias** del servidor único: no son una segunda interfaz ni una segunda lógica, solo el nombre histórico del comando. Streamlit ya no es una dependencia.

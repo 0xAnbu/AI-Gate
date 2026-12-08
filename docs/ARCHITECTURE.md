@@ -18,7 +18,7 @@ Reglas comprobadas por `tests/unit/test_architecture_boundaries.py`, que falla e
 
 | Regla | Comprobación |
 |---|---|
-| Streamlit solo en el adaptador de compatibilidad | ningún módulo fuera de `aigate.dashboard` importa `streamlit` |
+| Ningún framework de presentación en el backend | ningún módulo de `src/aigate` importa `streamlit` (retirado en #28) |
 | Dominio y aplicación sin frameworks web | ningún módulo de `aigate.{capture,features,models,policy,enforcement,execution,platform,application}` importa `fastapi`, `starlette`, `uvicorn` ni `streamlit` |
 | Helper privilegiado sin dependencias web | `enforcement/{helper,winhelper,winpipe,nft,wfp,engine_nft}.py` y adaptadores de plataforma limpios |
 | Rutas sin lógica de negocio | `api/routes/**` solo importa `aigate.api.*` y `aigate.application.*` |
@@ -36,7 +36,7 @@ Reglas comprobadas por `tests/unit/test_architecture_boundaries.py`, que falla e
 | `aigate.execution` | Identidad verificable del contexto de ejecución (cgroup v2 / Job Object) | HTTP |
 | `aigate.capture`, `aigate.features`, `aigate.models` | Captura, features y modelo | presentación |
 | `aigate.platform` | Única costura de sistema operativo: nombre, capacidades, elevación, rutas, cerrojos, confianza | producto |
-| `aigate.dashboard` | Adaptador de compatibilidad (`python -m aigate.dashboard`, re-exports) hasta el ticket #28 | segunda interfaz, segunda lógica |
+| `aigate.dashboard` | Alias de comando (`python -m aigate.dashboard`): delega en el servidor único | interfaz, lógica |
 
 ## Servidor único
 
