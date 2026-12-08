@@ -18,7 +18,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from aigate import platform
 from aigate.api.errors import (
@@ -43,7 +43,7 @@ from aigate.application.services.rules import RuleService
 from aigate.policy.store import PolicyStore
 
 #: Tope del cuerpo de cualquier petición: la subida de eventos (5 MiB) más su envoltorio
-#: multipart. Se comprueba por ``Content-Length`` antes de leer un solo byte.
+#: multipart. Se aplica al tamaño declarado y al número de bytes realmente recibidos.
 MAX_BODY_BYTES = 6 * 1024 * 1024
 
 SECURITY_HEADERS = {
@@ -68,11 +68,18 @@ def _cookies(headers: Headers) -> dict[str, str]:
 
 
 class BodyLimit:
-    """Tope duro al cuerpo de una petición, antes de que nadie lo cargue en memoria.
+    """Tope duro al cuerpo de una petición, antes de que la ruta lo parsee.
+
+    ``Content-Length`` es solo una promesa del cliente: una petición con
+    ``Transfer-Encoding: chunked`` no declara longitud y podría cargar un cuerpo
+    arbitrario en memoria. Por eso el tope se aplica dos veces —al tamaño declarado y
+    al número de bytes que realmente llegan— y el cuerpo admitido se entrega a la ruta
+    completo, ya acotado (el cuerpo de esta API es pequeño: JSON o una subida de 5 MiB
+    que Starlette carga entera de todos modos).
 
     El límite no es una validación de negocio: un cuerpo mayor que
-    :data:`MAX_BODY_BYTES` se corta con ``413`` sin leerlo. La subida de eventos
-    tiene además su propio tope exacto, que se comprueba troceando el fichero.
+    :data:`MAX_BODY_BYTES` se corta con ``413`` sin llegar a la ruta. La subida de
+    eventos tiene además su propio tope exacto, que se comprueba troceando el fichero.
     """
 
     def __init__(self, app: ASGIApp, limit: int = MAX_BODY_BYTES) -> None:
@@ -80,21 +87,56 @@ class BodyLimit:
         self.limit = limit
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http":
-            declared = Headers(scope=scope).get("content-length")
-            if declared and declared.isdigit() and int(declared) > self.limit:
-                error = ApiError(
-                    PAYLOAD_TOO_LARGE,
-                    "El cuerpo de la petición supera el tamaño admitido.",
-                    status=413,
-                    details={"max_bytes": str(self.limit)},
-                )
-                await JSONResponse(
-                    status_code=error.status,
-                    content=error_body(error.code, error.message, error.fields, error.details),
-                )(scope, receive, send)
-                return
-        await self.app(scope, receive, send)
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        declared = Headers(scope=scope).get("content-length")
+        if declared and declared.isdigit() and int(declared) > self.limit:
+            await self._refuse(scope, receive, send)
+            return
+        body = await self._read(scope, receive, send)
+        if body is None:
+            return
+        delivered = False
+
+        async def replay() -> Message:
+            nonlocal delivered
+            if delivered:
+                return await receive()
+            delivered = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        await self.app(scope, replay, send)
+
+    async def _read(self, scope: Scope, receive: Receive, send: Send) -> bytes | None:
+        """Cuerpo completo, o ``None`` si ya se contestó ``413``."""
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                await self._refuse(scope, receive, send)
+                return None
+            chunk = message.get("body", b"")
+            total += len(chunk)
+            if total > self.limit:
+                await self._refuse(scope, receive, send)
+                return None
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                return b"".join(chunks)
+
+    async def _refuse(self, scope: Scope, receive: Receive, send: Send) -> None:
+        error = ApiError(
+            PAYLOAD_TOO_LARGE,
+            "El cuerpo de la petición supera el tamaño admitido.",
+            status=413,
+            details={"max_bytes": str(self.limit)},
+        )
+        await JSONResponse(
+            status_code=error.status,
+            content=error_body(error.code, error.message, error.fields, error.details),
+        )(scope, receive, send)
 
 
 class LocalRequestGuard:
