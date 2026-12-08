@@ -1,0 +1,78 @@
+.journal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  border: 1px solid var(--color-alert-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-alert-surface);
+}
+
+.pendingTitle {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-label);
+  color: var(--color-ink-heading);
+}
+
+.pendingText {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+}
+
+.pendingList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pendingItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-radius: var(--radius-field);
+  background-color: var(--color-surface-raised);
+}
+
+.pendingMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.id {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs-plus);
+  color: var(--color-ink-strong);
+}
+
+.kind {
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+}
+
+.date {
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-xs-plus);
+}
+
+.attempts {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-strong);
+}

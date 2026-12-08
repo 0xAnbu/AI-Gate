@@ -6,6 +6,7 @@ import { ExecutionPage } from '../pages/enforcement/ExecutionPage';
 import { HistoryPage } from '../pages/enforcement/HistoryPage';
 import { VerificationPage } from '../pages/enforcement/VerificationPage';
 import { NotFoundPage } from '../pages/not-found/NotFoundPage';
+import { RulesPage } from '../pages/rules/RulesPage';
 import { SystemPage } from '../pages/system/SystemPage';
 import { TrafficPage } from '../pages/traffic/TrafficPage';
 
@@ -20,6 +21,7 @@ export const routes: RouteObject[] = [
       { path: '/', element: <Navigate to="/system" replace /> },
       { path: 'system', element: <SystemPage /> },
       { path: 'trafico', element: <TrafficPage /> },
+      { path: 'reglas', element: <RulesPage /> },
       { path: 'enforcement', element: <EnforcementPage /> },
       { path: 'execution', element: <ExecutionPage /> },
       { path: 'verification', element: <VerificationPage /> },
