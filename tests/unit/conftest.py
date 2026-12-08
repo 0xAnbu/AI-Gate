@@ -52,3 +52,14 @@ def api_console(api_config: ConsoleConfig) -> Console:
 @pytest.fixture()
 def api_client(api_settings: ApiSettings, api_console: Console) -> TestClient:
     return TestClient(create_app(api_settings, console=api_console), base_url=LOCAL)
+
+
+@pytest.fixture()
+def api_headers(api_client: TestClient) -> dict[str, str]:
+    """Cabeceras de mutación válidas: sesión local emitida por la API y su token CSRF."""
+    body = api_client.get("/api/v1/session").json()
+    return {
+        "origin": LOCAL,
+        "x-aigate-csrf": body["csrf_token"],
+        "cookie": f"{body['session_cookie']}={api_client.cookies.get(body['session_cookie'])}",
+    }

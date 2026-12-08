@@ -29,7 +29,7 @@ from aigate.api.frontend import (
     mount,
     verify_bundle,
 )
-from aigate.api.routes import system
+from aigate.api.routes import system, traffic
 from aigate.api.security import ApiSettings, SessionRegistry, check_request
 from aigate.application.capabilities import Capability, capability_report
 from aigate.application.config import ConsoleConfig
@@ -175,11 +175,13 @@ def create_app(
     app.state.store = policy
     app.state.rules = RuleService(policy)
     app.state.console = facade
+    app.state.monitors = traffic.MonitorCache()
 
     app.add_middleware(LocalRequestGuard, settings=resolved, sessions=sessions)
     app.add_middleware(SecurityHeaders)
     install_error_handlers(app)
     app.include_router(system.router, prefix=f"/api/{resolved.api_version}")
+    app.include_router(traffic.router, prefix=f"/api/{resolved.api_version}")
     app.state.frontend_dist = frontend_dist
     app.state.frontend_state = _frontend_state(frontend_dist, resolved.api_version)
     mount(app, frontend_dist, api_version=resolved.api_version)
