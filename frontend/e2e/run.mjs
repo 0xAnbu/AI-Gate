@@ -36,11 +36,13 @@ import { QUANTISATION, decodePng, imageStats, pixelDiff, sha256, textureFloor } 
 import { EXPECTATIONS, GEOMETRY } from './expectations.mjs';
 import {
   BROWSER_ARGS,
+  ROOT,
   VIEWPORTS,
   buildIfNeeded,
   freePort,
   log,
   prepareState,
+  servedProvenance,
   startApi,
   stopApi,
   waitReady,
@@ -759,7 +761,7 @@ async function captureState(page, viewport, state, dir, outDir) {
 
 const percent = (share) => (share === undefined ? '—' : (share * 100).toFixed(2));
 
-function reportMarkdown({ shots, diffs, noise, geometry, browser, structural, out }) {
+function reportMarkdown({ shots, diffs, noise, geometry, browser, structural, out, provenance }) {
   const lines = [];
   lines.push('# T04 · slice 2 — diff visual de la consola React frente al baseline (T00)');
   lines.push('');
@@ -773,6 +775,34 @@ function reportMarkdown({ shots, diffs, noise, geometry, browser, structural, ou
       'rasterización entre motores de pintado, no diseño. Un porcentaje cercano al piso no ' +
       'significa paridad; significa que el número no aporta señal.',
   );
+  lines.push('');
+  lines.push('## Artefacto servido (medido sobre los bytes servidos)');
+  lines.push('');
+  if (provenance === null) {
+    lines.push('No se pudo leer la procedencia del artefacto servido.');
+  } else {
+    lines.push(
+      `La API sirve \`${provenance.bundle_dir}\` (es lo único que publica; \`AIGATE_CONSOLE_DIR\`, ` +
+        '`AIGATE_POLICY_STORE` y `AIGATE_LAB_RUN_DIR` son directorios de **estado**, no el artefacto). ' +
+        `Manifiesto de build \`dist/aigate-build.json\`: sha256 \`${provenance.build_manifest.sha256}\`, ` +
+        `\`built_at\` ${provenance.build_manifest.built_at}.`,
+    );
+    lines.push('');
+    lines.push('| Recurso servido | Bytes | sha256 servido | = disco | = manifiesto |');
+    lines.push('| --- | ---: | --- | --- | --- |');
+    lines.push(
+      `| index.html (\`/\`) | ${provenance.index.bytes} | \`${provenance.index.sha256}\` | ${
+        provenance.index.on_disk_matches ? 'sí' : 'NO'
+      } | — |`,
+    );
+    for (const asset of provenance.assets) {
+      lines.push(
+        `| ${asset.path} | ${asset.bytes} | \`${asset.sha256}\` | ${
+          asset.on_disk_matches ? 'sí' : 'NO'
+        } | ${asset.manifest_matches ? 'sí' : 'NO'} |`,
+      );
+    }
+  }
   lines.push('');
   lines.push('## Por estado y viewport');
   lines.push('');
@@ -962,10 +992,27 @@ async function main() {
   const geometryReport = [];
   let browser;
   let browserVersion = 'desconocida';
+  let provenance = null;
   try {
     const health = await waitReady(port, api, STATE_DIR);
     log(
       `API en ${base} (pid ${api.pid}) · frontend ${health.frontend.state} · almacén ${storeDigest.slice(0, 8)}`,
+    );
+    provenance = await servedProvenance(base);
+    // La procedencia se exige, no se supone: si el artefacto servido no es el del árbol, la
+    // captura no acredita nada y el arnés falla.
+    if (!provenance.index.on_disk_matches) {
+      problems.push('index.html servido ≠ frontend/dist/index.html');
+    }
+    for (const asset of provenance.assets) {
+      if (!asset.on_disk_matches) problems.push(`${asset.path} servido ≠ frontend/dist`);
+      if (!asset.manifest_matches) {
+        problems.push(`${asset.path}: sha256 servido ≠ aigate-build.json`);
+      }
+    }
+    log(
+      `artefacto servido: ${path.relative(ROOT, provenance.bundle_dir)} · index ${provenance.index.sha256.slice(0, 12)} · ` +
+        provenance.assets.map((asset) => `${asset.path} ${asset.bytes} B`).join(' · '),
     );
     browser = await chromium.launch({ headless: true, args: BROWSER_ARGS });
     browserVersion = browser.version();
@@ -1071,9 +1118,21 @@ async function main() {
     platform: { os: process.platform, arch: process.arch, node: process.version },
     stack: {
       module: 'python -m aigate.api',
-      served_frontend: 'AIGATE_CONSOLE_DIR = copia de frontend/dist',
-      policy_store_source: 'var/demo/policy (el mismo del T00)',
-      policy_store_digest: storeDigest,
+      api_base: base,
+      // Lo que se sirve se lee de los bytes servidos, no de una suposición: `index.html` y cada
+      // recurso que referencia, con su `sha256`, comparados con `frontend/dist` y con el hash que
+      // declara `dist/aigate-build.json`.
+      served: provenance,
+      state_dirs: {
+        note:
+          'AIGATE_CONSOLE_DIR, AIGATE_POLICY_STORE y AIGATE_LAB_RUN_DIR son directorios de ESTADO ' +
+          '(diario de la consola, revisiones, artefactos del laboratorio); no publican la interfaz.',
+        console_dir: path.join(STATE_DIR, 'console'),
+        policy_store: path.join(STATE_DIR, 'policy'),
+        lab_run_dir: path.join(STATE_DIR, 'run'),
+        policy_store_source: 'var/demo/policy (el mismo del T00)',
+        policy_store_digest: storeDigest,
+      },
     },
     conditions: {
       viewports: viewports.map((viewport) => viewport.name),
@@ -1110,6 +1169,7 @@ async function main() {
       browser: browserVersion,
       structural,
       out,
+      provenance,
     }),
   );
 

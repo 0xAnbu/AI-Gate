@@ -1,8 +1,11 @@
 /**
  * Arranque del stack real para el arnés visual, con las condiciones fijas del protocolo T00.
  *
- * La consola se sirve **compilada** desde la API (`AIGATE_CONSOLE_DIR` = copia de `dist`), igual
- * que en producción (frontend y API en el mismo origen, cookie de sesión y `Origin` incluidos).
+ * La consola se sirve **compilada** desde `<repo>/frontend/dist`, que es lo único que la API
+ * publica (`src/aigate/api/__main__.py`: `frontend_dist=ROOT/"frontend"/"dist"`), igual que en
+ * producción (frontend y API en el mismo origen, cookie de sesión y `Origin` incluidos).
+ * `AIGATE_CONSOLE_DIR`, `AIGATE_POLICY_STORE` y `AIGATE_LAB_RUN_DIR` son directorios de **estado**
+ * (diario de la consola, revisiones, artefactos del laboratorio): no publican la interfaz.
  * El almacén de políticas es una copia del que usó el T00 (`var/demo/policy`), así que las
  * revisiones y el borrador son los mismos datos versionados: sin privilegios, sin red y sin tocar
  * el árbol del repositorio.
@@ -136,7 +139,12 @@ export function buildIfNeeded() {
   return true;
 }
 
-/** Estado externo del arnés: almacén de políticas y consola servida. */
+/**
+ * Estado externo del arnés: copia del almacén de políticas y directorios de estado.
+ *
+ * El artefacto de la interfaz no se copia a ninguna parte: la API sirve siempre
+ * `<repo>/frontend/dist` y su procedencia se verifica leyendo los bytes servidos.
+ */
 export function prepareState(stateDir) {
   if (!existsSync(DEMO_STORE)) {
     throw new Error(`falta la demo pública en ${DEMO_STORE} (python scripts/e9_demo.py prepare)`);
@@ -148,7 +156,6 @@ export function prepareState(stateDir) {
   mkdirSync(path.join(stateDir, 'console'), { recursive: true });
   mkdirSync(path.join(stateDir, 'run'), { recursive: true });
   cpSync(DEMO_STORE, path.join(stateDir, 'policy'), { recursive: true });
-  cpSync(DIST, path.join(stateDir, 'console'), { recursive: true });
   return digestTree(path.join(stateDir, 'policy'));
 }
 
@@ -171,6 +178,72 @@ export function startApi({ port, stateDir }) {
     detached: true,
     stdio: ['ignore', out, out],
   });
+}
+
+/**
+ * Procedencia del artefacto que la API sirve, medida sobre los bytes servidos.
+ *
+ * No se anota lo que «debería» estar sirviéndose: se pide `/`, se leen los bytes de `index.html` y
+ * de los recursos que ese HTML referencia, se calcula su `sha256`, y se compara con el fichero
+ * homónimo en `<repo>/frontend/dist` y con el hash que declara `dist/aigate-build.json`. Si algo no
+ * coincide, la captura no corresponde a este artefacto y el arnés lo dice.
+ */
+export async function servedProvenance(base) {
+  const sha = (buffer) => createHash('sha256').update(buffer).digest('hex');
+  const get = async (url) => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error(`${url} respondió ${response.status}`);
+    return Buffer.from(await response.arrayBuffer());
+  };
+
+  const indexBytes = await get(`${base}/`);
+  const html = indexBytes.toString('utf8');
+  const refs = [
+    ...html.matchAll(/<script[^>]+src="([^"]+)"/g),
+    ...html.matchAll(/<link[^>]+href="([^"]+\.css)"/g),
+  ].map((match) => match[1]);
+
+  const assets = [];
+  for (const ref of [...new Set(refs)]) {
+    const served = await get(`${base}${ref.startsWith('/') ? '' : '/'}${ref}`);
+    const onDisk = path.join(DIST, ref.replace(/^\//, ''));
+    assets.push({
+      path: ref,
+      bytes: served.length,
+      sha256: sha(served),
+      on_disk_matches: existsSync(onDisk) && sha(readFileSync(onDisk)) === sha(served),
+    });
+  }
+
+  const manifestPath = path.join(DIST, 'aigate-build.json');
+  const manifestBytes = readFileSync(manifestPath);
+  const manifest = JSON.parse(manifestBytes.toString('utf8'));
+  const expected = manifest.files ?? {};
+  for (const asset of assets) {
+    const key = asset.path.replace(/^\//, '');
+    asset.manifest_sha256 = expected[key] ?? null;
+    asset.manifest_matches = expected[key] === asset.sha256;
+  }
+  const indexOnDisk = path.join(DIST, 'index.html');
+
+  return {
+    bundle_dir: DIST,
+    api_base: base,
+    index: {
+      bytes: indexBytes.length,
+      sha256: sha(indexBytes),
+      on_disk_matches:
+        existsSync(indexOnDisk) && sha(readFileSync(indexOnDisk)) === sha(indexBytes),
+    },
+    assets,
+    build_manifest: {
+      path: manifestPath,
+      sha256: sha(manifestBytes),
+      built_at: manifest.built_at ?? null,
+      bundle_format: manifest.bundle_format ?? null,
+      api_version: manifest.api_version ?? null,
+    },
+  };
 }
 
 /** Espera a que la API sirva la consola compilada (health `ok` y `/` en 200). */
