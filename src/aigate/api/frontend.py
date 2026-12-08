@@ -10,8 +10,8 @@ Dos reglas del contrato de esta capa:
 * los mensajes hablan al operador del despliegue, no al usuario final. Quien usa la
   consola no compila nada ni tiene por qué tener Node instalado;
 * el fallback de navegación de cliente **nunca** contesta 200 con ``index.html`` a
-  una ruta de API desconocida: un ``/api/...`` inexistente sigue siendo un 404 del
-  contrato, no una página.
+  una ruta de API desconocida, y tampoco la secuestra: un método no admitido sobre
+  una ruta de la API sigue siendo el ``405`` del contrato, no una página.
 """
 
 from __future__ import annotations
@@ -21,7 +21,10 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from aigate.api.errors import NOT_FOUND, ApiError
+from starlette.routing import Match, Route, get_route_path
+from starlette.types import Scope
+
+from aigate.api.errors import ApiError
 
 BUNDLE_FORMAT = 1
 MANIFEST_NAME = "aigate-build.json"
@@ -154,13 +157,38 @@ def is_reserved(path: str) -> bool:
     return first in RESERVED_PREFIXES
 
 
+class SpaRoute(Route):
+    """Ruta de navegación del cliente, fuera del espacio de nombres de la API.
+
+    El comodín del SPA no puede participar en el emparejamiento de las rutas de la
+    API: Starlette resuelve el método después de elegir la ruta, así que un ``GET``
+    sobre una ruta que solo admite ``POST`` casaba con el comodín y se contestaba
+    ``404`` en lugar del ``405`` que el contrato publica. Descartarla en
+    ``matches`` —y no dentro del manejador— devuelve esa decisión a Starlette.
+
+    Quedan fuera las rutas reservadas (``api``, ``docs``, ``redoc``) y cualquier
+    ruta cuyo último segmento tenga extensión: un fichero inexistente es 404, nunca
+    una página.
+    """
+
+    def matches(self, scope: Scope) -> tuple[Match, Scope]:
+        match, child_scope = super().matches(scope)
+        if match == Match.NONE:
+            return match, child_scope
+        path = get_route_path(scope)
+        if is_reserved(path) or "." in path.rstrip("/").rsplit("/", 1)[-1]:
+            return Match.NONE, {}
+        return match, child_scope
+
+
 def mount(app, root: Path | None, *, api_version: str = "v1", validate: bool = True) -> None:
     """Sirve el SPA en el mismo origen y resuelve la navegación de cliente.
 
     Con ``root`` ausente el proceso no tiene artefacto: las rutas de interfaz
     contestan 503 con un motivo accionable y la API sigue funcionando. Nunca
     intercepta ``/api/``, ni siquiera cuando el artefacto falta; un fichero con
-    extensión que no existe devuelve 404 en vez del SPA.
+    extensión que no existe devuelve 404 en vez del SPA, y un método no admitido
+    sobre una ruta conocida de la API conserva su ``405``.
     """
     from fastapi.responses import FileResponse, HTMLResponse
 
@@ -218,10 +246,11 @@ def mount(app, root: Path | None, *, api_version: str = "v1", validate: bool = T
             raise ApiError(FRONTEND_INCOMPATIBLE, "Recurso no encontrado.", status=404)
         return FileResponse(found)
 
-    @app.get("/{spa_path:path}", include_in_schema=False)
-    def spa(spa_path: str) -> HTMLResponse:
-        if is_reserved(spa_path):
-            raise ApiError(NOT_FOUND, "No existe esa ruta de la API.", status=404)
-        if "." in Path(spa_path).name:
-            raise ApiError(NOT_FOUND, "Recurso no encontrado.", status=404)
-        return index()
+    app.router.routes.append(
+        SpaRoute(
+            "/{spa_path:path}",
+            lambda _request: index(),
+            methods=["GET"],
+            include_in_schema=False,
+        )
+    )

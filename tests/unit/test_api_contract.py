@@ -116,11 +116,18 @@ def test_a_miss_inside_the_api_is_a_contract_404(api_client: TestClient) -> None
 
 
 def test_an_unsupported_method_is_never_a_silent_success(api_client: TestClient) -> None:
-    """Un método no admitido cae en el sobre del contrato, nunca en un 2xx mudo."""
+    """Un método no admitido sobre una ruta conocida es ``405``, no un 404 del comodín.
+
+    Regresión del defecto detectado en el slice 2: el fallback del SPA casaba antes que
+    el enrutado de la API y contestaba 404 a un método que la ruta no admite.
+    """
     response = api_client.get("/api/v1/enforcement/prepare")
 
-    assert response.status_code in {404, 405}
-    assert response.json()["error"]["code"] in {"not_found", "method_not_allowed"}
+    assert response.status_code == 405
+    error = response.json()["error"]
+    assert error["code"] == "method_not_allowed"
+    assert error["message"]
+    assert "POST" in response.headers["allow"]
 
 
 def test_error_bodies_carry_code_message_and_fields(

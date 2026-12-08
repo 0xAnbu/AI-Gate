@@ -34,6 +34,13 @@ STALE = "stale"
 PAYLOAD_TOO_LARGE = "payload_too_large"
 VERIFICATION_UNAVAILABLE = "verification_unavailable"
 
+#: Rechazos de enrutado que genera Starlette con texto en inglés: el contrato publica
+#: su propio mensaje, accionable y en el idioma de la consola.
+ROUTING_MESSAGES = {
+    404: "No existe esa ruta en esta versión del contrato.",
+    405: "Método no admitido para esta ruta.",
+}
+
 
 class ApiError(Exception):
     """Error de aplicación con contrato HTTP explícito."""
@@ -101,10 +108,13 @@ def install_error_handlers(app: FastAPI) -> None:
             404: NOT_FOUND,
             405: METHOD_NOT_ALLOWED,
         }.get(error.status_code, INTERNAL_ERROR if error.status_code >= 500 else "http_error")
-        message = str(error.detail) if error.detail else "Petición rechazada."
+        message = ROUTING_MESSAGES.get(error.status_code) or (
+            str(error.detail) if error.detail else "Petición rechazada."
+        )
         return JSONResponse(
             status_code=error.status_code,
             content=error_body(code, message),
+            headers=dict(error.headers or {}),
         )
 
     @app.exception_handler(Exception)

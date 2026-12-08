@@ -106,6 +106,33 @@ def test_api_routes_are_never_intercepted(client: TestClient) -> None:
 @pytest.mark.parametrize(
     "path",
     [
+        "/api/v1/simulation",
+        "/api/v1/enforcement/prepare",
+        "/api/v1/enforcement/confirm",
+        "/api/v1/rules",
+        "/api/v1/verification",
+    ],
+)
+def test_a_wrong_method_on_a_known_api_path_is_a_contract_405(
+    client: TestClient, path: str
+) -> None:
+    """El comodín del SPA no puede tapar el ``405`` de una ruta real de la API.
+
+    Regresión: el comodín casaba (solo ``GET``) en lugar de dejar que Starlette
+    resolviese el método no admitido, y la respuesta era la página —o un 404— cuando
+    el contrato exige ``method_not_allowed`` con su ``Allow``.
+    """
+    response = client.get(path)
+
+    assert response.status_code == 405, response.text
+    assert response.json()["error"]["code"] == "method_not_allowed"
+    assert response.headers["allow"]
+    assert "<title>AIGate</title>" not in response.text
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
         "/api/v1/nope",
         "/api/v2/sources",
         "/api",
