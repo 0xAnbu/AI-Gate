@@ -1,0 +1,65 @@
+/* `.empty` y `.callout` de `aigate.css` (theme.py:150-205). */
+
+.loading {
+  padding: var(--spacing-md) 0;
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm-plus);
+}
+
+.empty {
+  padding: 18px;
+  border: 1px dashed var(--color-line-input);
+  border-radius: var(--radius-empty);
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-md);
+  text-align: center;
+  background-image: var(--overlay-empty), var(--texture-card-alt);
+  background-size: 100%, 600px;
+  background-position:
+    center,
+    30% 60%;
+  background-repeat: no-repeat;
+}
+
+.callout {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: flex-start;
+  padding: 11px 13px;
+  border: 1px solid;
+  border-radius: var(--radius-callout);
+  font-size: var(--font-size-sm-plus);
+  line-height: var(--line-height-relaxed);
+}
+
+.callout > svg {
+  margin-top: 2px;
+}
+
+.warn {
+  border-color: var(--color-alert-border);
+  background: var(--color-alert-surface);
+  color: var(--color-alert);
+}
+
+.fail {
+  border-color: var(--color-block-border);
+  background: var(--color-block-surface);
+  color: var(--color-block);
+}
+
+.title {
+  font-weight: var(--font-weight-label);
+}
+
+.detail {
+  color: inherit;
+  opacity: 0.92;
+}
+
+.code {
+  margin-top: var(--spacing-2xs);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  opacity: 0.85;
+}

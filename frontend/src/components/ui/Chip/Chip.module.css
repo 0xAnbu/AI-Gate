@@ -1,0 +1,18 @@
+/* `.chip` de `aigate.css`: misma geometría (6/10 px, radio 7, 10,5 px/650) y misma capa textil. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-chip);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-label);
+  letter-spacing: 0.25px;
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+  background-image: var(--overlay-chip), var(--texture-chip);
+  background-size: 100%, var(--texture-size-chip);
+  background-position: center, var(--texture-position-chip);
+  background-repeat: no-repeat;
+}
