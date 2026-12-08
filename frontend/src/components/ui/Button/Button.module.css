@@ -41,3 +41,20 @@
   background-position: center, var(--texture-position-button-primary);
   box-shadow: var(--shadow-button-primary);
 }
+
+/* `use_container_width=True` del baseline. */
+.block {
+  width: 100%;
+}
+
+/* `stBaseButton-tertiary`: más bajo, sin realce de superficie. */
+.tertiary {
+  min-height: var(--control-height-sm);
+  border-color: transparent;
+  background-color: transparent;
+  background-image: var(--overlay-button-ghost), var(--texture-button);
+  background-position:
+    center,
+    8% 82%;
+  box-shadow: none;
+}

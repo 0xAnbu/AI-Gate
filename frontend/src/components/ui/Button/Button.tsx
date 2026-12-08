@@ -7,10 +7,15 @@ import styles from './Button.module.css';
 export interface ButtonProps {
   readonly children: ReactNode;
   readonly onClick?: () => void;
-  readonly variant?: 'primary' | 'secondary';
+  readonly variant?: 'primary' | 'secondary' | 'tertiary';
   readonly type?: 'button' | 'submit';
   readonly disabled?: boolean;
   readonly icon?: IconName;
+  /** Ocupa el ancho de su columna (`use_container_width=True` del baseline). */
+  readonly block?: boolean;
+  /** Motivo visible del botón deshabilitado, o del efecto de la acción. */
+  readonly title?: string;
+  readonly testId?: string;
 }
 
 /**
@@ -26,13 +31,18 @@ export function Button({
   type = 'button',
   disabled = false,
   icon,
+  block = false,
+  title,
+  testId,
 }: ButtonProps) {
   return (
     <button
-      className={cx(styles.button, styles[variant])}
+      className={cx(styles.button, styles[variant], block && styles.block)}
       type={type}
       onClick={onClick}
       disabled={disabled}
+      title={title}
+      data-testid={testId}
     >
       {icon === undefined ? null : <Icon name={icon} size={15} />}
       {children}

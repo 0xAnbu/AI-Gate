@@ -1,0 +1,404 @@
+/* Campos del prototipo (`.field`/`.inp`/`.sel`/`.ms-btn`/`.tag`/`.ms-pop`) trasladados sin
+ * reinterpretar: 40 px de alto, radio 8, borde #cc90a0 translúcido, capa textil y foco rosado. */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.labelRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 0;
+}
+
+.label {
+  color: var(--color-ink-note);
+  font-size: var(--font-size-sm-plus);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+
+.required {
+  color: var(--color-alert);
+}
+
+.error {
+  color: var(--color-block);
+  font-size: var(--font-size-xs-plus);
+  line-height: var(--line-height-snug);
+}
+
+.hint {
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-xs);
+}
+
+/* Caja común de los controles de texto y de las listas. */
+.control {
+  width: 100%;
+  min-height: var(--control-height-field);
+  padding: 8px 11px;
+  border: 1px solid var(--color-line-input);
+  border-radius: var(--radius-field);
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-md);
+  background-color: var(--color-surface-field);
+  background-image: var(--overlay-field), var(--texture-field);
+  background-size: 100%, var(--texture-size-field);
+  background-position: center, var(--texture-position-field);
+  background-repeat: no-repeat;
+}
+
+.control::placeholder {
+  color: var(--color-ink-faint);
+}
+
+.control:focus-visible {
+  border-color: var(--color-focus);
+  box-shadow: var(--shadow-focus-ring);
+  outline: none;
+}
+
+.control:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.select {
+  position: relative;
+  padding-right: 32px;
+  cursor: pointer;
+  appearance: none;
+}
+
+.selectWrap {
+  position: relative;
+  display: block;
+}
+
+/* Caret del prototipo (`.selwrap::after`). */
+.selectWrap::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 8px;
+  height: 8px;
+  border-right: 1.6px solid var(--color-ink-muted);
+  border-bottom: 1.6px solid var(--color-ink-muted);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+/* Multiselect: la caja del campo con las etiquetas en una sola fila desplazable. */
+.multi {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--control-height-field);
+  padding: 8px 32px 8px 11px;
+  border: 1px solid var(--color-line-input);
+  border-radius: var(--radius-field);
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-md);
+  text-align: left;
+  cursor: pointer;
+  background-color: var(--color-surface-field);
+  background-image: var(--overlay-field), var(--texture-field);
+  background-size: 100%, var(--texture-size-field);
+  background-position: center, var(--texture-position-field);
+  position: relative;
+  overflow: hidden;
+}
+
+.multi:focus-visible {
+  border-color: var(--color-focus);
+  box-shadow: var(--shadow-focus-ring);
+  outline: none;
+}
+
+.multi::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 8px;
+  height: 8px;
+  border-right: 1.6px solid var(--color-ink-muted);
+  border-bottom: 1.6px solid var(--color-ink-muted);
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.tags {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tag {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 5px;
+  align-items: center;
+  max-width: 200px;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--color-line-badge);
+  border-radius: var(--radius-2xs);
+  background: #5e142d;
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-sm);
+}
+
+.tagLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tagButton {
+  border: 0;
+  padding: 0 3px;
+  color: var(--color-block);
+  font-size: var(--font-size-base);
+  line-height: 1;
+  background: none;
+  cursor: pointer;
+}
+
+.placeholder {
+  color: var(--color-ink-faint);
+  font-size: var(--font-size-md);
+}
+
+/* Desplegable (`.ms-pop`). */
+.popover {
+  position: absolute;
+  z-index: var(--z-modal);
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid #c7859680;
+  border-radius: var(--radius-callout);
+  background: var(--overlay-pop);
+  box-shadow: 0 14px 34px #000c;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: var(--radius-2xs);
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  text-align: left;
+  width: 100%;
+}
+
+.option:hover,
+.option[aria-selected='true'] {
+  background: #4a1a2a;
+}
+
+/* Casilla del prototipo (`.ms-pop label::before`). */
+.check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border: 1px solid var(--color-ink-faint);
+  border-radius: var(--radius-2xs);
+  background: var(--color-surface-field);
+  font-size: var(--font-size-xs);
+  line-height: 1;
+  color: #14202e;
+}
+
+.option[aria-selected='true'] .check {
+  border-color: #a8c8f5;
+  background: #a8c8f5;
+}
+
+/* Interruptor (`st.toggle`). */
+.toggle {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  border: 0;
+  padding: 0;
+  color: var(--color-ink-note);
+  font-size: var(--font-size-sm-plus);
+  font-weight: var(--font-weight-semibold);
+  background: none;
+  cursor: pointer;
+}
+
+.toggle:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.track {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 20px;
+  border: 1px solid var(--color-line-input);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-field);
+}
+
+.knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--color-ink-faint);
+  transition:
+    transform var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.toggle[aria-checked='true'] .track {
+  border-color: var(--color-line-active);
+  background: var(--color-selection-surface);
+}
+
+.toggle[aria-checked='true'] .knob {
+  background: var(--color-primary-strong);
+  transform: translateX(18px);
+}
+
+/* Intervalo de tiempo: dos pulgares sobre una pista. */
+.range {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--control-height-sm);
+  min-width: 0;
+}
+
+.rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--overlay-progress-track);
+  background-color: var(--overlay-progress-track);
+}
+
+.thumb {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: var(--control-height-sm);
+  margin: 0;
+  background: none;
+  appearance: none;
+  pointer-events: none;
+}
+
+.thumb::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--color-line-active);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-strong);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.thumb::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--color-line-active);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-strong);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.rangeValues {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-xs);
+}
+
+/* Opciones excluyentes en fila (`st.radio(horizontal=True)`). */
+.radioGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.radioLegend {
+  padding: 0;
+  color: var(--color-ink-note);
+  font-size: var(--font-size-sm-plus);
+  font-weight: var(--font-weight-semibold);
+}
+
+.radioOption {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+.radioInput {
+  accent-color: var(--color-primary-strong);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+
+.checkbox {
+  display: inline-flex;
+  gap: 9px;
+  align-items: flex-start;
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+.checkboxInput {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  accent-color: var(--color-primary-strong);
+}

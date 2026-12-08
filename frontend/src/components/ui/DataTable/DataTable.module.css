@@ -1,0 +1,87 @@
+/* `.tablewrap` y sus celdas de `aigate.css`: fila 58 px, cabecera 32 px, radio y scroll propios. */
+.wrap {
+  max-height: var(--layout-panel-scroll-height);
+  margin: 0 -16px;
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
+.wrap[data-max-height='none'] {
+  max-height: none;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  height: var(--layout-table-head-height);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--overlay-table-head);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-caps);
+  line-height: normal;
+  text-transform: uppercase;
+}
+
+.table td {
+  height: var(--layout-table-row-height);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-line);
+  line-height: normal;
+  vertical-align: middle;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: 17px;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 17px;
+}
+
+.table tbody tr {
+  background-image: var(--overlay-row), var(--texture-row);
+  background-size:
+    100% 100%,
+    var(--texture-size-row);
+  background-position: center, var(--texture-position-row);
+  background-repeat: no-repeat;
+}
+
+.table tbody tr:nth-child(2n) {
+  background-image: var(--overlay-row-alt), var(--texture-row-alt);
+  background-position: center, var(--texture-position-row-alt);
+}
+
+.table tbody tr:nth-child(3n) {
+  background-position: center, var(--texture-position-row-third);
+}
+
+.table tbody tr.selected {
+  outline: 1px solid var(--color-line-active);
+  outline-offset: -1px;
+  filter: brightness(1.18);
+}
+
+.wrapping {
+  white-space: normal;
+}
+
+.wrapping td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}

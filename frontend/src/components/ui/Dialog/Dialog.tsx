@@ -1,0 +1,74 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+
+import styles from './Dialog.module.css';
+
+export interface DialogProps {
+  readonly title: string;
+  /** Cierra el diálogo: Escape, la ✕ o el fondo. Cancelar es siempre posible. */
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+  /** Acciones del pie (confirmar/cancelar). */
+  readonly actions?: ReactNode;
+  readonly testId?: string;
+}
+
+/**
+ * Diálogo modal (`st.dialog` del baseline).
+ *
+ * Se monta en `document.body` con `role="dialog"` y `aria-modal`, bloquea el desplazamiento del
+ * fondo, mueve el foco al primer control y lo devuelve al cerrar. Escape cierra —descartar una
+ * confirmación nunca debe exigir apuntar con el ratón— y el clic en el velo también.
+ */
+export function Dialog({ title, onClose, children, actions, testId }: DialogProps) {
+  const titleId = `dialog-title-${useId()}`;
+  const surface = useRef<HTMLDivElement>(null);
+  const previousFocus = useRef<Element | null>(null);
+
+  useEffect(() => {
+    previousFocus.current = document.activeElement;
+    const first = surface.current?.querySelector<HTMLElement>(
+      'input, select, textarea, button, [href], [tabindex]:not([tabindex="-1"])',
+    );
+    first?.focus();
+    const { overflow } = document.body.style;
+    document.body.style.overflow = 'hidden';
+    function onKey(event: KeyboardEvent): void {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+      const restore = previousFocus.current;
+      if (restore instanceof HTMLElement) restore.focus();
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div className={styles.scrim} data-testid={testId}>
+      <div
+        className={styles.dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        ref={surface}
+      >
+        <header className={styles.head}>
+          <h2 id={titleId} className={styles.title}>
+            {title}
+          </h2>
+          <button type="button" className={styles.close} aria-label="Cerrar" onClick={onClose}>
+            ×
+          </button>
+        </header>
+        <div className={styles.body}>{children}</div>
+        {actions === undefined ? null : <footer className={styles.actions}>{actions}</footer>}
+      </div>
+    </div>,
+    document.body,
+  );
+}

@@ -1,0 +1,87 @@
+/* `[class*="st-key-panel-"]`, `.panel-head` y `.section-title` de `aigate.css`. */
+.panel {
+  --panel-texture: var(--texture-panel);
+  --panel-overlay: var(--overlay-panel);
+  --panel-head-position: var(--texture-position-panel-head);
+  --panel-texture-size: var(--texture-size-panel);
+
+  padding: 0 16px 16px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+  background-color: var(--color-surface-raised);
+  background-image: var(--panel-overlay), var(--panel-texture);
+  background-size:
+    100% 100%,
+    var(--panel-texture-size);
+  background-position: center, var(--texture-position-panel);
+  background-repeat: no-repeat;
+}
+
+.side {
+  --panel-overlay: var(--overlay-panel-side);
+  --panel-texture: var(--texture-panel-side);
+  --panel-texture-size: var(--texture-size-panel-side);
+  --panel-head-position: var(--texture-position-panel-side);
+}
+
+.events {
+  --panel-texture-size: 1450px auto;
+  --panel-head-position: 45% 88%;
+}
+
+.policy {
+  --panel-texture-size: 950px auto;
+  --panel-head-position: 90% 88%;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 -16px;
+  padding: 15px 18px 13px;
+  border-bottom: 1px solid var(--color-line);
+  background-image: var(--overlay-panel-head), var(--texture-panel-side);
+  background-size:
+    100% 100%,
+    var(--texture-size-panel-head);
+  background-position: center, var(--panel-head-position);
+  background-repeat: no-repeat;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+
+.titles {
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  font-weight: 750;
+  letter-spacing: -0.3px;
+  line-height: var(--line-height-tight);
+}
+
+.subtitle {
+  margin-top: 5px;
+  color: var(--color-ink-subtitle);
+  font-size: var(--font-size-xs-plus);
+  line-height: var(--line-height-snug);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  padding-top: 14px;
+  min-width: 0;
+}

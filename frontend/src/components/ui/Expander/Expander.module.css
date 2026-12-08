@@ -1,0 +1,42 @@
+/* `st.expander` del baseline: caja 1 px rosada, radio 11, fondo hundido. */
+.expander {
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-callout);
+  background: var(--color-surface-sunken);
+}
+
+.summary {
+  display: flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+  padding: 10px 14px;
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-sm-plus);
+  font-weight: var(--font-weight-label);
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radius-callout);
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary:hover {
+  background: var(--color-selection-surface);
+}
+
+.summary > svg {
+  transition: transform var(--transition-fast);
+}
+
+.expander[open] > .summary > svg {
+  transform: rotate(90deg);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  padding: 4px 14px 14px;
+}
