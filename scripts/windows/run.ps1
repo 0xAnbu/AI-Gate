@@ -69,7 +69,7 @@ if (-not $PSCmdlet.ShouldProcess($Address, 'arrancar la consola')) {
 
 Push-Location $RepoRoot
 try {
-    & $Python -m aigate.dashboard --address $Address --port $Port
+    & $Python -m aigate.api --address $Address --port $Port
     exit $LASTEXITCODE
 }
 finally {

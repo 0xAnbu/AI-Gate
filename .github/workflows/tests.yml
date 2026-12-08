@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  NODE_VERSION: "24"
+
 jobs:
   quality:
     name: Lint, format and tests (${{ matrix.os }})
@@ -45,10 +48,170 @@ jobs:
       - name: Check formatting
         run: ruff format --check src tests scripts fixtures
 
-      # Las pruebas que necesitan kernel real (namespaces de usuario, nftables, WFP) se
-      # omiten solas fuera de su plataforma; el resto del núcleo es el mismo en ambas.
+      # Incluye las pruebas de fronteras arquitectónicas: si alguien importa FastAPI desde el
+      # dominio o mete lógica de negocio en una ruta, este paso falla.
+      # Las pruebas que necesitan kernel real (namespaces de usuario, nftables, WFP) se omiten
+      # solas fuera de su plataforma; el resto del núcleo es el mismo en ambas.
       - name: Test
         run: python -m pytest
+
+  frontend:
+    name: Frontend (lint, tipos, pruebas, contrato y artefacto)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+
+      - name: Install backend (para el contrato)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -e .
+
+      - name: Install frontend
+        working-directory: frontend
+        run: npm ci
+
+      # El contrato lo dicta Pydantic: si el snapshot o los tipos TypeScript no coinciden con
+      # el OpenAPI real, el pipeline falla en vez de dejar drift silencioso.
+      - name: Contract drift
+        working-directory: frontend
+        run: npm run check:api
+
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Types
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Unit tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+      # Recalcula los hashes del manifiesto: detecta un `dist/` editado a mano o incompleto.
+      - name: Verify compiled artifact
+        working-directory: frontend
+        run: npm run check:bundle
+
+  launcher:
+    name: Arranque real (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            port: 8611
+          - os: windows-latest
+            port: 8612
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # Clon limpio: el artefacto compilado viene versionado, así que se comprueba que sirve
+      # tal cual y que es coherente con su manifiesto.
+      - name: Compiled artifact is present and coherent
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run check:bundle
+
+      - name: Install backend
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -e .
+
+      # Sin Node.js disponible en el arranque: se oculta el intérprete a propósito para
+      # demostrar que la ejecución ordinaria no lo necesita.
+      - name: Start console without Node.js (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          export PATH="$(dirname "$(command -v python)"):/usr/bin:/bin:/usr/sbin:/sbin"
+          bash linux-launcher.sh --no-demo --port ${{ matrix.port }} > launcher.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS -m 2 "http://127.0.0.1:${{ matrix.port }}/api/v1/system/health" > health.json; then break; fi
+            sleep 2
+          done
+          python - <<'PY'
+          import json, pathlib
+          health = json.loads(pathlib.Path("health.json").read_text())
+          assert health["status"] == "ok" and health["service"] == "aigate", health
+          assert health["frontend"]["state"] == "ok", health["frontend"]
+          print("health ok:", health["instance_id"], health["frontend"]["built_at"])
+          PY
+          curl -fsS "http://127.0.0.1:${{ matrix.port }}/" | grep -qi '<!doctype html'
+          curl -fsS "http://127.0.0.1:${{ matrix.port }}/reglas" | grep -qi '<!doctype html'
+
+      - name: Second run is idempotent (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bash linux-launcher.sh --no-demo --port ${{ matrix.port }} | grep -qi "ya está en marcha"
+
+      - name: Stop console (Linux)
+        if: runner.os == 'Linux'
+        run: pkill -f "aigate.api --port ${{ matrix.port }}" || true
+
+      - name: Start console without Node.js (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = (Split-Path (Get-Command python).Source) + ';' + $env:SystemRoot + '\system32;' + $env:SystemRoot
+          $job = Start-Job -ScriptBlock {
+            Set-Location $using:PWD
+            & (Join-Path $using:PWD 'windows-launcher.ps1') -NoDemo -Port ${{ matrix.port }}
+          }
+          $ok = $false
+          foreach ($i in 1..60) {
+            try {
+              $health = Invoke-RestMethod -Uri "http://127.0.0.1:${{ matrix.port }}/api/v1/system/health" -TimeoutSec 2
+              if ($health.status -eq 'ok' -and $health.frontend.state -eq 'ok') { $ok = $true; break }
+            } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $ok) { Receive-Job $job; throw 'la consola no respondió con salud coherente' }
+          Write-Host "health ok: $($health.instance_id) $($health.frontend.built_at)"
+          $page = Invoke-WebRequest -Uri "http://127.0.0.1:${{ matrix.port }}/reglas" -UseBasicParsing
+          if ($page.Content -notmatch '<!doctype html') { throw 'el SPA no resolvió la navegación de cliente' }
+          Stop-Job $job; Remove-Job $job -Force
 
       # El launcher de un solo comando se ejercita en Windows con -WhatIf: comprueba puerto,
       # detección de Python y la delegación en install/lab/run sin crear ni modificar nada.

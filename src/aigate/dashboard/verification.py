@@ -34,9 +34,12 @@ from .services import Console, agent_identity, correlate
 FIXTURE_NOTE: Final = (
     "Procesos de prueba (FIXTURE agent_probe.py y su hijo), no agentes LLM reales; el control "
     "externo es el proceso de la consola en el namespace del host."
+from aigate.application.services import verification as _owner
 )
 PORTS: Final = ("allowed", "blocked")
 _SERVERS: list[subprocess.Popen] = []
+
+from ._compat import install_forwarding
 
 
 def servers_ready(lab: demo.LabConfig) -> dict[str, bool]:
@@ -280,3 +283,4 @@ def is_current(evidence: dict[str, Any], status_response: dict[str, Any] | None)
     if not status_response or not status_response.get("current"):
         return False
     return evidence.get("token_after") == expected_effective(status_response)
+install_forwarding(__name__, (_owner,))

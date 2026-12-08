@@ -2,7 +2,7 @@ PYTHON ?= .venv/bin/python
 RUFF ?= .venv/bin/ruff
 PRE_COMMIT ?= .venv/bin/pre-commit
 
-.PHONY: install install-dev lint format format-check test check features train up dashboard dashboard-lab pre-commit-install pre-commit clean
+.PHONY: install install-dev lint format format-check test check features train up dashboard dashboard-streamlit dashboard-lab pre-commit-install pre-commit clean
 
 install:
 	$(PYTHON) -m pip install -e .
@@ -38,8 +38,13 @@ train:
 up:
 	bash linux-launcher.sh $(UP_ARGS)
 
-# Consola web E8 en 127.0.0.1:8501, como usuario ordinario (sin helper, modelo ni corpus: MONITOR/SIMULATE).
+# Consola en 127.0.0.1:8501 servida por el servidor único (API + frontend compilado),
+# como usuario ordinario (sin helper, modelo ni corpus: MONITOR/SIMULATE).
 dashboard:
+	$(PYTHON) -m aigate.api $(DASHBOARD_ARGS)
+
+# Adaptador de compatibilidad: la consola Streamlit anterior, retirada en el ticket #28.
+dashboard-streamlit:
 	$(PYTHON) -m aigate.dashboard $(DASHBOARD_ARGS)
 
 # Consola E8 dentro del laboratorio userns sin sudo (kernel y nft reales): http://127.0.0.1:8599

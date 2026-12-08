@@ -59,7 +59,7 @@ $VenvRoot = Join-Path $RepoRoot '.venv'
 $VenvPython = Join-Path $VenvRoot 'Scripts\python.exe'
 $StampPath = Join-Path $VenvRoot '.aigate-requirements.sha256'
 $RequiredVersion = '3.14'
-$HealthPath = '/_stcore/health'
+$HealthPath = '/api/v1/system/health'
 
 function Stop-Launcher {
     param([string]$Message)
@@ -242,13 +242,23 @@ function Get-ProcessName {
     }
 }
 
+function Assert-FrontendArtifact {
+    <#
+        El servidor sirve la consola compilada; sin artefacto no hay interfaz que abrir.
+        Un clon de la rama distribuida lo trae versionado; en desarrollo se compila.
+    #>
+    $manifest = Join-Path $RepoRoot 'frontend\dist\aigate-build.json'
+    if (Test-Path $manifest) { return }
+    Stop-Launcher ("faltan los recursos compilados del frontend ($manifest). " +
+        'Usa un clon de la rama distribuida o compílalos: cd frontend; npm ci; npm run build')
+}
+
 function Test-OurConsole {
     param([int]$ProcessId)
     if ($ProcessId -le 0) { return $false }
     $commandLine = Get-ProcessCommandLine -ProcessId $ProcessId
     if (-not $commandLine) { return $false }
-    return ($commandLine -match 'aigate[\\/]dashboard[\\/]app\.py' -or
-        $commandLine -match 'aigate\.dashboard')
+    return ($commandLine -match 'aigate\.api')
 }
 
 function Assert-PortAvailable {
@@ -362,6 +372,8 @@ Initialize-Demo
 Write-Step "consola: http://127.0.0.1:$Port   (salud: http://127.0.0.1:$Port$HealthPath)"
 Write-Step 'sin reglas de red: la consola lee, simula y registra; aplicar en el laboratorio es el paso administrativo install-helper.ps1'
 Write-Step 'Ctrl+C para parar'
+
+Assert-FrontendArtifact
 
 & (Join-Path $RepoRoot 'scripts\windows\run.ps1') -Port $Port -Transport 'pipe' -WhatIf:$WhatIfPreference
 if (-not $WhatIfPreference) {

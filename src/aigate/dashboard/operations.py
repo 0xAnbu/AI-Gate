@@ -39,10 +39,13 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
+from aigate.application.services import operations as _owner
 
 from aigate import platform
 from aigate.enforcement.client import EnforcementUnavailable
 from aigate.policy.store import atomic_write_json
+from ._compat import install_forwarding
+
 
 JOURNAL_FORMAT: Final = 1
 CONFIRMATION_TTL: Final = 15 * 60
@@ -365,3 +368,4 @@ def describe_operation(operation: dict[str, Any]) -> dict[str, Any]:
         "helper_op_id": response.get("op_id"),
         "revision": (operation["context"] or {}).get("revision"),
     }
+install_forwarding(__name__, (_owner,))

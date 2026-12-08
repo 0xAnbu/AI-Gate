@@ -33,7 +33,7 @@ readonly VENV="$REPO/.venv"
 readonly PY="$VENV/bin/python"
 readonly STAMP="$VENV/.aigate-requirements.sha256"
 readonly DEMO_SCRIPT="$REPO/scripts/e9_demo.py"
-readonly HEALTH_PATH="/_stcore/health"
+readonly HEALTH_PATH="/api/v1/system/health"
 readonly MIN_PYTHON="3.14"
 
 PORT=8501
@@ -255,7 +255,13 @@ is_our_console() {
     local pid="${1:-}" cmdline
     [[ -n $pid && -r /proc/$pid/cmdline ]] || return 1
     cmdline="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)" || return 1
-    [[ $cmdline == *"$REPO/src/aigate/dashboard/app.py"* ]]
+    [[ $cmdline == *"aigate.api"* && $cmdline == *"$REPO"* ]]
+}
+
+# La salud es el contrato de identidad: la instancia dice quién es y qué frontend sirve.
+console_health() {
+    command -v curl >/dev/null 2>&1 || return 1
+    curl -sS -m 2 "http://127.0.0.1:$PORT$HEALTH_PATH" 2>/dev/null
 }
 
 check_port() {
@@ -286,12 +292,21 @@ check_port() {
          · ver quién escucha:  ss -ltnp 'sport = :$PORT'"
 }
 
+require_frontend() {
+    local manifest="$REPO/frontend/dist/aigate-build.json"
+    [[ -f $manifest ]] && return 0
+    die "faltan los recursos compilados del frontend ($manifest).
+       Este checkout no puede servir la consola. Opciones:
+         · usa un clon de la rama distribuida (incluye frontend/dist versionado);
+         · o compílalos:  cd frontend && npm ci && npm run build  (requiere Node.js 24)"
+}
+
 start_console() {
     log "consola: http://127.0.0.1:$PORT   (salud: http://127.0.0.1:$PORT$HEALTH_PATH)"
     log "sin reglas de red: la consola lee, simula y registra; aplicar en un laboratorio con
        enforcement es un paso administrativo separado (docs/HANDOFF.md, D-047)"
     log "Ctrl-C para parar"
-    exec "$PY" -m aigate.dashboard --port "$PORT"
+    exec "$PY" -m aigate.api --port "$PORT"
 }
 
 # --- principal ---------------------------------------------------------------------------------
@@ -341,6 +356,7 @@ log "checkout: $REPO"
 
 check_port
 ensure_env
+require_frontend
 check_system_tools
 init_stores
 prepare_demo

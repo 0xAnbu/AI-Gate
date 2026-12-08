@@ -25,7 +25,6 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
-
 from aigate import platform
 from aigate.enforcement import demo
 from aigate.enforcement.client import (
@@ -48,6 +47,15 @@ from aigate.policy.events import Event, EvidenceError, load_events
 from aigate.policy.store import EMPTY, HEAD, PolicyStore, StoreError, rules_digest
 
 from .operations import Journal, now_iso
+from ._compat import install_forwarding
+
+    "Console",
+    "ConsoleConfig",
+    "ConsoleError",
+    "Journal",
+    "LoadedSource",
+    "Source",
+    "SudoTransport",
 
 ROOT: Final = Path(__file__).resolve().parents[3]
 AGENT: Final = demo.AGENT
@@ -80,16 +88,11 @@ CORRELATION_LABELS: Final[dict[str, str]] = {
     "unknown": "Desconocida: sin consulta al helper",
 }
 
-
 class ConsoleError(RuntimeError):
     """Error accionable para el operador (configuración, entrada o precondición)."""
-
-
 #: Backend de ejecución de la plataforma (``aigate.execution.backend_support``). Las pruebas
 #: lo sustituyen por un ``Support`` sintético para fijar cada estado de la vista.
 execution_support = backend_support
-
-
 # --- configuración del servidor ---------------------------------------------------------------
 
 
