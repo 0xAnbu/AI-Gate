@@ -10,8 +10,9 @@ referencia visual ni funcional.
 
 ## 1. Objeto
 
-- Se captura la consola **ejecutándose** (`python -m aigate.dashboard`, FastAPI/Streamlit en
-  `127.0.0.1`), nunca el HTML de demo ni capturas de la PR #29.
+- Se captura la consola **ejecutándose** (`python -m aigate.dashboard`, solo Streamlit en
+  `127.0.0.1`; el baseline no tiene FastAPI ni API HTTP — ver `BASELINE.md` §4), nunca el HTML de
+  demo ni capturas de la PR #29.
 - Vistas de nivel superior: las dos declaradas en `src/aigate/dashboard/app.py` con `st.Page` +
   `st.navigation` — `Tráfico` (`?/trafico`) y `Reglas` (`?/reglas`). Una vista nueva solo se captura
   cuando existe en el código, y entonces se añade aquí primero.

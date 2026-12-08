@@ -48,8 +48,8 @@ existe algo parecido, **no** que su comportamiento sea aceptable.
 
 Hechos estructurales de la PR #29 relevantes para el inventario (solo rutas y deltas, sin valorar
 contenido): añade `frontend/` (Vite/React/TS, `frontend/package.json`, `frontend/e2e/console.spec.ts`,
-`frontend/openapi/openapi.json`), `src/aigate/api/**` (14 ficheros) y `src/aigate/application/**`
-(16 ficheros), y **elimina** todo `src/aigate/dashboard/*` salvo `__init__.py` y `__main__.py`
+`frontend/openapi/openapi.json`), `src/aigate/api/**` (15 ficheros) y `src/aigate/application/**`
+(14 ficheros), y **elimina** todo `src/aigate/dashboard/*` salvo `__init__.py` y `__main__.py`
 (`git diff --name-status origin/main..HEAD -- src`).
 
 ## 3. Modos de ejecución reales
@@ -92,11 +92,14 @@ Solo `dashboard`, `policy` y `execution` tienen `__main__.py`; el resto son mód
 
 ### 3.4. Scripts operativos (no producto)
 
-`scripts/`: `e7_userns_lab.py`, `e8_userns_lab.py` (`serve`, `walkthrough`), `e9_demo.py`
-(`prepare`/`clean`), `e9_model_errors.py`, `tour_browser_check.py`, `tour_matrix.py`,
-`build_interactive_demo.py`, `extract_abrigo_assets.py` (`--check`), `sanitize_dataset.py`,
-`capture_session.sh`, `lab_session.sh`, `dataset.sh`, `e7_lab.sh`, `enforcer_install.sh`,
-`_dataset_review.py`, `_isolate_capture_data.sh`, `_session_user.sh`, `_write_capture_manifest.py`.
+Inventario completo (criterio: **todos** los ficheros de `scripts/` — 19 `.py`/`.sh` medidos con
+`ls scripts/*.py scripts/*.sh | wc -l` — más los 7 de `scripts/windows/`), con la función pública
+donde se conoce: `e7_demo.py` (recorrido E7 sin consola), `e7_userns_lab.py`, `e8_userns_lab.py`
+(`serve`, `walkthrough`), `e9_demo.py` (`prepare`/`clean`), `e9_model_errors.py`,
+`tour_browser_check.py`, `tour_matrix.py`, `build_interactive_demo.py`, `extract_abrigo_assets.py`
+(`--check`), `sanitize_dataset.py`, `capture_session.sh`, `lab_session.sh`, `dataset.sh`,
+`e7_lab.sh`, `enforcer_install.sh`, `_dataset_review.py`, `_isolate_capture_data.sh`,
+`_session_user.sh`, `_write_capture_manifest.py`.
 `fixtures/`: `fixture_server.py` (HTTP del laboratorio), `agent_probe.py` (sonda dentro del namespace).
 
 ### 3.5. Integración continua
@@ -157,7 +160,7 @@ Consecuencia práctica: `dashboard` es el único paquete que arrastra UI. `polic
 
 Derivado de `src/aigate/dashboard/**` y contrastado con `docs/DASHBOARD.md`, `docs/DESIGN_SYSTEM.md`
 y `docs/TOURS.md`. La fuente de selectores y de etiquetas es `src/aigate/dashboard/tour_content.py`
-(`INVENTORY` 87 funcionalidades, `TARGETS` 80+ claves, `SAFE_CLICKS` 6 selectores).
+(`INVENTORY` 87 funcionalidades, `TARGETS` 92 claves, `SAFE_CLICKS` 6 selectores).
 
 ### 6.1. Marco común (`app.py`)
 
@@ -183,7 +186,7 @@ y `docs/TOURS.md`. La fuente de selectores y de etiquetas es `src/aigate/dashboa
 | `hero-traffic` | `hero_text("Observación del perímetro", "Tráfico observado", …)` + `st.button("Recargar fuente", key="reload")` | «Decisión ≠ regla instalada ≠ conexión bloqueada» |
 | `panel-side-source` | `src_id` (selectbox), `use_model`, `monitor_ref`, `upload`, `manifest_agent` | fuentes: fixture, fichero subido, replay, modelo |
 | `panel-policy-summary` | distribución por decisión y categoría, revisión evaluada, estado ML, intervalo, huella | — |
-| filtros `f_*` / `f_time_*` | ámbito/agente, categoría, decisión, regla, protocolo, dirección (`st.multiselect`), intervalo (`st.slider`) | valor ausente = «sin evidencia»/«sin dato» |
+| filtros `f_scope`, `f_category`, `f_action`, `f_rule`, `f_protocol`, `f_direction` (`services.FILTER_KEYS`) y `f_time_<fingerprint>` | ámbito/agente, categoría, decisión, regla, protocolo, dirección (`st.multiselect`), intervalo (`st.slider`, clave ligada a la huella de la fuente) | valor ausente = «sin evidencia»/«sin dato» |
 | `metrics-traffic` | 3 tarjetas: `FLUJOS OBSERVADOS`, `DECISIONES BLOCK`, `REVIEW / ALERT` | «decisión de política, no bloqueo efectivo» |
 | `panel-traffic` | `theme.table(COLUMNS, …)` con 12 columnas (`Momento (UTC)`, `Origen`, `Destino`, `Proto`, `Decisión`, `Regla`, `Agente / ámbito`, `Nombre observado`, `Categoría`, `Score ML`, `Dirección`, `Revisión`), pie «N de M eventos (filtrados / total)», «Página X de Y» | paginador `t_page` (`st.number_input("Página")`) solo si > 1 página; inspector `detail_event` (`st.selectbox("Inspeccionar evento")`, opción «— ninguno —») |
 | `panel-events-detail` | evidencia determinista, evidencia ML, clase de evidencia, decisión, regla ganadora, reglas desplazadas, evidencia ausente, traducibilidad, impedimentos | — |
