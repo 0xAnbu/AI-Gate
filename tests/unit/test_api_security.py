@@ -595,6 +595,11 @@ def test_no_error_body_leaks_a_traceback_a_path_or_a_secret(
         api_client.get("/api/v1/sources/..%2F..%2F..%2Fetc%2Fpasswd"),
         api_client.post("/api/v1/rules", json={"id": "../../x"}, headers=api_headers),
         api_client.post(
+            "/api/v1/rules/validate",
+            content=b"no es json",
+            headers={**api_headers, "content-type": "application/json"},
+        ),
+        api_client.post(
             "/api/v1/sources/upload",
             files={"file": ("model.joblib", b"\x80\x04binary", "application/octet-stream")},
             headers=api_headers,
