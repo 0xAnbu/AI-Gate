@@ -1,0 +1,76 @@
+.replay {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-md);
+}
+
+.sliderField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  flex: 1 1 260px;
+  min-width: 200px;
+}
+
+.sliderLabel {
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-weight-label);
+  letter-spacing: var(--letter-spacing-caps);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.slider {
+  width: 100%;
+  accent-color: var(--color-info);
+}
+
+.slider:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
+}
+
+.speed {
+  flex: 0 0 160px;
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--spacing-2xs) var(--spacing-md);
+  margin: 0;
+  font-size: var(--font-size-sm-plus);
+}
+
+.kv dt {
+  color: var(--color-ink-muted);
+}
+
+.kv dd {
+  margin: 0;
+  color: var(--color-ink-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.revealed {
+  margin: 0;
+  padding-left: var(--spacing-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+  font-size: var(--font-size-xs-plus);
+  color: var(--color-ink-muted);
+}
+
+.revealed code {
+  font-family: var(--font-family-mono);
+  color: var(--color-ink-strong);
+  overflow-wrap: anywhere;
+}

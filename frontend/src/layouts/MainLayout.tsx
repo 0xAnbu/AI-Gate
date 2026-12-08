@@ -17,10 +17,14 @@ interface NavItem {
 }
 
 /** Solo las vistas que existen de verdad: nada de menús con destinos ficticios. */
-const NAV_ITEMS: NavItem[] = [{ to: '/system', label: 'Sistema', icon: 'grid' }];
+const NAV_ITEMS: NavItem[] = [
+  { to: '/system', label: 'Sistema', icon: 'grid' },
+  { to: '/trafico', label: 'Tráfico', icon: 'activity' },
+];
 
 const VIEW_TITLES: Record<string, string> = {
   '/system': 'Sistema',
+  '/trafico': 'Tráfico',
 };
 
 const TONE_BY_DOT: Record<CapabilityTone, string | undefined> = {

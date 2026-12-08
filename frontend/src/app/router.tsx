@@ -1,13 +1,17 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 
 import { MainLayout } from '../layouts/MainLayout';
+import { EnforcementPage } from '../pages/enforcement/EnforcementPage';
+import { ExecutionPage } from '../pages/enforcement/ExecutionPage';
+import { HistoryPage } from '../pages/enforcement/HistoryPage';
+import { VerificationPage } from '../pages/enforcement/VerificationPage';
 import { NotFoundPage } from '../pages/not-found/NotFoundPage';
 import { SystemPage } from '../pages/system/SystemPage';
+import { TrafficPage } from '../pages/traffic/TrafficPage';
 
 /**
- * Rutas de la consola. De momento solo existe la vista real de sistema; las
- * funcionalidades que lleguen después (tráfico, reglas, enforcement…) añaden su
- * ruta aquí sin tocar el layout.
+ * Rutas de la consola. Cada funcionalidad añade su ruta aquí sin tocar el
+ * layout: la navegación lateral declara los destinos que existen de verdad.
  */
 export const routes: RouteObject[] = [
   {
@@ -15,6 +19,11 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', element: <Navigate to="/system" replace /> },
       { path: 'system', element: <SystemPage /> },
+      { path: 'trafico', element: <TrafficPage /> },
+      { path: 'enforcement', element: <EnforcementPage /> },
+      { path: 'execution', element: <ExecutionPage /> },
+      { path: 'verification', element: <VerificationPage /> },
+      { path: 'history', element: <HistoryPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

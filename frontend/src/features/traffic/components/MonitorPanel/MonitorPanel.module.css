@@ -1,0 +1,46 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-md);
+}
+
+.field {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs) var(--spacing-md);
+  margin: 0;
+  font-size: var(--font-size-xs-plus);
+  color: var(--color-ink-subtle);
+}
+
+.identity code {
+  font-family: var(--font-family-mono);
+  overflow-wrap: anywhere;
+}
+
+.notes {
+  margin: 0;
+  padding-left: var(--spacing-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+  font-size: var(--font-size-sm-plus);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--font-size-sm-plus);
+  color: var(--color-ink-muted);
+}

@@ -1,0 +1,117 @@
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+}
+
+.group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.legend {
+  padding: 0;
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-weight-label);
+  letter-spacing: var(--letter-spacing-caps);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.item {
+  margin: 0;
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-field);
+  background-color: var(--color-surface);
+  cursor: pointer;
+}
+
+.option:hover {
+  border-color: var(--color-line-strong);
+}
+
+.option:focus-within {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
+}
+
+.optionActive {
+  border-color: var(--color-line-active);
+  background-color: var(--color-info-surface);
+}
+
+.radio {
+  margin-top: var(--spacing-3xs);
+  accent-color: var(--color-info);
+}
+
+.optionText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+  min-width: 0;
+}
+
+.optionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  flex-wrap: wrap;
+}
+
+.optionLabel {
+  font-weight: var(--font-weight-label);
+  color: var(--color-ink-strong);
+  overflow-wrap: anywhere;
+}
+
+.optionDetail {
+  font-size: var(--font-size-xs-plus);
+  color: var(--color-ink-subtle);
+  overflow-wrap: anywhere;
+}
+
+.optionId {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-2xs);
+  color: var(--color-ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.upload {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding-top: var(--spacing-md);
+  border-top: var(--border-hairline);
+}
+
+.uploadNote {
+  font-size: var(--font-size-xs-plus);
+  color: var(--color-ink-muted);
+}
+
+.uploadAccepted {
+  font-size: var(--font-size-sm-plus);
+  color: var(--color-allow);
+}
