@@ -80,7 +80,7 @@ export function ApplyTab({
                 />
                 <Button
                   variant="primary"
-                  icon="shield"
+                  icon="eye"
                   block
                   disabled={!helper.applyReady}
                   title="Exige helper disponible, ámbito acreditado y ninguna operación pendiente."
@@ -98,7 +98,7 @@ export function ApplyTab({
           )}
           <div className={styles.rowThree}>
             <Button
-              icon="refresh"
+              icon="undo"
               block
               disabled
               title={
@@ -111,7 +111,7 @@ export function ApplyTab({
               Revertir aplicación
             </Button>
             <Button
-              icon="ban"
+              icon="delete"
               block
               disabled
               title={
@@ -168,7 +168,7 @@ export function ApplyTab({
           testId="panel-apply-status"
         >
           <div className={styles.actions}>
-            <Button icon="refresh" onClick={onRefresh} disabled={refreshing} testId="ap-status">
+            <Button icon="sync" onClick={onRefresh} disabled={refreshing} testId="ap-status">
               Consultar estado del helper
             </Button>
           </div>
@@ -263,7 +263,7 @@ export function ApplyTab({
             disponible en esta entrega; queda registrada como hueco del contrato.
           </Callout>
           <Button
-            icon="network"
+            icon="networkCheck"
             block
             disabled
             title="Exige helper privilegiado y la configuración del laboratorio, que el contrato todavía no publica."

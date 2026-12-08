@@ -253,6 +253,75 @@ describe('editor de regla', () => {
   });
 });
 
+describe('iconos y controles del baseline', () => {
+  it('el hero usa los iconos del baseline y agrupa sus acciones', async () => {
+    stubApi();
+    renderApp(['/reglas']);
+
+    const actions = await screen.findByTestId('hero-actions');
+    // `rules.py:1772,1780`: `:material/add:` y `:material/save:`, no chevrones ni bitácoras.
+    expect(screen.getByTestId('new-rule').querySelector('[data-icon="add"]')).not.toBeNull();
+    expect(screen.getByTestId('save-rev').querySelector('[data-icon="save"]')).not.toBeNull();
+    expect(actions.querySelectorAll('button')).toHaveLength(2);
+  });
+
+  it('las acciones de la tabla y de cada pestaña llevan el icono del baseline', async () => {
+    stubApi();
+    renderApp(['/reglas']);
+
+    // `rules.py:797,815` en la tabla del borrador.
+    expect(await screen.findByTestId('r-edit')).toHaveTextContent('Editar');
+    expect(screen.getByTestId('r-edit').querySelector('[data-icon="edit"]')).not.toBeNull();
+    expect(screen.getByTestId('r-delete').querySelector('[data-icon="delete"]')).not.toBeNull();
+  });
+
+  it('la ayuda del ámbito es el `?` compartido, no un `title` del legend', async () => {
+    const user = userEvent.setup();
+    stubApi();
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Nueva regla' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Regla del borrador' });
+
+    const help = within(dialog).getByRole('button', { name: 'Ayuda: Ámbito' });
+    expect(help).toHaveAttribute('aria-describedby');
+    // El grupo se nombra por la etiqueta, sin depender del atributo `title`.
+    const group = within(dialog).getByRole('radiogroup', { name: 'Ámbito' });
+    expect(group).toBeInTheDocument();
+    expect(within(dialog).getByText('Ámbito')).not.toHaveAttribute('title');
+  });
+
+  it('simulación, aplicación e historial conservan los iconos de sus acciones', async () => {
+    stubApi();
+    renderApp(['/reglas?tab=Simulación']);
+    expect(
+      (await screen.findByTestId('sim-run')).querySelector('[data-icon="science"]'),
+    ).not.toBeNull();
+  });
+
+  it('aplicación: previsualizar, revertir, retirar, consultar y verificar con sus iconos', async () => {
+    stubApi();
+    renderApp(['/reglas?tab=Aplicación']);
+
+    expect(
+      (await screen.findByTestId('ap-preview')).querySelector('[data-icon="eye"]'),
+    ).not.toBeNull();
+    expect(screen.getByTestId('ap-rollback').querySelector('[data-icon="undo"]')).not.toBeNull();
+    expect(screen.getByTestId('ap-cleanup').querySelector('[data-icon="delete"]')).not.toBeNull();
+    expect(screen.getByTestId('ap-status').querySelector('[data-icon="sync"]')).not.toBeNull();
+    expect(screen.getByTestId('vf-run').querySelector('[data-icon="networkCheck"]')).not.toBeNull();
+  });
+
+  it('historial: restaurar como revisión nueva lleva el icono del baseline', async () => {
+    stubApi();
+    renderApp(['/reglas?tab=Historial']);
+
+    expect(
+      (await screen.findByTestId('rs-open')).querySelector('[data-icon="history"]'),
+    ).not.toBeNull();
+  });
+});
+
 describe('pestaña Simulación', () => {
   it('ejecuta la simulación y publica impacto, plan y vigencia', async () => {
     const user = userEvent.setup();

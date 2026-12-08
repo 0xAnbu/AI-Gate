@@ -122,7 +122,7 @@ export function HistoryTab({
                   options={ids.map((id) => ({ value: id, label: id }))}
                 />
                 <Button
-                  icon="refresh"
+                  icon="history"
                   onClick={() => onRestore(target)}
                   testId="rs-open"
                   disabled={ids.length === 0}

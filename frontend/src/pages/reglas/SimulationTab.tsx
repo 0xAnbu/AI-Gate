@@ -83,7 +83,7 @@ export function SimulationTab({
           />
           <Button
             variant="primary"
-            icon="activity"
+            icon="science"
             onClick={onRun}
             disabled={running}
             testId="sim-run"

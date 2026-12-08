@@ -179,7 +179,7 @@ export function DraftTab({
                   options={shown.map((rule) => ({ value: rule.id, label: rule.id }))}
                 />
                 <Button
-                  icon="chevron"
+                  icon="edit"
                   disabled={busy || selected === null}
                   onClick={() => (selected === null ? undefined : onEdit(selected))}
                   testId="r-edit"
@@ -196,7 +196,7 @@ export function DraftTab({
                   {selected === null || selected.enabled ? 'Deshabilitar' : 'Habilitar'}
                 </Button>
                 <Button
-                  icon="ban"
+                  icon="delete"
                   disabled={busy || selected === null}
                   onClick={() => (selected === null ? undefined : onDelete(selected))}
                   testId="r-delete"

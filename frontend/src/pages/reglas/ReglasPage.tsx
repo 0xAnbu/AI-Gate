@@ -360,17 +360,17 @@ export function ReglasPage() {
         title="Reglas y revisiones"
         subtitle="Whitelist y blacklist del agente aislado. Guardar crea una revisión sin efecto de red; aplicarla al namespace exige previsualizar y confirmar."
         actions={
-          <div className={styles.heroActions}>
+          <div className={styles.heroActions} data-testid="hero-actions">
             <Button
               variant="primary"
-              icon="rules"
+              icon="add"
               onClick={() => setDialog({ kind: 'add' })}
               testId="new-rule"
             >
               Nueva regla
             </Button>
             <Button
-              icon="log"
+              icon="save"
               disabled={!pending || draft === null}
               onClick={() => setDialog({ kind: 'save' })}
               testId="save-rev"
