@@ -177,39 +177,10 @@ export function actionTone(action: string): BadgeTone {
 }
 
 /**
- * Fotograma del replay: decisiones reveladas tras `position` segundos de la línea de tiempo.
- *
- * Orden y separaciones salen de los timestamps; los eventos sin instante no se reproducen y se
- * cuentan aparte. Solo presentación: no instala ni modifica nada (`services.replay_frame`).
- */
-export function replayFrame(
-  decisions: readonly Decision[],
-  position: number,
-): {
-  revealed: Decision[];
-  duration: number;
-  untimed: number;
-  done: boolean;
-} {
-  const timed = decisions
-    .filter((decision): decision is Decision & { ts: number } => decision.ts !== null)
-    .sort((a, b) => a.ts - b.ts);
-  if (timed.length === 0) {
-    return { revealed: [], duration: 0, untimed: decisions.length, done: true };
-  }
-  const start = timed[0]?.ts ?? 0;
-  const duration = (timed[timed.length - 1]?.ts ?? start) - start;
-  return {
-    revealed: timed.filter((decision) => decision.ts - start <= position),
-    duration,
-    untimed: decisions.length - timed.length,
-    done: position >= duration,
-  };
-}
-
-/**
  * Reloj del replay: segundos reproducidos de la fuente histórica (`services.replay_position`).
  *
+ * Es lo único del replay que vive en el cliente: el **fotograma** (qué eventos son visibles, la
+ * duración y los eventos sin `ts`) lo publica `GET /traffic/replay`, para no tener dos lógicas.
  * `now` es el instante monótono actual (`performance.now()`), inyectado para que la función sea
  * pura y comprobable: con `started` nulo devuelve el desplazamiento acumulado.
  */
