@@ -11,6 +11,9 @@
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-label);
   line-height: var(--line-height-tight);
+  /* La etiqueta de un botón no se parte (Streamlit tampoco la parte): si no cabe, el que decide
+   * es el contenedor, no un salto de línea que cambia el alto del control. */
+  white-space: nowrap;
   color: var(--color-ink-strong);
   cursor: pointer;
   background-color: var(--color-surface-field);

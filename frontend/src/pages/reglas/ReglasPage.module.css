@@ -135,25 +135,35 @@
 }
 
 /* Las dos acciones del hero, en una fila de dos columnas como `st.columns(2)`. */
-/* `stHorizontalBlock` del hero: las dos acciones en fila, cada una con el mismo peso. */
+/* `stHorizontalBlock` del hero: las dos acciones en fila, cada una con su ancho natural y el alto
+ * del botón. `flex: 0 0 auto` en los hijos es lo que impide que el contenedor los estire (en
+ * columna, un `flex: 1 1 …` se convierte en alto) o los comprima hasta partir la etiqueta. */
 .heroActions {
   display: flex;
   flex-direction: row;
   gap: var(--spacing-sm);
   align-items: center;
+  height: auto;
 }
 
 .heroActions > * {
-  flex: 1 1 150px;
+  flex: 0 0 auto;
   min-width: 0;
 }
 
-/* `aigate.css:534`: a ≤1180 px las acciones del hero se apilan para que ningún botón se recorte. */
+/* `aigate.css:534-535`: a ≤1180 px las acciones se apilan, con el ancho de la columna y sin
+ * crecer en alto. */
 @media (max-width: 1180px) {
   .heroActions {
     flex-direction: column;
     align-items: stretch;
     gap: var(--spacing-sm);
+    height: auto;
+  }
+
+  .heroActions > * {
+    width: 100%;
+    flex: 0 0 auto;
   }
 }
 
