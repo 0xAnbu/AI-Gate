@@ -1,14 +1,17 @@
 """Adaptador de la consola hacia :mod:`aigate.application`: aquí ya no vive el tráfico.
 
 La presentación (Streamlit) consume este módulo, que re-exporta los casos de uso ya extraídos
-—configuración, fuentes y tráfico— desde la capa de aplicación. Lo que todavía queda aquí
-(``Console``, precondiciones de aplicación y revisiones efectivas) se mueve en los ámbitos
-siguientes del ticket #28; hasta entonces este módulo sigue siendo el único punto de entrada:
+—configuración, fuentes, tráfico, reglas, revisiones efectivas y simulación— desde la capa de
+aplicación. Lo que todavía queda aquí (``Console``, precondiciones de aplicación) se mueve en
+los ámbitos siguientes del ticket #28; hasta entonces este módulo sigue siendo el único punto de
+entrada:
 
 * tráfico y decisiones → :mod:`aigate.application.services.traffic` sobre
   :mod:`aigate.policy.api` (``load_source``, ``run_monitor``…);
 * reglas y revisiones → :class:`~aigate.policy.store.PolicyStore` con precondiciones de
-  revisión y versión del borrador;
+  revisión y versión del borrador (:mod:`aigate.application.services.rules`), y reconciliación
+  de la revisión efectiva del helper (:mod:`aigate.application.services.revisions`);
+* simulación → :mod:`aigate.application.services.simulation` (mismo motor que la CLI);
 * aplicación → :class:`~aigate.enforcement.client.EnforcementClient` + el registro de
   :mod:`aigate.dashboard.operations` (confirmación → petición persistida → envío idempotente).
 
@@ -46,10 +49,14 @@ from aigate.application.config import (
     helper_pipe_name,
     scope_label,
 )
+from aigate.application.services import revisions as revisions_service
+from aigate.application.services import rules as rules_service
+from aigate.application.services import simulation as simulation_service
 from aigate.application.services import sources
 from aigate.application.services import traffic as traffic_service
 from aigate.application.services.operations import now_iso
-from aigate.application.services.revisions import ref_identity
+from aigate.application.services.revisions import CORRELATION_LABELS, correlate, ref_identity
+from aigate.application.services.simulation import simulate, simulation_key, stale_reasons
 from aigate.application.services.sources import (
     UPLOAD_MAX_BYTES,
     UPLOAD_SUFFIXES,
@@ -84,7 +91,6 @@ from aigate.enforcement.client import (
 from aigate.enforcement.helper import HELPER_VERSION
 from aigate.enforcement.nft import PlanError
 from aigate.execution import IdentityError, backend_support, identity_backend
-from aigate.policy import api
 from aigate.policy.store import PolicyStore, StoreError
 
 from ._compat import install_forwarding
@@ -108,6 +114,7 @@ __all__ = [
     "UPLOAD_SUFFIXES",
     "ConsoleConfig",
     "ConsoleError",
+    "CORRELATION_LABELS",
     "LoadedSource",
     "Source",
     "SudoTransport",
@@ -115,6 +122,7 @@ __all__ = [
     "build_transport",
     "capabilities",
     "category_counts",
+    "correlate",
     "default_transport",
     "evidence_classes",
     "facet_options",
@@ -131,112 +139,15 @@ __all__ = [
     "replay_frame",
     "replay_position",
     "scope_label",
+    "simulate",
+    "simulation_key",
+    "stale_reasons",
     "store_upload",
 ]
-
-#: Estado efectivo correlacionado con el almacén (C05).
-CORRELATION_LABELS: Final[dict[str, str]] = {
-    "none": "Sin revisión de AIGate instalada",
-    "reconciled": "Reconciliada con el almacén",
-    "external": "Externa: el id no existe en este almacén",
-    "mismatch": "Discrepancia: mismo id, digest distinto",
-    "plan_mismatch": "No reconciliada: el plan instalado difiere del plan de la revisión",
-    "unknown": "Desconocida: sin consulta al helper",
-}
-
 
 #: Backend de ejecución de la plataforma (``aigate.execution.backend_support``). Las pruebas
 #: lo sustituyen por un ``Support`` sintético para fijar cada estado de la vista.
 execution_support = backend_support
-
-
-# --- MONITOR / SIMULATE -----------------------------------------------------------------------
-
-
-def simulation_key(store: PolicyStore, base: str, loaded: LoadedSource | None, model) -> dict:
-    return {
-        "source": loaded.fingerprint if loaded else None,
-        "base": ref_identity(store, base),
-        "candidate": ref_identity(store, "draft"),
-        "model": str(model) if model else None,
-    }
-
-
-def simulate(store: PolicyStore, base: str, loaded: LoadedSource | None, model) -> dict:
-    """SIMULATE del borrador frente a ``base`` (mismo código que la CLI) + plan del borrador.
-
-    Sin fuente de datos se devuelve solo el plan: una revisión puede tener plan válido sin
-    datos para estimar impacto empírico.
-    """
-    return {
-        "key": simulation_key(store, base, loaded, model),
-        "at": now_iso(),
-        "impact": api.run_simulate(store, base, "draft", loaded.events, model) if loaded else None,
-        "plan": api.run_plan(store, "draft"),
-        "validation": api.run_validate(store, "draft"),
-    }
-
-
-def stale_reasons(result: dict, current_key: dict) -> list[str]:
-    names = {
-        "source": "la fuente de datos",
-        "base": "la revisión base",
-        "candidate": "el borrador",
-        "model": "la configuración ML",
-    }
-    return [names[k] for k in names if result["key"].get(k) != current_key.get(k)]
-
-
-# --- revisiones efectivas (C05) ----------------------------------------------------------------
-
-
-def correlate(store: PolicyStore, agent: str, response: dict | None) -> dict[str, Any]:
-    """Correlate the helper's effective revision with this store (C05).
-
-    No basta el id ``rNNNN``: se exigen digest y huella del plan del mismo agente. Lo que
-    no se asocia inequívocamente se muestra como externo, discrepante o no reconciliado.
-    """
-    if not response or "current" not in response:
-        return {"state": "unknown", "label": CORRELATION_LABELS["unknown"]}
-    current = response["current"]
-    effective = current.get("effective")
-    base = {
-        "epoch": current["token"]["epoch"],
-        "generation": current["generation"],
-        "binding": (current.get("binding") or {}).get("netns_id"),
-        "namespace": (response.get("namespace") or {}).get("scope_id"),
-        "agent": agent,
-        "effective": effective,
-    }
-    if effective is None:
-        return base | {"state": "none", "label": CORRELATION_LABELS["none"]}
-    revision_id = effective["revision"]
-    try:
-        revision = store.revision(revision_id)
-    except StoreError:
-        return base | {"state": "external", "label": CORRELATION_LABELS["external"]}
-    if revision.digest != effective["digest"]:
-        return base | {
-            "state": "mismatch",
-            "label": CORRELATION_LABELS["mismatch"],
-            "store_digest": revision.digest,
-        }
-    try:
-        plan = EnforcementClient(store, agent, _NoTransport()).revision_payload(revision_id)
-    except (PlanError, StoreError) as error:
-        return base | {"state": "plan_mismatch", "label": f"{error}"}
-    if plan["plan_digest"] != effective["plan"]:
-        return base | {
-            "state": "plan_mismatch",
-            "label": CORRELATION_LABELS["plan_mismatch"],
-            "store_plan": plan["plan_digest"],
-        }
-    return base | {"state": "reconciled", "label": CORRELATION_LABELS["reconciled"]}
-
-
-class _NoTransport:
-    def call(self, request: dict[str, Any]) -> dict[str, Any]:  # pragma: no cover - defensivo
-        raise EnforcementUnavailable("helper_missing", "cálculo local del plan sin helper")
 
 
 # --- aplicación (E7.1 desde la web) ------------------------------------------------------------
@@ -584,4 +495,7 @@ class Console:
 
 # Los nombres re-exportados se leen aquí pero se definen en la capa de aplicación: reenvía las
 # escrituras para que sustituirlos en este módulo siga cambiando el comportamiento real.
-install_forwarding(__name__, (config, sources, traffic_service))
+install_forwarding(
+    __name__,
+    (config, sources, traffic_service, rules_service, revisions_service, simulation_service),
+)
