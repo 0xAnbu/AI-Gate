@@ -12,8 +12,10 @@ proceso local hostil ni de una página abierta en el mismo navegador. De ahí ``
 
 from __future__ import annotations
 
+import json
 import os
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
@@ -21,9 +23,14 @@ from fastapi.testclient import TestClient
 
 from aigate.api import security
 from aigate.api.app import MAX_BODY_BYTES, create_app
+from aigate.api.domain_errors import CURATED, STORE_ERROR
+from aigate.api.routes.enforcement import STATUS_REASONS
 from aigate.api.security import ApiSettings
+from aigate.application.config import ConsoleConfig
 from aigate.application.facade import Console
 from aigate.application.services.sources import UPLOAD_MAX_BYTES
+from aigate.enforcement.client import EnforcementUnavailable
+from tests.unit.conftest import FakeHelper
 from tests.unit.test_api_contract import READS
 from tests.unit.test_api_frontend import build_dist
 
@@ -666,3 +673,365 @@ def test_no_read_endpoint_mutates_anything(
     assert after == before, "una lectura escribió en el almacén o en el diario"
     assert helper.requests == [], "una lectura consultó al helper"
     assert os.access(store, os.R_OK)
+
+
+# --- el estado del helper no publica rutas ni credenciales (MEDIUM-1) -----------------
+
+#: Marcas genéricas que no pueden aparecer en una respuesta de error.
+_GENERIC_LEAKS = (
+    "token",
+    "secret",
+    "traceback",
+    'file "',
+    "site-packages",
+    "no such file or directory",
+    "errno",
+    "/home/",
+)
+
+
+def _mutation_headers(client: TestClient) -> dict[str, str]:
+    """Cabeceras de mutación válidas para un cliente cualquiera (sesión de su propia app)."""
+    session = client.get("/api/v1/session").json()
+    return {
+        "origin": LOCAL,
+        "x-aigate-csrf": session["csrf_token"],
+        "cookie": f"aigate_session={client.cookies.get('aigate_session')}",
+    }
+
+
+def _roots(*consoles: Console) -> tuple[str, ...]:
+    """Rutas que la respuesta nunca puede nombrar: almacén, diario y ejecución."""
+    return tuple(
+        str(path)
+        for console in consoles
+        for path in (console.cfg.store_dir, console.cfg.console_dir, console.cfg.run_dir)
+    )
+
+
+def _leaks(text: str, roots: Iterable[str]) -> list[str]:
+    lowered = text.lower()
+    markers = (*_GENERIC_LEAKS, *(root.lower() for root in roots))
+    return [marker for marker in markers if marker in lowered]
+
+
+class _MissingAgentHelper(FakeHelper):
+    """Doble que falla como falla el sistema real: el texto lleva la ruta del registro."""
+
+    def __init__(self, record: Path) -> None:
+        super().__init__()
+        self.record = record
+
+    def call(self, request: dict) -> dict:
+        self.requests.append(request)
+        raise EnforcementUnavailable(
+            "helper_missing",
+            f"[Errno 2] No such file or directory: '{self.record}'",
+        )
+
+
+@pytest.fixture()
+def leaky_client(api_settings: ApiSettings, tmp_path: Path) -> tuple[TestClient, Console]:
+    """Consola sin agente de laboratorio y con un helper que falla nombrando la ruta."""
+    config = ConsoleConfig(
+        root=ROOT,
+        store_dir=tmp_path / "leaky" / "policy",
+        console_dir=tmp_path / "leaky" / "console",
+        run_dir=tmp_path / "leaky" / "run",
+    )
+    console = Console(config, transport=_MissingAgentHelper(config.run_dir / "agent.json"))
+    app = create_app(api_settings, console=console)
+    return TestClient(app, base_url=LOCAL), console
+
+
+@pytest.fixture()
+def corrupt_store_client(api_settings: ApiSettings, tmp_path: Path) -> tuple[TestClient, Console]:
+    """Consola con el fichero de estado del almacén corrupto."""
+    config = ConsoleConfig(
+        root=ROOT,
+        store_dir=tmp_path / "roto" / "policy",
+        console_dir=tmp_path / "roto" / "console",
+        run_dir=tmp_path / "roto" / "run",
+    )
+    console = Console(config)
+    (Path(config.store_dir) / "state.json").write_text("{ esto no es json", encoding="utf-8")
+    app = create_app(api_settings, console=console)
+    return TestClient(app, base_url=LOCAL), console
+
+
+def test_the_helper_status_never_publishes_its_token(
+    helper_client: TestClient, helper_headers: dict[str, str]
+) -> None:
+    """MEDIUM-1: el registro del diario lleva el token del helper; el contrato no.
+
+    El estado publica la época (identidad de la generación), nunca el objeto del token ni
+    su valor, y ningún detalle de las comprobaciones arrastra texto crudo del sistema.
+    """
+    body = helper_client.post("/api/v1/enforcement/status/refresh", headers=helper_headers).json()
+
+    assert "token" not in json.dumps(body)
+    assert body["record"]["response"]["ok"] is True
+    assert body["record"]["response"]["epoch"] == "e"
+    assert body["record"]["response"]["error"] is None
+
+
+def test_the_helper_status_replaces_os_text_with_a_documented_reason(
+    leaky_client: tuple[TestClient, Console],
+) -> None:
+    """MEDIUM-1: sin ``agent.json`` el estado publica un código, no la ruta ni el erratum.
+
+    Antes: ``identity.problem`` y ``record.error`` llevaban
+    ``No such file or directory: '…/run/agent.json'``. Ahora: ``agent_record_missing`` y
+    ``helper_missing`` con mensaje curado, y el texto real queda en el registro.
+    """
+    client, console = leaky_client
+    headers = _mutation_headers(client)
+
+    body = client.post("/api/v1/enforcement/status/refresh", headers=headers).json()
+
+    assert body["record"]["identity"]["ok"] is False
+    assert body["record"]["identity"]["reason"]["code"] == "agent_record_missing"
+    assert body["record"]["reason"]["code"] == "helper_missing"
+    assert body["record"]["reason"]["message"] == STATUS_REASONS["helper_missing"]
+    assert body["record"]["response"] is None
+    assert "agent.json" not in json.dumps(body)
+    for check in body["checks"]:
+        assert check["ok"] is False or check["detail"]
+        assert "agent.json" not in check["detail"]
+    assert _leaks(json.dumps(body), _roots(console)) == []
+
+
+def test_enforcement_routes_publish_codes_not_paths_when_the_helper_is_absent(
+    leaky_client: tuple[TestClient, Console],
+) -> None:
+    """MEDIUM-1: status, refresh, prepare y confirm nunca publican ruta ni credencial."""
+    client, console = leaky_client
+    headers = _mutation_headers(client)
+    attempts = [
+        ("status", client.get("/api/v1/enforcement/status"), {200}),
+        ("refresh", client.post("/api/v1/enforcement/status/refresh", headers=headers), {200}),
+        (
+            "prepare",
+            client.post("/api/v1/enforcement/prepare", json={"kind": "cleanup"}, headers=headers),
+            {409, 422},
+        ),
+        (
+            "confirm",
+            client.post(
+                "/api/v1/enforcement/confirm",
+                json={"confirmation_id": "0" * 20},
+                headers=headers,
+            ),
+            {404, 409},
+        ),
+        ("operations", client.get("/api/v1/operations"), {200}),
+    ]
+    roots = _roots(console)
+
+    for label, response, statuses in attempts:
+        assert response.status_code in statuses, (label, response.text)
+        assert _leaks(response.text, roots) == [], (label, response.text)
+        if response.status_code >= 400:
+            assert response.json()["error"]["code"], (label, response.text)
+
+    prepare = attempts[2][1].json()["error"]
+    assert prepare["code"] == "precondition_failed"
+    assert prepare["message"] == CURATED["precondition_failed"]
+
+
+# --- el almacén corrupto no publica su ruta (MEDIUM-2) --------------------------------
+
+
+def test_a_corrupt_policy_store_publishes_a_curated_message(
+    corrupt_store_client: tuple[TestClient, Console],
+) -> None:
+    """MEDIUM-2: ``state.json`` corrupto da 409 con mensaje curado, no con la ruta.
+
+    Antes: ``…/policy/state.json: ilegible: Expecting property name…``. Ahora el mismo
+    código ``store_error`` con el mensaje del contrato, sin ruta ni traza.
+    """
+    client, console = corrupt_store_client
+    roots = _roots(console)
+
+    for path in ("/api/v1/revisions", "/api/v1/rules/draft", "/api/v1/revisions/r0001"):
+        response = client.get(path)
+        assert response.status_code == 409, (path, response.text)
+        error = response.json()["error"]
+        assert error["code"] == STORE_ERROR
+        assert error["message"] == CURATED[STORE_ERROR]
+        assert "state.json" not in response.text
+        assert _leaks(response.text, roots) == [], (path, response.text)
+
+
+# --- barrido de fugas -----------------------------------------------------------------
+
+
+def test_no_error_response_leaks_a_path_a_credential_or_a_traceback(
+    api_settings: ApiSettings,
+    api_client: TestClient,
+    api_headers: dict[str, str],
+    api_console: Console,
+    leaky_client: tuple[TestClient, Console],
+    corrupt_store_client: tuple[TestClient, Console],
+    tmp_path: Path,
+) -> None:
+    """Barrido: todo error alcanzable publica su código y **nada** más.
+
+    Recorre las cuatro superficies donde se mezclan E/S y transporte —contrato de rutas,
+    journal con transporte doble, helper que falla con la ruta del sistema y almacén
+    corrupto— y afirma, sobre cada respuesta de error, ausencia de rutas del servidor,
+    credenciales, trazas y texto del sistema operativo.
+    """
+    leaky, leaky_console = leaky_client
+    corrupt, corrupt_console = corrupt_store_client
+    helper_config = ConsoleConfig(
+        root=ROOT,
+        store_dir=tmp_path / "helper" / "policy",
+        console_dir=tmp_path / "helper" / "console",
+        run_dir=tmp_path / "helper" / "run",
+    )
+    helper_console = Console(helper_config, transport=FakeHelper())
+    helper_client = TestClient(create_app(api_settings, console=helper_console), base_url=LOCAL)
+    helper_headers = _mutation_headers(helper_client)
+    leaky_headers = _mutation_headers(leaky)
+    roots = _roots(api_console, helper_console, leaky_console, corrupt_console)
+
+    attempts: list[tuple[str, TestClient, str, str, dict]] = [
+        ("ruta desconocida", api_client, "GET", "/api/v1/no-existe", {}),
+        ("metodo no admitido", api_client, "GET", "/api/v1/simulation", {}),
+        (
+            "host ajeno",
+            api_client,
+            "GET",
+            "/api/v1/system/health",
+            {"headers": {"host": "attacker.example"}},
+        ),
+        ("mutación sin sesión", api_client, "POST", "/api/v1/simulation", {"json": {}}),
+        (
+            "mutación sin origen",
+            api_client,
+            "POST",
+            "/api/v1/simulation",
+            {
+                "json": {},
+                "headers": {
+                    "x-aigate-csrf": api_headers["x-aigate-csrf"],
+                    "cookie": api_headers["cookie"],
+                },
+            },
+        ),
+        (
+            "csrf ajeno",
+            api_client,
+            "POST",
+            "/api/v1/simulation",
+            {"json": {}, "headers": {**api_headers, "x-aigate-csrf": "0" * 64}},
+        ),
+        ("revisión desconocida", api_client, "GET", "/api/v1/revisions/r9999", {}),
+        ("operación desconocida", api_client, "GET", "/api/v1/operations/" + "0" * 20, {}),
+        (
+            "confirmación malformada",
+            api_client,
+            "POST",
+            "/api/v1/enforcement/confirm",
+            {"json": {"confirmation_id": "x"}, "headers": api_headers},
+        ),
+        (
+            "cuerpo no JSON",
+            api_client,
+            "POST",
+            "/api/v1/rules/validate",
+            {"content": b"no es json", "headers": api_headers},
+        ),
+        (
+            "fuente desconocida",
+            api_client,
+            "POST",
+            "/api/v1/traffic/monitor",
+            {"json": {"source_id": "fixture:no-existe.json"}, "headers": api_headers},
+        ),
+        (
+            "subida de tipo erróneo",
+            api_client,
+            "POST",
+            "/api/v1/sources/upload",
+            {
+                "files": {"file": ("model.joblib", b"\x80\x04", "application/octet-stream")},
+                "headers": api_headers,
+            },
+        ),
+        (
+            "cuerpo declarado excesivo",
+            api_client,
+            "POST",
+            "/api/v1/simulation",
+            {
+                "content": b"{" + b" " * (MAX_BODY_BYTES + 1) + b"}",
+                "headers": {**api_headers, "content-type": "application/json"},
+            },
+        ),
+        ("estado del helper", helper_client, "GET", "/api/v1/enforcement/status", {}),
+        (
+            "refresco del helper",
+            helper_client,
+            "POST",
+            "/api/v1/enforcement/status/refresh",
+            {"headers": helper_headers},
+        ),
+        (
+            "preparar apply sin revisión",
+            helper_client,
+            "POST",
+            "/api/v1/enforcement/prepare",
+            {"json": {"kind": "apply"}, "headers": helper_headers},
+        ),
+        (
+            "confirmar sin preparar",
+            helper_client,
+            "POST",
+            "/api/v1/enforcement/confirm",
+            {"json": {"confirmation_id": "0" * 20}, "headers": helper_headers},
+        ),
+        (
+            "resolver operación desconocida",
+            helper_client,
+            "POST",
+            "/api/v1/operations/" + "0" * 20 + "/resolve",
+            {"headers": helper_headers},
+        ),
+        (
+            "verificación sin agente",
+            helper_client,
+            "POST",
+            "/api/v1/verification",
+            {"headers": helper_headers},
+        ),
+        ("estado sin agente", leaky, "GET", "/api/v1/enforcement/status", {}),
+        (
+            "refresco sin agente",
+            leaky,
+            "POST",
+            "/api/v1/enforcement/status/refresh",
+            {"headers": leaky_headers},
+        ),
+        (
+            "preparar sin agente",
+            leaky,
+            "POST",
+            "/api/v1/enforcement/prepare",
+            {"json": {"kind": "cleanup"}, "headers": leaky_headers},
+        ),
+        ("almacén corrupto: revisiones", corrupt, "GET", "/api/v1/revisions", {}),
+        ("almacén corrupto: borrador", corrupt, "GET", "/api/v1/rules/draft", {}),
+        ("almacén corrupto: revisión", corrupt, "GET", "/api/v1/revisions/r0001", {}),
+    ]
+
+    errors = 0
+    for label, client, method, path, kwargs in attempts:
+        response = client.request(method, path, **kwargs)
+        assert _leaks(response.text, roots) == [], (label, response.text)
+        if response.status_code >= 400:
+            errors += 1
+            assert response.json()["error"]["code"], (label, response.text)
+
+    assert errors >= 18, f"solo {errors} respuestas de error alcanzadas: el barrido no cubre"

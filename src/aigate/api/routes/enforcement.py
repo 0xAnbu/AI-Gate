@@ -19,6 +19,9 @@ las estructuras privilegiadas que las producen.
 
 from __future__ import annotations
 
+import json
+import logging
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from fastapi import APIRouter, Path, Query, Request
@@ -26,12 +29,15 @@ from pydantic import BaseModel, Field
 
 from aigate.api.domain_errors import guard, not_found
 from aigate.api.errors import VERIFICATION_UNAVAILABLE, ApiError
+from aigate.api.redaction import publishable
 from aigate.application.services import verification as verification_service
 from aigate.application.services.operations import (
     ConfirmationError,
     describe_confirmation,
     describe_operation,
 )
+
+logger = logging.getLogger("aigate.api")
 
 router = APIRouter(tags=["enforcement"])
 
@@ -57,10 +63,190 @@ def _console(request: Request):
     return request.app.state.console
 
 
+#: Vocabulario cerrado de causas publicables del estado del helper. Un código que no esté
+#: aquí se publica como ``helper_rejected``: el contrato no reenvía vocabulario ajeno (y el
+#: texto del helper puede llevar rutas del namespace o el token de concurrencia).
+STATUS_REASONS: dict[str, str] = {
+    "helper_unavailable": "El helper de aplicación no está disponible ahora.",
+    "helper_missing": "El helper de aplicación no está instalado o no se puede ejecutar.",
+    "sudo_denied": "El helper no admite la elevación configurada en esta instalación.",
+    "transport_timeout": "El helper no respondió a tiempo: el resultado es desconocido.",
+    "invalid_response": "El helper devolvió una respuesta fuera del protocolo.",
+    "namespace_unavailable": "El namespace del laboratorio no está disponible.",
+    "agent_record_missing": "No hay agente de laboratorio registrado en esta instalación.",
+    "agent_process_missing": "El agente de laboratorio registrado ya no está en ejecución.",
+    "unreadable_record": "El registro del agente de laboratorio no se puede leer.",
+    "helper_rejected": (
+        "El helper rechazó la consulta; el detalle queda en el registro del servidor."
+    ),
+    "internal": "El estado no se pudo consultar; el detalle queda en el registro del servidor.",
+}
+
+#: Códigos del helper que se traducen al vocabulario; el resto es ``helper_rejected``.
+_HELPER_ERRORS = {
+    "scope_netns_missing": "namespace_unavailable",
+    "namespace_missing": "namespace_unavailable",
+}
+
+#: Sustituto de un detalle de comprobación que no se puede publicar.
+HIDDEN_DETAIL = "detalle reservado al registro del servidor"
+
+
+def _reason(code: str | None) -> dict[str, str] | None:
+    """Causa publicable: código del vocabulario y su mensaje curado."""
+    if not code:
+        return None
+    known = code if code in STATUS_REASONS else "helper_rejected"
+    return {"code": known, "message": STATUS_REASONS[known]}
+
+
+def _record_reason(raw: Any) -> dict[str, str] | None:
+    """Causa de un registro del diario, a partir de su código (``code: texto``)."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    return _reason(raw.split(":", 1)[0].strip())
+
+
+def _agent_reason(console) -> dict[str, str] | None:
+    """Qué falta del agente de laboratorio, **observado aquí**, no leído del error."""
+    info = console.cfg.lab().agent_info
+    try:
+        if not info.is_file():
+            return _reason("agent_record_missing")
+        json.loads(info.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return _reason("unreadable_record")
+    return _reason("agent_process_missing")
+
+
+def _identity(console, identity: Any) -> dict[str, Any]:
+    """Identidad del agente sin el texto del error (que arrastra la ruta del registro)."""
+    data = identity if isinstance(identity, Mapping) else {}
+    if data.get("ok"):
+        process = data.get("process") or {}
+        return {
+            "ok": True,
+            "process": {"pid": process.get("pid"), "starttime": process.get("starttime")},
+        }
+    return {"ok": False, "reason": _agent_reason(console)}
+
+
+def _effective(value: Any) -> dict[str, Any] | None:
+    """Revisión efectiva publicable: se descarta el plan (entradas del motor)."""
+    if not isinstance(value, Mapping):
+        return None
+    return {"revision": value.get("revision"), "digest": value.get("digest")}
+
+
+def _response(response: Any) -> dict[str, Any] | None:
+    """Estado del helper acotado: sin token, sin namespace crudo y sin texto de error."""
+    if not isinstance(response, Mapping) or not response:
+        return None
+    current = response.get("current") or {}
+    token = current.get("token") or {}
+    namespace = response.get("namespace") or {}
+    return {
+        "ok": bool(response.get("ok")),
+        "helper_version": response.get("helper_version"),
+        "scope_verified": bool(response.get("scope_verified")),
+        "kernel_consistent": response.get("kernel_consistent"),
+        "namespace": namespace.get("scope_id"),
+        "generation": current.get("generation"),
+        # La época del token identifica la generación observada; su valor y su digest no salen.
+        "epoch": token.get("epoch"),
+        "binding": (current.get("binding") or {}).get("netns_id"),
+        "effective": _effective(current.get("effective")),
+        "pending": current.get("pending"),
+        "recovery": _reason((current.get("recovery") or {}).get("code")),
+        "error": _reason(
+            _HELPER_ERRORS.get((response.get("error") or {}).get("code"), "helper_rejected")
+        )
+        if response.get("error")
+        else None,
+    }
+
+
+def _record(console, record: Any) -> dict[str, Any] | None:
+    """Último estado consultado, publicado sin texto crudo ni credenciales."""
+    if not isinstance(record, Mapping) or not record:
+        return None
+    return {
+        "at": record.get("at"),
+        "identity": _identity(console, record.get("identity")),
+        "reason": _record_reason(record.get("error")),
+        "response": _response(record.get("response")),
+    }
+
+
+def _check(item: Mapping[str, Any]) -> dict[str, Any]:
+    """Comprobación previa: nombre, veredicto y detalle solo si es publicable."""
+    detail = item.get("detail")
+    text = detail if isinstance(detail, str) else ("" if detail is None else str(detail))
+    return {
+        "check": str(item.get("check", "")),
+        "ok": bool(item.get("ok")),
+        "detail": text if publishable(text) else HIDDEN_DETAIL,
+    }
+
+
+def _correlation(value: Any) -> dict[str, Any]:
+    """Correlación con la revisión efectiva, con la etiqueta filtrada."""
+    data = value if isinstance(value, Mapping) else {}
+    label = data.get("label")
+    return {
+        "state": data.get("state"),
+        "label": label if isinstance(label, str) and publishable(label) else HIDDEN_DETAIL,
+        "epoch": data.get("epoch"),
+        "generation": data.get("generation"),
+        "binding": data.get("binding"),
+        "namespace": data.get("namespace"),
+        "agent": data.get("agent"),
+        "effective": _effective(data.get("effective")),
+        "store_digest": data.get("store_digest"),
+    }
+
+
+def _payload(value: Any) -> Any:
+    """Carga útil opaca (plan, previsualización): solo se publica si no filtra nada."""
+    if value is None:
+        return None
+    dumped = json.dumps(value, ensure_ascii=False, default=str)
+    return value if publishable(dumped) else None
+
+
+def _operation(operation: Mapping[str, Any]) -> dict[str, Any]:
+    """Operación publicable: el error del helper llega como código, nunca como texto."""
+    return {
+        **operation,
+        "error": _reason("helper_rejected") if operation.get("error") else None,
+        "result": _payload(operation.get("result")),
+    }
+
+
+def _confirmation(confirmation: Mapping[str, Any]) -> dict[str, Any]:
+    """Confirmación publicable: el contexto opaco se publica solo si no filtra nada."""
+    return {
+        **confirmation,
+        "preview": _payload(confirmation.get("preview")),
+        "effective_before": _payload(confirmation.get("effective_before")),
+    }
+
+
 def _status(console) -> dict[str, Any]:
-    """Estado con las operaciones sin resolver ya descritas (nunca su petición cruda)."""
+    """Estado publicable: el último conocido, sin texto crudo, rutas ni credenciales.
+
+    ``status_view`` devuelve el registro del diario tal cual (incluye el error del intento
+    con la ruta del registro del agente y la respuesta del helper con su token). Aquí se
+    proyecta a un vocabulario cerrado de causas y a los campos que el operador necesita.
+    """
     view = guard(console.status_view)
-    return {**view, "unresolved": [describe_operation(op) for op in view["unresolved"]]}
+    return {
+        "record": _record(console, view.get("record")),
+        "checks": [_check(item) for item in view.get("checks") or ()],
+        "correlation": _correlation(view.get("correlation")),
+        "apply_ready": bool(view.get("apply_ready")),
+        "unresolved": [_operation(describe_operation(op)) for op in view.get("unresolved") or ()],
+    }
 
 
 @router.get("/enforcement/status")
@@ -81,7 +267,7 @@ def refresh_status(request: Request) -> dict[str, Any]:
 def prepare(request: Request, body: PrepareIn) -> dict[str, Any]:
     """Prepara la petición exacta y la persiste antes de cualquier envío."""
     confirmation = guard(_console(request).prepare, body.kind, body.ref)
-    return {"confirmation": describe_confirmation(confirmation)}
+    return {"confirmation": _confirmation(describe_confirmation(confirmation))}
 
 
 @router.post("/enforcement/confirm")
@@ -89,7 +275,7 @@ def confirm(request: Request, body: ConfirmIn) -> dict[str, Any]:
     """Consume la confirmación y envía una única petición idempotente."""
     console = _console(request)
     operation = guard(console.confirm, body.confirmation_id, body.acknowledge_removal)
-    return {"operation": describe_operation(operation), "status": _status(console)}
+    return {"operation": _operation(describe_operation(operation)), "status": _status(console)}
 
 
 @router.get("/operations")
@@ -100,10 +286,11 @@ def list_operations(
     console = _console(request)
     return {
         "operations": [
-            describe_operation(item) for item in guard(console.journal.operations, limit)
+            _operation(describe_operation(item))
+            for item in guard(console.journal.operations, limit)
         ],
         "unresolved": [
-            describe_operation(item)
+            _operation(describe_operation(item))
             for item in guard(console.journal.unresolved, console.cfg.agent)
         ],
     }
@@ -112,7 +299,7 @@ def list_operations(
 @router.get("/operations/{op_id}")
 def read_operation(request: Request, op_id: str = Path(min_length=1, max_length=64)) -> dict:
     """Una operación del journal, tal como quedó registrada."""
-    return {"operation": describe_operation(_load(_console(request), op_id))}
+    return {"operation": _operation(describe_operation(_load(_console(request), op_id)))}
 
 
 def _load(console, op_id: str) -> dict[str, Any]:
@@ -136,7 +323,7 @@ def resolve_operation(
     """
     console = _console(request)
     operation = guard(console.dispatch, op_id)
-    return {"operation": describe_operation(operation), "status": _status(console)}
+    return {"operation": _operation(describe_operation(operation)), "status": _status(console)}
 
 
 @router.get("/execution/status")
@@ -183,9 +370,11 @@ def run_verification(request: Request) -> dict[str, Any]:
     try:
         evidence = verification_service.run(console)
     except RuntimeError as error:
+        logger.warning("verificación no disponible: %s", error)
         raise ApiError(
             VERIFICATION_UNAVAILABLE,
-            f"No se puede verificar ahora: {error}. Arranca el agente del laboratorio.",
+            "No se puede verificar ahora: falta el agente del laboratorio o su registro. "
+            "Arranca el laboratorio autorizado y vuelve a intentarlo.",
             status=409,
         ) from error
     return {"evidence": evidence}

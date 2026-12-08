@@ -160,7 +160,7 @@ def check_request(
     if not sessions.verify(cookies.get(SESSION_COOKIE), lowered.get(CSRF_HEADER)):
         raise ApiError(
             CSRF_INVALID,
-            "Falta la sesión local o su token. Recarga la consola para renovarla.",
+            "Falta la sesión local o su testigo de seguridad. Recarga la consola para renovarla.",
             status=403,
         )
 
