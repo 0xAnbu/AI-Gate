@@ -36,11 +36,11 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
 from aigate import platform
+from aigate.application.services.operations import now_iso
 from aigate.enforcement.client import EnforcementUnavailable
 from aigate.policy.store import atomic_write_json
 
@@ -97,10 +97,6 @@ class ConfirmationError(RuntimeError):
 
 class OperationInFlight(RuntimeError):
     """Otro hilo o proceso está enviando esta operación ahora mismo."""
-
-
-def now_iso(clock: Callable[[], float] = time.time) -> str:
-    return datetime.fromtimestamp(clock(), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def outcome_of(response: dict[str, Any]) -> str:

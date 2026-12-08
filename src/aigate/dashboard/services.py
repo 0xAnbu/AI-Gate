@@ -27,6 +27,8 @@ from pathlib import Path
 from typing import Any, Final
 
 from aigate import platform
+from aigate.application.services.operations import now_iso
+from aigate.application.services.revisions import ref_identity
 from aigate.enforcement import demo
 from aigate.enforcement.client import (
     EnforcementClient,
@@ -45,9 +47,9 @@ from aigate.execution import IdentityError, backend_support, identity_backend
 from aigate.features.dataset import DatasetError, load_inventory
 from aigate.policy import api
 from aigate.policy.events import Event, EvidenceError, load_events
-from aigate.policy.store import EMPTY, HEAD, PolicyStore, StoreError, rules_digest
+from aigate.policy.store import PolicyStore, StoreError
 
-from .operations import Journal, now_iso
+from .operations import Journal
 
 ROOT: Final = Path(__file__).resolve().parents[3]
 AGENT: Final = demo.AGENT
@@ -384,19 +386,6 @@ def store_upload(cfg: ConsoleConfig, filename: str, data: bytes) -> Source:
 def model_path(cfg: ConsoleConfig, use_model: bool) -> Path | None:
     """Only the fixed E5 bundle directory may be loaded (its trust contract applies)."""
     return cfg.model_dir if use_model else None
-
-
-def ref_identity(store: PolicyStore, ref: str) -> dict[str, Any]:
-    """What a reference resolves to now; used to detect stale results."""
-    if ref == "draft":
-        draft = store.draft()
-        return {"ref": "draft", "version": draft["version"], "digest": rules_digest(draft["rules"])}
-    if ref == EMPTY:
-        return {"ref": EMPTY, "digest": None}
-    label = store.head() if ref == HEAD else ref
-    if label is None:
-        return {"ref": EMPTY, "digest": None}
-    return {"ref": label, "digest": store.revision(label).digest}
 
 
 def monitor(store: PolicyStore, ref: str, loaded: LoadedSource, model: Path | None) -> dict:
