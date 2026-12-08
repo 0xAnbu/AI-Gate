@@ -22,11 +22,21 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: '/system', label: 'Sistema', icon: 'grid' },
   { to: '/trafico', label: 'Tráfico', icon: 'activity' },
+  { to: '/reglas', label: 'Reglas', icon: 'rules' },
+  { to: '/enforcement', label: 'Enforcement', icon: 'shield' },
+  { to: '/execution', label: 'Ejecución', icon: 'network' },
+  { to: '/verification', label: 'Verificación', icon: 'check' },
+  { to: '/history', label: 'Historial', icon: 'log' },
 ];
 
 const VIEW_TITLES: Record<string, string> = {
   '/system': 'Sistema',
   '/trafico': 'Tráfico',
+  '/reglas': 'Reglas y revisiones',
+  '/enforcement': 'Enforcement',
+  '/execution': 'Contexto de ejecución',
+  '/verification': 'Verificación y evidencias',
+  '/history': 'Historial',
 };
 
 const TONE_BY_DOT: Record<CapabilityTone, string | undefined> = {
