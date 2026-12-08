@@ -36,7 +36,6 @@ export function TextInput({
       label={label}
       help={help}
       error={error}
-      hint={required ? 'obligatorio' : undefined}
     >
       <input
         id={fieldId}

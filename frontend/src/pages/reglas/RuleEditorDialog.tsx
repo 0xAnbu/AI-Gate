@@ -2,7 +2,6 @@ import { useState } from 'react';
 
 import { ApiError } from '../../api/errors';
 import type { Rule, RuleInput, RulesSchema } from '../../api/rules';
-import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
 import { Checkbox } from '../../components/ui/Form/Checkbox';
 import { Dialog } from '../../components/ui/Dialog/Dialog';
@@ -14,12 +13,11 @@ import { TextInput } from '../../components/ui/Form/TextInput';
 import { Toggle } from '../../components/ui/Form/Toggle';
 import { SectionTitle } from '../../components/ui/SectionTitle/SectionTitle';
 import { KIND_LABELS, SELECTOR_HELP, fieldErrors } from '../../presentation/rules';
-import styles from './ReglasPage.module.css';
+import styles from './RuleEditorDialog.module.css';
 
 export interface RuleEditorDialogProps {
   /** `null` crea una regla; una regla existente la actualiza. */
   readonly rule: Rule | null;
-  readonly version: number;
   readonly schema: RulesSchema;
   readonly onClose: () => void;
   /** Persiste el cambio; lanza `ApiError` con los errores por campo del contrato. */
@@ -39,19 +37,15 @@ function listOf(value: string): string[] {
 /**
  * Diálogo «Regla del borrador» (`rules.rule_editor`).
  *
- * Formulario por campos —sin YAML ni texto libre estructurado—, con la acción limitada por el
- * tipo de regla que publica el esquema de dominio, los selectores que el motor entiende y el
- * reconocimiento explícito cuando no se declara ninguno. Los errores del contrato se pintan en su
- * campo (`error.fields` → `fieldErrors`), y lo que no se puede atribuir queda arriba. Guardar
- * aquí solo cambia el borrador: no instala nada en la red.
+ * Reproduce el formulario del baseline en su orden exacto: el párrafo de alcance, el campo Tipo
+ * suelto, y dentro de la caja de `st.form` el identificador junto a la acción, la fila
+ * Ámbito — Prioridad — Habilitada (con «Otro agente» bajo el ámbito), el motivo a todo el ancho,
+ * los siete selectores en su rejilla de dos columnas, el reconocimiento de selectores vacíos y el
+ * botón primario alineado a la izquierda. La ayuda de cada campo es la del `help=` del baseline
+ * (un `?` en el extremo de la fila de la etiqueta), nunca un texto de ayuda inventado; el diálogo
+ * se cierra con la ✕ o Escape. Guardar aquí solo cambia el borrador: no instala nada en la red.
  */
-export function RuleEditorDialog({
-  rule,
-  version,
-  schema,
-  onClose,
-  onSubmit,
-}: RuleEditorDialogProps) {
+export function RuleEditorDialog({ rule, schema, onClose, onSubmit }: RuleEditorDialogProps) {
   const adding = rule === null;
   const scope = rule?.scope ?? 'agent:lab-agent';
   const [id, setId] = useState(rule?.id ?? '');
@@ -109,8 +103,6 @@ export function RuleEditorDialog({
     };
   }
 
-  const hasSelector = Object.keys(input().match).length > 0;
-
   async function submit(): Promise<void> {
     setBusy(true);
     setErrors({});
@@ -133,36 +125,18 @@ export function RuleEditorDialog({
   }
 
   return (
-    <Dialog
-      title="Regla del borrador"
-      onClose={onClose}
-      testId="rule-editor"
-      actions={
-        <>
-          <Button
-            variant="primary"
-            onClick={() => void submit()}
-            disabled={busy}
-            testId="ed-submit"
-          >
-            {adding ? 'Añadir al borrador' : 'Guardar cambios en el borrador'}
-          </Button>
-          <Button onClick={onClose}>Cancelar</Button>
-          <span className={styles.muted}>{`versión ${version} del borrador`}</span>
-        </>
-      }
-    >
-      <p className={styles.muted}>
+    <Dialog title="Regla del borrador" onClose={onClose} testId="rule-editor">
+      <p className={styles.intro}>
         Los selectores se combinan con <strong>Y</strong> entre dimensiones y con <strong>O</strong>{' '}
         dentro de una lista; un selector vacío no restringe. Guardar aquí solo cambia el borrador:
         no instala nada en la red.
       </p>
       {errors._general === undefined ? null : (
-        <p className={styles.fieldError} role="alert">
+        <p className={styles.generalError} role="alert">
           {errors._general}
         </p>
       )}
-      <div className={styles.formRow}>
+      <div className={styles.standalone}>
         <Select
           label="Tipo (nivel de precedencia)"
           testId="ed-kind"
@@ -172,145 +146,171 @@ export function RuleEditorDialog({
           help="Precedencia: whitelist → blacklist → determinista → ML → política por defecto. El nivel manda sobre la prioridad (D-041)."
           error={errors.kind}
         />
+      </div>
+      <div className={styles.form} data-testid="rule-form">
+        <div className={styles.cols2}>
+          <TextInput
+            label="Identificador estable"
+            testId="ed-id"
+            value={id}
+            onChange={setId}
+            disabled={!adding}
+            error={errors.id}
+            help="[a-z0-9][a-z0-9._-]{0,63}; único en la revisión."
+          />
+          {chosenActions.length === 1 ? (
+            // `rules.rule_editor`: con una sola acción posible no hay elección que hacer, así que
+            // el campo muestra el valor fijo y queda deshabilitado (`text_input(disabled=True)`).
+            <TextInput
+              label="Acción"
+              testId="ed-action"
+              value={currentAction}
+              onChange={() => undefined}
+              disabled
+              error={errors.action}
+            />
+          ) : (
+            <Select
+              label="Acción"
+              testId="ed-action"
+              value={currentAction}
+              onChange={setAction}
+              options={chosenActions.map((item) => ({ value: item, label: item }))}
+              help="Las reglas ML solo pueden producir ALERT o REVIEW (D-039)."
+              error={errors.action}
+            />
+          )}
+        </div>
+        <div className={styles.cols3}>
+          <div className={styles.scope}>
+            <Radio
+              legend="Ámbito"
+              name="ed-scope"
+              options={[...SCOPE_MODES]}
+              value={scopeMode}
+              onChange={setScopeMode}
+              help="agent:<nombre> se aplica en el namespace acreditado de ese agente; any solo monitoriza (sin punto de aplicación)."
+            />
+            <TextInput
+              label="Otro agente (si «otro»)"
+              testId="ed-scope-other"
+              value={scopeOther}
+              onChange={setScopeOther}
+              error={errors.scope}
+            />
+          </div>
+          <NumberInput
+            label="Prioridad (menor gana dentro del nivel)"
+            testId="ed-priority"
+            value={priority}
+            onChange={setPriority}
+            min={0}
+            max={10000}
+            error={errors.priority}
+          />
+          <Toggle label="Habilitada" checked={enabled} onChange={setEnabled} testId="ed-enabled" />
+        </div>
         <TextInput
-          label="Identificador estable"
-          testId="ed-id"
-          value={id}
-          onChange={setId}
-          disabled={!adding}
-          error={errors.id}
-          required={adding}
-          help="[a-z0-9][a-z0-9._-]{0,63}; único en la revisión."
+          label="Motivo (obligatorio, visible en cada decisión)"
+          testId="ed-reason"
+          value={reason}
+          onChange={setReason}
+          error={errors.reason}
         />
+        <SectionTitle>Selectores</SectionTitle>
+        <div className={styles.cols2}>
+          <TextInput
+            label="Destino IP/CIDR"
+            testId="ed-dst-net"
+            value={dstNet}
+            onChange={setDstNet}
+            help={SELECTOR_HELP.dst_net}
+            placeholder="10.203.7.1, 192.0.2.0/24"
+            error={errors.dst_net}
+          />
+          <TextInput
+            label="Puertos de destino"
+            testId="ed-dst-port"
+            value={dstPort}
+            onChange={setDstPort}
+            help={SELECTOR_HELP.dst_port}
+            placeholder="18080, 9000-9010"
+            error={errors.dst_port}
+          />
+        </div>
+        <div className={styles.cols2}>
+          <MultiSelect
+            label="Protocolo"
+            testId="ed-protocol"
+            options={schema.protocols}
+            values={protocol}
+            onChange={setProtocol}
+            placeholder="cualquiera"
+            help={SELECTOR_HELP.protocol}
+            error={errors.protocol}
+          />
+          <MultiSelect
+            label="Dirección"
+            testId="ed-direction"
+            options={schema.directions}
+            values={direction}
+            onChange={setDirection}
+            placeholder="cualquiera"
+            help={SELECTOR_HELP.direction}
+            error={errors.direction}
+          />
+        </div>
+        <div className={styles.cols2}>
+          <TextInput
+            label="Dominio (SNI o HTTP Host)"
+            testId="ed-domain"
+            value={domain}
+            onChange={setDomain}
+            help={SELECTOR_HELP.domain}
+            placeholder="api.example.com, *.example.org"
+            error={errors.domain}
+          />
+          <MultiSelect
+            label="Categoría"
+            testId="ed-category"
+            options={schema.categories}
+            values={category}
+            onChange={setCategory}
+            placeholder="cualquiera"
+            help={SELECTOR_HELP.category}
+            error={errors.category}
+          />
+        </div>
+        {kind === 'ml' ? (
+          <NumberInput
+            label="Umbral ML de la regla (score ≥)"
+            testId="ed-ml"
+            value={threshold}
+            onChange={setThreshold}
+            min={0}
+            max={1}
+            step={0.05}
+            help={SELECTOR_HELP.ml_score_min}
+            error={errors.ml_score_min}
+          />
+        ) : null}
+        <Checkbox
+          label="Confirmo que, si dejo todos los selectores vacíos, la regla cubre todo su ámbito"
+          checked={acknowledge}
+          onChange={setAcknowledge}
+          testId="ed-ack"
+        />
+        <div className={styles.submit}>
+          <Button
+            variant="primary"
+            onClick={() => void submit()}
+            disabled={busy}
+            testId="ed-submit"
+          >
+            {adding ? 'Añadir al borrador' : 'Guardar cambios en el borrador'}
+          </Button>
+        </div>
       </div>
-      <div className={styles.formRow}>
-        <Select
-          label="Acción"
-          testId="ed-action"
-          value={currentAction}
-          onChange={setAction}
-          options={chosenActions.map((item) => ({ value: item, label: item }))}
-          help="Las reglas ML solo pueden producir ALERT o REVIEW (D-039)."
-          error={errors.action}
-        />
-        <NumberInput
-          label="Prioridad (menor gana dentro del nivel)"
-          value={priority}
-          onChange={setPriority}
-          min={0}
-          max={10000}
-          error={errors.priority}
-        />
-        <Toggle label="Habilitada" checked={enabled} onChange={setEnabled} testId="ed-enabled" />
-      </div>
-      <div className={styles.formRow}>
-        <Radio
-          legend="Ámbito"
-          name="ed-scope"
-          options={[...SCOPE_MODES]}
-          value={scopeMode}
-          onChange={setScopeMode}
-          help="agent:<nombre> se aplica en el namespace acreditado de ese agente; any solo monitoriza (sin punto de aplicación)."
-        />
-        <TextInput
-          label="Otro agente (si «otro»)"
-          value={scopeOther}
-          onChange={setScopeOther}
-          disabled={scopeMode !== 'otro'}
-          error={errors.scope}
-        />
-      </div>
-      <TextInput
-        label="Motivo (obligatorio, visible en cada decisión)"
-        value={reason}
-        onChange={setReason}
-        error={errors.reason}
-        required
-      />
-      <SectionTitle>Selectores</SectionTitle>
-      <div className={styles.formRow}>
-        <TextInput
-          label="Destino IP/CIDR"
-          value={dstNet}
-          onChange={setDstNet}
-          help={SELECTOR_HELP.dst_net}
-          placeholder="10.203.7.1, 192.0.2.0/24"
-          error={errors.dst_net}
-        />
-        <TextInput
-          label="Puertos de destino"
-          value={dstPort}
-          onChange={setDstPort}
-          help={SELECTOR_HELP.dst_port}
-          placeholder="18080, 9000-9010"
-          error={errors.dst_port}
-        />
-      </div>
-      <div className={styles.formRow}>
-        <MultiSelect
-          label="Protocolo"
-          options={schema.protocols}
-          values={protocol}
-          onChange={setProtocol}
-          placeholder="cualquiera"
-          help={SELECTOR_HELP.protocol}
-          error={errors.protocol}
-        />
-        <MultiSelect
-          label="Dirección"
-          options={schema.directions}
-          values={direction}
-          onChange={setDirection}
-          placeholder="cualquiera"
-          help={SELECTOR_HELP.direction}
-          error={errors.direction}
-        />
-      </div>
-      <div className={styles.formRow}>
-        <TextInput
-          label="Dominio (SNI o HTTP Host)"
-          value={domain}
-          onChange={setDomain}
-          help={SELECTOR_HELP.domain}
-          placeholder="api.example.com, *.example.org"
-          error={errors.domain}
-        />
-        <MultiSelect
-          label="Categoría"
-          options={schema.categories}
-          values={category}
-          onChange={setCategory}
-          placeholder="cualquiera"
-          help={SELECTOR_HELP.category}
-          error={errors.category}
-        />
-      </div>
-      {kind === 'ml' ? (
-        <NumberInput
-          label="Umbral ML de la regla (score ≥)"
-          value={threshold}
-          onChange={setThreshold}
-          min={0}
-          max={1}
-          step={0.05}
-          help={SELECTOR_HELP.ml_score_min}
-          error={errors.ml_score_min}
-        />
-      ) : null}
-      <Checkbox
-        label="Confirmo que, si dejo todos los selectores vacíos, la regla cubre todo su ámbito"
-        checked={acknowledge}
-        onChange={setAcknowledge}
-        testId="ed-ack"
-      />
-      {hasSelector ? null : (
-        <p className={styles.muted}>
-          <Badge tone="warn" dot={false}>
-            sin selectores
-          </Badge>{' '}
-          La regla cubrirá todo su ámbito: el servidor exige el reconocimiento de arriba.
-        </p>
-      )}
     </Dialog>
   );
 }

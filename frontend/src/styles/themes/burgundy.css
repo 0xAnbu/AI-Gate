@@ -54,6 +54,8 @@
   --color-surface-field: #1b0a10;
   --color-surface-inert: #14060b;
   --color-surface-note: #2a050ea8;
+  /* Caja del formulario de regla (`aigate.css` `[data-testid="stForm"]`). */
+  --color-surface-form: #1a0910a0;
   --color-surface-metric: #460710;
 
   /* ---- Tinta ----------------------------------------------------------- */

@@ -413,7 +413,6 @@ export function ReglasPage() {
         <RuleEditorDialog
           key={dialog.kind === 'edit' ? dialog.rule.id : 'new'}
           rule={dialog.kind === 'edit' ? dialog.rule : null}
-          version={draft?.version ?? 0}
           schema={
             schemaQuery.data ?? {
               kinds: [],

@@ -1,0 +1,65 @@
+/* `rules.rule_editor`: párrafo de alcance, campo Tipo suelto y el resto del formulario dentro de
+ * la caja de `st.form` (`aigate.css` `[data-testid="stForm"]`: borde 1 px #d28da044, radio 12,
+ * relleno 14/16 px, fondo #1a0910a0). */
+
+.intro {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+}
+
+.intro strong {
+  color: var(--color-ink-note);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* El campo Tipo va fuera del formulario y, como todo widget de Streamlit, con 16 px de sangría
+ * sobre el borde del cuerpo; el párrafo de arriba no la lleva. */
+.standalone {
+  padding: 0 16px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  padding: 14px 16px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  background-color: var(--color-surface-form);
+}
+
+/* `st.columns(2)` y `st.columns([1.4, 1, 1])`: dos mitades y la columna del ámbito más ancha. */
+.cols2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.cols3 {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+/* Ámbito y «Otro agente (si «otro»)» comparten la primera columna, uno debajo del otro. */
+.scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  min-width: 0;
+}
+
+.generalError {
+  margin: 0;
+  color: var(--color-block);
+  font-size: var(--font-size-xs-plus);
+}
+
+/* `st.form_submit_button`: ancho natural y alineado a la izquierda, no una barra de acciones. */
+.submit {
+  align-self: flex-start;
+}

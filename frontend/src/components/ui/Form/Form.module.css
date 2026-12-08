@@ -8,10 +8,13 @@
   min-width: 0;
 }
 
+/* `help=` del baseline: el disparador de ayuda queda en el extremo derecho de la fila de la
+ * etiqueta, no pegado al texto. */
 .labelRow {
   display: flex;
   gap: 6px;
   align-items: center;
+  justify-content: space-between;
   min-height: 0;
 }
 

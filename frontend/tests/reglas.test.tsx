@@ -156,6 +156,64 @@ describe('editor de regla', () => {
     expect(within(dialog).getByRole('checkbox')).not.toBeChecked();
   });
 
+  it('respeta el orden de campos del baseline y no añade controles que no existen', async () => {
+    const user = userEvent.setup();
+    stubApi();
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Nueva regla' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Regla del borrador' });
+
+    // Orden del DOM de `rules.rule_editor`: tipo suelto, y en el formulario identificador y acción,
+    // ámbito + otro agente / prioridad / habilitada, motivo, los siete selectores, el
+    // reconocimiento de selectores vacíos y el alta.
+    const order = [
+      'ed-kind',
+      'ed-id',
+      'ed-action',
+      'ed-scope-other',
+      'ed-priority',
+      'ed-enabled',
+      'ed-reason',
+      'ed-dst-net',
+      'ed-dst-port',
+      'ed-protocol',
+      'ed-direction',
+      'ed-domain',
+      'ed-category',
+      'ed-ack',
+      'ed-submit',
+    ];
+    order.slice(1).forEach((id, index) => {
+      const before = within(dialog).getByTestId(order[index] ?? id);
+      const after = within(dialog).getByTestId(id);
+      expect(
+        before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    // El ámbito es un grupo de opciones excluyentes y va en la primera columna de su fila, antes
+    // de «Otro agente (si «otro»)»: el baseline las apila en la misma columna.
+    const action = within(dialog).getByTestId('ed-action');
+    const scopeLegend = within(dialog).getByText('Ámbito');
+    const scopeOther = within(dialog).getByTestId('ed-scope-other');
+    expect(action.compareDocumentPosition(scopeLegend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      scopeLegend.compareDocumentPosition(scopeOther) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Nada de lo que el baseline no tiene en este diálogo: no hay acción de cancelar (se cierra
+    // con la ✕), ni textos de ayuda inventados, ni el chip de selectores vacíos, ni la versión.
+    expect(within(dialog).queryByRole('button', { name: 'Cancelar' })).toBeNull();
+    expect(within(dialog).queryByText(/^versión \d+ del borrador$/)).toBeNull();
+    expect(within(dialog).queryByText('sin selectores')).toBeNull();
+    expect(within(dialog).queryByText('obligatorio')).toBeNull();
+    expect(dialog.querySelector('footer')).toBeNull();
+    // La acción es el valor fijo del tipo (una sola acción posible), no un desplegable de uno.
+    expect(within(dialog).getByTestId('ed-action')).toHaveValue('BLOCK');
+    expect(within(dialog).getByTestId('ed-action')).toBeDisabled();
+  });
+
   it('pinta el error del contrato en su campo y no cierra el diálogo', async () => {
     const user = userEvent.setup();
     stubApi({
@@ -287,7 +345,7 @@ describe('pestaña Historial', () => {
     expect(within(table).getByText('r0002')).toBeInTheDocument();
     expect(within(table).getByText('E9: bloqueo del endpoint de prueba')).toBeInTheDocument();
     expect(within(table).getByText('d61cd88c652bd1a4')).toBeInTheDocument();
-    expect(screen.getByText('Sin diferencias')).toBeInTheDocument();
+    expect(await screen.findByText('Sin diferencias')).toBeInTheDocument();
     expect(screen.getByText('Ninguna operación de red registrada.')).toBeInTheDocument();
     expect(screen.getByText('Sin evidencias.')).toBeInTheDocument();
   });
