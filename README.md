@@ -16,6 +16,8 @@ No es un detector universal de tráfico generado por IA. Es un gateway experimen
 - **Entrega 8 — Consola web:** **validación técnica cerrada** (`E8_DONE`, C01). Tráfico, edición y simulación de reglas, aplicación confirmada, verificación independiente e historial. Evidencia y correspondencia con los commits en [`docs/HANDOFF.md`](docs/HANDOFF.md).
 - **Entrega 9 — Validación integral, demo e instalación:** **implementada y validada** (incluida E9.1 y cgroups v2). Instalación con un comando, demo pública reproducible desde una captura real de laboratorio, análisis de errores del modelo y **identidad del contexto de ejecución** por cgroups v2. Estado real, procedencias y límites en [`docs/VALIDATION.md`](docs/VALIDATION.md); recorrido en [`docs/DEMO.md`](docs/DEMO.md); diseño de la identidad en [`docs/PROCESS_IDENTITY.md`](docs/PROCESS_IDENTITY.md).
 
+- **Refactorización arquitectónica (en curso):** desacoplamiento frontend/backend con React + TypeScript y FastAPI, retirada progresiva de Streamlit y paridad funcional comprobada antes de retirarla. Spec: [#11](https://github.com/0xAnbu/AI-Gate/issues/11); tickets verticales con dependencias: [#12–#28](https://github.com/0xAnbu/AI-Gate/issues/12). Punto de partida y destino de cada funcionalidad en [`docs/refactor/BASELINE.md`](docs/refactor/BASELINE.md) y [`docs/refactor/MIGRATION_MATRIX.md`](docs/refactor/MIGRATION_MATRIX.md); reglas de edición por ámbito en [`AGENTS.md`](AGENTS.md).
+
 **Alcance:** administración local por operador confiable. No hay aislamiento frente a un agente que
 comparta las capacidades del operador; loopback, CORS y XSRF no son autenticación. La identidad
 «Abrigo burdeos» se aprobó para uso local, no para redistribuir texturas ni sus derivados (D-059).
