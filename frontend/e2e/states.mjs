@@ -2,46 +2,11 @@
  * Catálogo de estados del arnés visual: los mismos 11 del protocolo T00, alcanzados por las rutas
  * y los controles de la consola React.
  *
- * Cada estado declara:
- *  - cómo llegar (`run`), con las interacciones equivalentes a las del baseline;
- *  - las regiones enmascaradas, si imprime un valor de reloj (regla §6 del protocolo);
- *  - las comprobaciones **estructurales** que el arnés exige: presencia, ausencia, textos y el
- *    conjunto exacto de columnas. Son las que deciden la aceptación; el porcentaje de píxeles solo
- *    localiza la causa.
+ * Aquí solo se declara **cómo llegar** a cada estado (las interacciones equivalentes a las del
+ * baseline) y qué regiones se enmascaran si el estado imprime un valor de reloj (regla §6 del
+ * protocolo). Lo que el estado debe contener y en qué orden vive en `expectations.mjs`, derivado
+ * del código del baseline: el arnés falla si no se cumple, no lo clasifica a mano.
  */
-
-/** Las 12 columnas del baseline (`traffic.COLUMNS`), en su orden. */
-export const EVENT_COLUMNS = [
-  'Momento (UTC)',
-  'Origen',
-  'Destino',
-  'Proto',
-  'Decisión',
-  'Regla',
-  'Agente / ámbito',
-  'Nombre observado',
-  'Categoría',
-  'Score ML',
-  'Dirección',
-  'Revisión',
-];
-
-export const RULE_COLUMNS = [
-  'Regla y motivo',
-  'Tipo · acción',
-  'Ámbito',
-  'Selectores (Y entre filas)',
-  'Estado',
-];
-
-export const REVISION_COLUMNS = [
-  'Revisión',
-  'Mensaje',
-  'Habilitadas',
-  'Digest',
-  'Restaurada de',
-  'Estado',
-];
 
 async function settle(page) {
   await page.evaluate(() => document.fonts.ready.then(() => document.fonts.status));
@@ -97,9 +62,19 @@ async function openRoute(page, base, route) {
   await settle(page);
 }
 
+/** Espera a que una consulta en vuelo deje de mostrarse: no se fotografía un «Consultando…». */
+async function settledText(page, needle, timeout = 45000) {
+  await page.waitForFunction(
+    (text) => (document.body.textContent ?? '').includes(text),
+    needle,
+    { timeout },
+  );
+  await settle(page);
+}
+
 async function pickFilter(page, key, option) {
   await page.locator(`[data-testid="filter-${key}"]`).click();
-  await page.locator(`[role="option"]`, { hasText: option }).first().click();
+  await page.locator('[role="option"]', { hasText: option }).first().click();
   await page.keyboard.press('Escape');
   await settle(page);
 }
@@ -124,50 +99,17 @@ export const STATES = [
       await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
       await scrollTop(page);
     },
-    checks: {
-      present: [
-        'nav[aria-label="Operaciones"]',
-        '[data-panel="panel-traffic"]',
-        '[data-panel="panel-side-source"]',
-        '[data-panel="panel-policy-summary"]',
-        '[data-panel="panel-events-replay"]',
-        '[data-testid="events-table"]',
-        '[data-testid="detail-event"]',
-        '[data-testid="filter-protocol"]',
-      ],
-      absent: ['[data-testid="rule-editor"]'],
-      text: [
-        'MODO MONITOR',
-        'FIXTURE SINTÉTICO',
-        'CONTEXTO NOT_RUNNING',
-        'LOOPBACK · SIN PRIVILEGIOS',
-        'Conexiones analizadas',
-        'Fuente y modo',
-        'Resumen de decisiones',
-        'Replay histórico',
-        '6 de 6 eventos (filtrados / total)',
-        'Página 1 de 1',
-        'AIGate · AI-aware Network Security Gateway',
-      ],
-      columns: [{ selector: '[data-testid="events-table"]', expected: EVENT_COLUMNS }],
-    },
   },
   {
     id: 'trafico-filtro',
     view: 'trafico',
-    label: 'Tráfico · filtro Protocolo=udp aplicado (chip + pie «3 de 6 eventos»)',
+    label: 'Tráfico · filtro Protocolo=udp aplicado (chip + pie «1 de 6 eventos»)',
     masks: [],
     async run(page, base) {
       await openRoute(page, base, '/');
       await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
       await pickFilter(page, 'protocol', 'udp');
       await scrollTop(page);
-    },
-    checks: {
-      present: ['[data-testid="events-table"]', '[data-testid="filter-protocol"]'],
-      absent: [],
-      text: ['1 de 6 eventos (filtrados / total)', '1 filtrados'],
-      columns: [{ selector: '[data-testid="events-table"]', expected: EVENT_COLUMNS }],
     },
   },
   {
@@ -179,17 +121,6 @@ export const STATES = [
       await openRoute(page, base, '/');
       await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
       await inspectFirstEvent(page);
-    },
-    checks: {
-      present: ['[data-panel="panel-events-detail"]', '[data-testid="trace"]'],
-      absent: [],
-      text: [
-        'Detalle del evento',
-        'Evidencia determinista',
-        'Decisión',
-        'Traducibilidad y aplicación',
-      ],
-      columns: [],
     },
   },
   {
@@ -206,26 +137,21 @@ export const STATES = [
       // La captura del T00 encuadra este estado con el panel 42 px más arriba que el detalle simple.
       await focusPanel(page, '[data-panel="panel-events-detail"]', 10);
     },
-    checks: {
-      present: ['[data-panel="panel-events-detail"]', '[data-testid="trace"][open]'],
-      absent: [],
-      text: ['Traza de evaluación', 'wl-demo-api'],
-      columns: [],
-    },
   },
   {
     id: 'trafico-ayuda',
+    // El centro de ayuda pertenece a los tutoriales interactivos (E10, ticket T05). Esta entrega
+    // no lo migra: se captura la vista Tráfico con el control de ayuda del shell en su estado
+    // declarado **no disponible** y el informe registra el estado como no implementado por diseño.
     view: 'trafico',
-    label: 'Tráfico · centro de ayuda de tutoriales (superficie no migrada)',
+    label: 'Tráfico · centro de ayuda de tutoriales (no implementado por diseño · T05)',
     masks: [],
     async run(page, base) {
-      // El centro de ayuda pertenece a los tutoriales (E10) y esta entrega no lo implementa: se
-      // captura el estado alcanzable equivalente y el informe lo declara fuera de alcance.
       await openRoute(page, base, '/');
       await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
+      await page.waitForSelector('[data-testid="tour-help"]', { timeout: 30000 });
       await scrollTop(page);
     },
-    checks: { present: ['nav[aria-label="Operaciones"]'], absent: [], text: [], columns: [] },
   },
   {
     id: 'reglas-borrador',
@@ -235,26 +161,8 @@ export const STATES = [
     async run(page, base) {
       await openRoute(page, base, '/reglas');
       await page.waitForSelector('[data-testid="rules-table"]', { timeout: 30000 });
+      await settledText(page, 'Cambios HEAD → borrador');
       await scrollTop(page);
-    },
-    checks: {
-      present: [
-        '[data-panel="panel-rules"]',
-        '[data-panel="panel-side-revisions"]',
-        '[data-panel="panel-policy-validation"]',
-        '[data-testid="rules-table"]',
-      ],
-      absent: ['[data-testid="rule-editor"]'],
-      text: [
-        'BORRADOR v4',
-        'HEAD r0002',
-        'EFECTIVA —',
-        'Reglas del borrador',
-        'Revisiones',
-        'Validación',
-        'REGLAS EN EL BORRADOR',
-      ],
-      columns: [{ selector: '[data-testid="rules-table"]', expected: RULE_COLUMNS }],
     },
   },
   {
@@ -267,19 +175,6 @@ export const STATES = [
       await page.waitForSelector('[data-panel="panel-sim"]', { timeout: 30000 });
       await scrollTop(page);
     },
-    checks: {
-      present: [
-        '[data-panel="panel-sim"]',
-        '[data-testid="sim-run"]',
-        '[data-testid="sim-source"]',
-      ],
-      absent: ['[data-panel="panel-sim-impact"]'],
-      text: [
-        'Simulación del borrador',
-        'Pulsa «Simular borrador» para comparar el borrador con la revisión base.',
-      ],
-      columns: [],
-    },
   },
   {
     id: 'reglas-simulacion-impacto',
@@ -291,20 +186,9 @@ export const STATES = [
       await page.waitForSelector('[data-testid="sim-run"]', { timeout: 30000 });
       await page.locator('[data-testid="sim-run"]').click();
       await page.waitForSelector('[data-testid="sim-summary"]', { timeout: 45000 });
-      await settle(page);
+      await settledText(page, 'Impacto observado sobre los datos');
       // Se ancla el panel de la simulación (el primero del estado), que es lo que encuadra el T00.
       await focusPanel(page, '[data-panel="panel-sim"]', 207);
-    },
-    checks: {
-      present: [
-        '[data-testid="sim-summary"]',
-        '[data-panel="panel-sim-impact"]',
-        '[data-panel="panel-side-plan"]',
-        '[data-testid="plan-table"]',
-      ],
-      absent: [],
-      text: ['Impacto observado sobre los datos', 'Plan de enforcement', 'Sin cambios'],
-      columns: [],
     },
   },
   {
@@ -315,23 +199,8 @@ export const STATES = [
     async run(page, base) {
       await openRoute(page, base, '/reglas?tab=Aplicaci%C3%B3n');
       await page.waitForSelector('[data-panel="panel-apply-ops"]', { timeout: 30000 });
+      await settledText(page, 'Sin verificaciones. Haz una línea base antes de aplicar.');
       await scrollTop(page);
-    },
-    checks: {
-      present: [
-        '[data-panel="panel-apply-ops"]',
-        '[data-panel="panel-apply-status"]',
-        '[data-panel="panel-side-verify"]',
-        '[data-testid="ap-preview"]',
-      ],
-      absent: [],
-      text: [
-        'Aplicación al namespace',
-        'APPLY no disponible: consulta el estado del helper',
-        'Helper y namespace',
-        'Sin consultas todavía: MONITOR y SIMULATE no lo necesitan; APPLY sí.',
-      ],
-      columns: [],
     },
   },
   {
@@ -342,22 +211,10 @@ export const STATES = [
     async run(page, base) {
       await openRoute(page, base, '/reglas?tab=Historial');
       await page.waitForSelector('[data-testid="history-table"]', { timeout: 30000 });
+      // La diferencia entre las dos referencias se pide al servidor: se espera a que resuelva,
+      // porque el baseline fotografía el resultado («Sin diferencias»), no el «Consultando…».
+      await settledText(page, 'Sin diferencias');
       await scrollTop(page);
-    },
-    checks: {
-      present: [
-        '[data-panel="panel-history"]',
-        '[data-testid="history-table"]',
-        '[data-panel="panel-history-ops"]',
-        '[data-panel="panel-events-evidence"]',
-      ],
-      absent: [],
-      text: [
-        'Historial de revisiones',
-        'E9: bloqueo del endpoint de prueba',
-        'Historial de operaciones de red',
-      ],
-      columns: [{ selector: '[data-testid="history-table"]', expected: REVISION_COLUMNS }],
     },
   },
   {
@@ -371,22 +228,6 @@ export const STATES = [
       await page.locator('[data-testid="new-rule"]').click();
       await page.waitForSelector('[data-testid="rule-editor"] [role="dialog"]', { timeout: 30000 });
       await settle(page);
-    },
-    checks: {
-      present: [
-        '[data-testid="rule-editor"] [role="dialog"]',
-        '[data-testid="ed-kind"]',
-        '[data-testid="ed-id"]',
-        '[data-testid="ed-ack"]',
-      ],
-      absent: [],
-      text: [
-        'Regla del borrador',
-        'Identificador estable',
-        'Selectores',
-        'Selectores (Y entre filas)',
-      ],
-      columns: [],
     },
   },
 ];

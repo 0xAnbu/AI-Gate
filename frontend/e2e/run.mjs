@@ -9,14 +9,19 @@
  *     (`python -m aigate.api` sirviendo `dist`) sobre una copia del almacén demo del T00;
  *  2. captura los 11 estados × 4 viewports con las condiciones del protocolo (DPR 1, zoom 100 %,
  *     movimiento reducido, locale es-ES, TZ UTC, Chromium fijado) en `.aigate-evidence/T04/react`;
- *  3. comprueba **estructura** de cada estado (elementos, textos y conjunto exacto de columnas) y
- *     **geometría** (sidebar, cabecera, fila y cabecera de tabla, desbordamiento, solapes);
- *  4. compara píxel a píxel con `/…/T00/visual/<viewport>/<state>.png` y escribe
- *     `diff-report.json` y `diff-report.md` con el porcentaje por estado, las bandas donde difiere
- *     y el veredicto estructural justificado;
- *  5. sale con 1 si una comprobación falla, si falta el veredicto de un estado o si un estado está
- *     clasificado como inaceptable. Las diferencias clasificadas como aceptables no cambian el
- *     código de salida: el motivo va en el informe.
+ *  3. comprueba cada estado contra el manifiesto de `expectations.mjs`, derivado del baseline:
+ *     elementos presentes y ausentes, textos obligatorios, textos y nodos prohibidos, orden de los
+ *     controles, secuencia de etiquetas de un panel y conjunto exacto de columnas. **Cualquier**
+ *     incumplimiento es un fallo del arnés (código ≠ 0);
+ *  4. comprueba la geometría por viewport con el valor esperado y su procedencia en `aigate.css`.
+ *     Una medida fuera del rango es un fallo; una comprobación que no aplica al estado se informa
+ *     como `n/a` y **no** cuenta como correcta;
+ *  5. compara píxel a píxel con `/…/T00/visual/<viewport>/<state>.png` y **mide el piso de ruido
+ *     entre motores de pintado** (la barra lateral, idéntica por construcción) para que el
+ *     porcentaje de cada estado se pueda leer como señal o como rasterización. El porcentaje es
+ *     informativo: no aprueba ni suspende nada;
+ *  6. escribe `manifest.json`, `diff-report.json` y `diff-report.md`, y sale con 1 si algo falla o
+ *     si un estado queda sin expectativas declaradas.
  *
  * No escribe en el directorio del T00 ni toca el árbol del repositorio (PYTHONDONTWRITEBYTECODE,
  * almacén y consola en un directorio temporal).
@@ -27,7 +32,8 @@ import path from 'node:path';
 
 import { chromium } from 'playwright';
 
-import { decodePng, imageStats, pixelDiff, sha256 } from './png.mjs';
+import { QUANTISATION, decodePng, imageStats, pixelDiff, sha256, textureFloor } from './png.mjs';
+import { EXPECTATIONS, GEOMETRY } from './expectations.mjs';
 import {
   BROWSER_ARGS,
   VIEWPORTS,
@@ -45,7 +51,6 @@ const EVIDENCE = '/home/kali/Development/.aigate-evidence/T04';
 const OUT = path.join(EVIDENCE, 'react');
 const BASELINE = '/home/kali/Development/.aigate-evidence/T00/visual';
 const STATE_DIR = '/tmp/aigate-t04-e2e';
-const VERDICTS_FILE = path.join(import.meta.dirname, 'verdicts.json');
 
 const problems = [];
 const structural = [];
@@ -56,47 +61,183 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--viewports') args.viewports = argv[++i].split(',');
     else if (arg === '--only') args.only = argv[++i].split(',');
-    else {
-      problems.push(`argumento desconocido: ${arg}`);
-    }
+    else problems.push(`argumento desconocido: ${arg}`);
   }
   return args;
 }
 
+/**
+ * Comprueba un estado contra su manifiesto.
+ *
+ * Todo se resuelve en una sola visita al DOM (barato) y devuelve la lista de incumplimientos; el
+ * recuento de comprobaciones se publica para que el informe distinga «no comprobado» de «correcto».
+ */
 async function checkStructure(page, state) {
-  const { present = [], absent = [], text = [], columns = [] } = state.checks ?? {};
+  const spec = EXPECTATIONS[state.id];
+  const present = spec.present ?? [];
+  const absent = spec.absent ?? [];
+  const text = spec.text ?? [];
+  const absentText = spec.absentText ?? [];
+  const absentNode = spec.absentNode ?? [];
+  const order = spec.order ?? [];
+  const sequences = spec.sequences ?? [];
+  const columns = spec.columns ?? [];
+  const attributes = spec.attributes ?? [];
+  const fieldOrder = spec.fieldOrder ?? null;
+
   const facts = await page.evaluate(
-    ({ present, absent, text, columns }) => {
-      // `textContent`, no `innerText`: la comparación es sobre el texto escrito en el origen, y
-      // `innerText` devuelve el texto tal como lo pinta CSS (`text-transform: uppercase` incluido).
+    ({ present, absent, text, absentText, absentNode, order, sequences, columns, attributes, fieldOrder }) => {
       const body = document.body.textContent ?? '';
+
+      /** Nombre accesible del control, con el mismo recorrido que usa el navegador. */
+      function accessibleName(node) {
+        const labelledBy = node.getAttribute('aria-labelledby');
+        if (labelledBy !== null && labelledBy !== '') {
+          const target = document.getElementById(labelledBy.split(' ')[0]);
+          if (target !== null) return target.textContent.trim();
+        }
+        if (node.id) {
+          const labelled = document.querySelector(`label[for="${CSS.escape(node.id)}"]`);
+          if (labelled !== null) return labelled.textContent.trim();
+        }
+        const fieldset = node.closest('fieldset');
+        if (fieldset !== null) {
+          const legend = fieldset.querySelector('legend');
+          if (legend !== null) return legend.textContent.trim();
+        }
+        const wrapper = node.closest('label');
+        if (wrapper !== null) return wrapper.textContent.trim();
+        if (node.getAttribute('role') === 'switch') return node.textContent.trim();
+        return (node.getAttribute('aria-label') ?? '').trim();
+      }
+
+      // Nodos cuyo contenido íntegro coincide con un texto prohibido (controles, ayudas o
+      // insignias inventados). Se mira el nodo hoja para no señalar a sus contenedores.
+      const forbidden = absentNode.filter((needle) =>
+        Array.from(document.querySelectorAll('body *')).some(
+          (el) =>
+            el.children.length === 0 && (el.textContent ?? '').trim() === needle,
+        ),
+      );
+
+      const ordered = order.map((selector) => ({
+        selector,
+        node: document.querySelector(selector),
+      }));
+      const orderProblems = [];
+      for (let index = 1; index < ordered.length; index += 1) {
+        const before = ordered[index - 1];
+        const after = ordered[index];
+        if (before.node === null || after.node === null) continue;
+        if ((before.node.compareDocumentPosition(after.node) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) {
+          orderProblems.push(`${after.selector} debe ir después de ${before.selector}`);
+        }
+      }
+
+      const sequenceFacts = sequences.map((entry) => {
+        const scope = document.querySelector(entry.scope);
+        const found =
+          scope === null
+            ? []
+            : Array.from(scope.querySelectorAll(entry.selector)).map((node) =>
+                node.textContent.trim(),
+              );
+        const matches =
+          found.length === entry.expected.length &&
+          found.every((value, index) => value === entry.expected[index]);
+        return { ...entry, found, matches };
+      });
+
+      const columnFacts = columns.map((entry) => {
+        const table = document.querySelector(`${entry.selector} table`);
+        const headers =
+          table === null
+            ? null
+            : Array.from(table.querySelectorAll('thead th')).map((cell) =>
+                cell.textContent.trim(),
+              );
+        const matches =
+          headers !== null &&
+          headers.length === entry.expected.length &&
+          headers.every((header, index) => header === entry.expected[index]);
+        return { selector: entry.selector, matches, headers };
+      });
+
+      const attributeFacts = attributes.map((entry) => {
+        const node = document.querySelector(entry.selector);
+        const value = node === null ? null : node.getAttribute(entry.name);
+        const matches =
+          value !== null &&
+          (entry.equals !== undefined
+            ? value === entry.equals
+            : (value ?? '').includes(entry.contains ?? ''));
+        return { ...entry, value, matches };
+      });
+
+      let fieldFacts = null;
+      if (fieldOrder !== null) {
+        const scope = document.querySelector(fieldOrder.scope);
+        const names = [];
+        if (scope !== null) {
+          for (const node of scope.querySelectorAll(
+            'input, select, textarea, [role="combobox"], [role="switch"]',
+          )) {
+            if (node.type === 'radio') {
+              // Un grupo de opciones excluyentes es un solo campo: la leyenda se repite.
+              if (names[names.length - 1] === accessibleName(node)) continue;
+            }
+            names.push(accessibleName(node));
+          }
+        }
+        const matches =
+          names.length === fieldOrder.expected.length &&
+          names.every((value, index) => value === fieldOrder.expected[index]);
+        fieldFacts = { ...fieldOrder, found: names, matches };
+      }
+
       return {
         missing: present.filter((selector) => document.querySelector(selector) === null),
         unexpected: absent.filter((selector) => document.querySelector(selector) !== null),
         missingText: text.filter((needle) => !body.includes(needle)),
-        columns: columns.map((entry) => {
-          const table = document.querySelector(`${entry.selector} table`);
-          const headers =
-            table === null
-              ? null
-              : Array.from(table.querySelectorAll('thead th')).map((cell) =>
-                  cell.textContent.trim(),
-                );
-          const matches =
-            headers !== null &&
-            headers.length === entry.expected.length &&
-            headers.every((header, index) => header === entry.expected[index]);
-          return { selector: entry.selector, matches, headers };
-        }),
+        unexpectedText: absentText.filter((needle) => body.includes(needle)),
+        forbidden,
+        orderProblems,
+        sequenceFacts,
+        columnFacts,
+        attributeFacts,
+        fieldFacts,
       };
     },
-    { present, absent, text, columns },
+    {
+      present,
+      absent,
+      text,
+      absentText,
+      absentNode,
+      order,
+      sequences,
+      columns,
+      attributes,
+      fieldOrder,
+    },
   );
+
   const failures = [
     ...facts.missing.map((selector) => `falta ${selector}`),
-    ...facts.unexpected.map((selector) => `no esperado ${selector}`),
+    ...facts.unexpected.map((selector) => `no debería existir ${selector}`),
     ...facts.missingText.map((needle) => `falta el texto «${needle}»`),
-    ...facts.columns
+    ...facts.unexpectedText.map((needle) => `no debería aparecer el texto «${needle}»`),
+    ...facts.forbidden.map((needle) => `no debería existir el nodo «${needle}»`),
+    ...facts.orderProblems,
+    ...facts.sequenceFacts
+      .filter((entry) => !entry.matches)
+      .map(
+        (entry) =>
+          `orden de ${entry.selector} en ${entry.scope}: ${JSON.stringify(entry.found)} ≠ ${JSON.stringify(
+            entry.expected,
+          )}`,
+      ),
+    ...facts.columnFacts
       .filter((entry) => !entry.matches)
       .map(
         (entry) =>
@@ -104,17 +245,51 @@ async function checkStructure(page, state) {
             columns.find((item) => item.selector === entry.selector)?.expected,
           )}`,
       ),
+    ...facts.attributeFacts
+      .filter((entry) => !entry.matches)
+      .map(
+        (entry) =>
+          `${entry.selector}[${entry.name}] = ${JSON.stringify(entry.value)} (esperado ${
+            entry.equals ?? `que contenga «${entry.contains}»`
+          })`,
+      ),
+    ...(facts.fieldFacts !== null && !facts.fieldFacts.matches
+      ? [
+          `orden de campos en ${facts.fieldFacts.scope}: ${JSON.stringify(
+            facts.fieldFacts.found,
+          )} ≠ ${JSON.stringify(facts.fieldFacts.expected)}`,
+        ]
+      : []),
   ];
-  structural.push({ state: state.id, failures, columns: facts.columns });
+
+  const checks =
+    present.length +
+    absent.length +
+    text.length +
+    absentText.length +
+    absentNode.length +
+    order.length +
+    sequences.length +
+    columns.length +
+    attributes.length +
+    (fieldOrder === null ? 0 : 1);
+
+  structural.push({
+    state: state.id,
+    status: spec.status,
+    checks,
+    viewport: page.viewportSize()?.width,
+    failures,
+  });
   return failures;
 }
 
 /**
  * Geometría y colisiones.
  *
- * Las medidas vienen del V11 del baseline (sidebar 238/204, cabecera 62, fila 58, cabecera de
- * tabla 32). A ≤1180 px la cabecera crece en dos filas por diseño, así que su altura solo se exige
- * a partir de 1280 px.
+ * Cada fila del informe declara si **aplica** al estado; las que no aplican se publican como `n/a`
+ * y no cuentan como correctas. Los valores esperados y su procedencia están en `GEOMETRY`
+ * (`aigate.css:136`, `:529` y `:536`).
  */
 async function checkGeometry(page, viewport) {
   const facts = await page.evaluate(() => {
@@ -134,22 +309,23 @@ async function checkGeometry(page, viewport) {
     const sidebar = document.querySelector('aside');
     const topbar = main === null ? null : main.querySelector(':scope > header');
     const chips = topbar === null ? [] : Array.from(topbar.querySelectorAll('span'));
-    // Solo las tablas de columnas fijas: la de reglas envuelve texto y su alto es del contenido.
-    const table =
-      document.querySelector('[data-testid="events-table"] table') ??
-      document.querySelector('[data-testid="history-table"] table');
+    const table = document.querySelector('[data-testid="events-table"] table');
     const rows = table === null ? [] : Array.from(table.querySelectorAll('tbody tr'));
     const hero = document.querySelector('main section');
     const metrics = document.querySelectorAll('main article');
     const fixed = Array.from(document.querySelectorAll('body *')).filter((node) => {
       const style = getComputedStyle(node);
-      return style.position === 'fixed' && node.getBoundingClientRect().width > 0;
+      if (style.position !== 'fixed' || node.getBoundingClientRect().width === 0) return false;
+      // El velo de un diálogo modal es una capa prevista (contiene el propio diálogo); el resto de
+      // elementos fijos no lo está.
+      return node.querySelector('[role="dialog"]') === null;
     });
     return {
       sidebar: box(sidebar),
       main: box(main),
       topbar: box(topbar),
       hero: box(hero),
+      hasTable: table !== null,
       chipOverflow:
         topbar === null
           ? []
@@ -178,56 +354,93 @@ async function checkGeometry(page, viewport) {
       fixed: fixed.map((node) => ({
         tag: node.tagName,
         class: String(node.className),
+        testId: node.getAttribute('data-testid'),
         box: box(node),
       })),
     };
   });
 
+  const expected = GEOMETRY[viewport.name];
   const failures = [];
-  const expectWidth = viewport.width >= 1181 ? 238 : 204;
-  if (facts.sidebar === null) failures.push('no hay menú lateral');
-  else if (Math.abs(facts.sidebar.width - expectWidth) > 0.5) {
-    failures.push(`sidebar ${facts.sidebar.width} px ≠ ${expectWidth} px`);
+  if (expected === undefined) {
+    failures.push(`viewport sin geometría esperada declarada: ${viewport.name}`);
+    return { facts, failures, rows: [] };
   }
-  if (facts.main === null) failures.push('no hay contenido principal');
-  else if (facts.sidebar !== null && facts.main.left < facts.sidebar.right - 0.5) {
-    failures.push(
-      `el contenido se solapa con el menú (${facts.main.left} < ${facts.sidebar.right})`,
-    );
-  }
-  if (facts.topbar === null) failures.push('no hay cabecera de vista');
-  else if (viewport.width >= 1280 && Math.abs(facts.topbar.height - 62) > 0.5) {
-    failures.push(`cabecera ${facts.topbar.height} px ≠ 62 px`);
-  }
-  if (facts.chipOverflow.length > 0)
-    failures.push(`chips fuera de la cabecera: ${facts.chipOverflow.join(', ')}`);
-  if (facts.scrollWidth > facts.innerWidth + 1) {
-    failures.push(`desbordamiento horizontal: ${facts.scrollWidth} > ${facts.innerWidth}`);
-  }
-  if (facts.hero !== null && facts.hero.height < 150) {
-    failures.push(`hero ${facts.hero.height} px < 150 px`);
-  }
-  if (facts.metricMinHeight !== null && facts.metricMinHeight < 133) {
-    failures.push(`tarjeta de métrica ${facts.metricMinHeight} px < 133 px`);
-  }
-  if (facts.table.row !== null) {
-    // V11 mide 58/32 px a partir de 1280; a ≤1180 el baseline reduce el relleno de celda (9/8 px)
-    // y la fila baja a ~54 px con la cabecera en ~30 px.
-    const expectedRow = viewport.width >= 1280 ? 58 : 56;
-    const expectedHead = viewport.width >= 1280 ? 32 : 30;
-    if (Math.abs(facts.table.row.height - expectedRow) > 2) {
-      failures.push(`fila de tabla ${facts.table.row.height} px ≠ ${expectedRow} px`);
-    }
-    if (facts.table.head !== null && Math.abs(facts.table.head.height - expectedHead) > 2) {
-      failures.push(`cabecera de tabla ${facts.table.head.height} px ≠ ${expectedHead} px`);
-    }
-  }
-  for (const node of facts.fixed) {
-    if (facts.main !== null && node.box.right > facts.main.left + 0.5 && node.tag !== 'ASIDE') {
-      failures.push(`elemento fijo ${node.tag} solapa el contenido`);
-    }
-  }
-  return { facts, failures };
+
+  const rows = [];
+  const push = (name, applicable, detail, ok) => {
+    rows.push({ name, status: applicable ? (ok ? 'ok' : 'FALLA') : 'n/a', detail, ok });
+    if (applicable && !ok) failures.push(`${name}: ${detail}`);
+  };
+
+  push(
+    `sidebar ${expected.sidebar} px`,
+    true,
+    `${facts.sidebar?.width ?? '—'} px`,
+    facts.sidebar !== null && Math.abs(facts.sidebar.width - expected.sidebar) <= expected.tolerance,
+  );
+  push(
+    `cabecera ${expected.topbar} px`,
+    true,
+    `${facts.topbar?.height ?? '—'} px (esperado ${expected.topbar} ± ${expected.tolerance})`,
+    facts.topbar !== null &&
+      Math.abs(facts.topbar.height - expected.topbar) <= expected.tolerance,
+  );
+  push(
+    `fila ${expected.row} px / th ${expected.head} px`,
+    facts.hasTable,
+    facts.hasTable
+      ? `fila ${facts.table.row?.height ?? '—'} · th ${facts.table.head?.height ?? '—'}`
+      : 'este estado no pinta la tabla de eventos',
+    facts.hasTable &&
+      facts.table.row !== null &&
+      Math.abs(facts.table.row.height - expected.row) <= expected.rowTolerance &&
+      (facts.table.head === null ||
+        Math.abs(facts.table.head.height - expected.head) <= expected.rowTolerance),
+  );
+  push(
+    'sin desbordamiento horizontal',
+    true,
+    `${facts.scrollWidth} ≤ ${facts.innerWidth + 1}`,
+    facts.scrollWidth <= facts.innerWidth + 1,
+  );
+  push(
+    'sin solape del menú con el contenido',
+    true,
+    facts.sidebar === null || facts.main === null
+      ? 'no hay menú o contenido'
+      : `${facts.main.left} ≥ ${facts.sidebar.right}`,
+    facts.sidebar !== null &&
+      facts.main !== null &&
+      facts.main.left >= facts.sidebar.right - 0.5,
+  );
+  // El botón de ayuda contextual es `position: fixed` en el baseline (`.tour-help`); el resto de
+  // elementos fijos no está previsto y taparía el contenido.
+  const unexpectedFixed = facts.fixed.filter(
+    (node) => node.tag !== 'ASIDE' && node.testId !== 'tour-help',
+  );
+  push(
+    'sin elementos fijos inesperados sobre el contenido',
+    true,
+    unexpectedFixed.length === 0 ? 'solo la ayuda del shell' : unexpectedFixed.map((n) => n.tag).join(', '),
+    unexpectedFixed.length === 0,
+  );
+  push(
+    'chips dentro del ancho de la cabecera',
+    true,
+    facts.chipOverflow.length === 0 ? 'ok' : facts.chipOverflow.join(', '),
+    facts.chipOverflow.length === 0,
+  );
+  const heroOk = facts.hero === null || facts.hero.height >= 150;
+  const metricOk = facts.metricMinHeight === null || facts.metricMinHeight >= 133;
+  push(
+    'hero ≥150 px y tarjetas ≥133 px',
+    true,
+    `hero ${facts.hero?.height ?? '—'} · métrica ${facts.metricMinHeight ?? '—'}`,
+    heroOk && metricOk,
+  );
+
+  return { facts, failures, rows };
 }
 
 /** Una captura con sus invariantes de protocolo (dimensiones, peso, colores, DPR, zoom, movimiento). */
@@ -297,62 +510,160 @@ async function captureState(page, viewport, state, dir) {
   };
 }
 
-function readVerdicts() {
-  if (!existsSync(VERDICTS_FILE)) return {};
-  return JSON.parse(readFileSync(VERDICTS_FILE, 'utf8'));
-}
+const percent = (share) => (share === undefined ? '—' : (share * 100).toFixed(2));
 
-function reportMarkdown({ shots, diffs, verdicts, geometry, browser }) {
+function reportMarkdown({ shots, diffs, noise, geometry, browser, structural }) {
   const lines = [];
   lines.push('# T04 · slice 2 — diff visual de la consola React frente al baseline (T00)');
   lines.push('');
-  lines.push(`Chromium ${browser} headless · 11 estados × 4 viewports · capturas en \`${OUT}\`.`);
+  lines.push(
+    `Chromium ${browser} headless · 11 estados × 4 viewports · capturas en \`${OUT}\`.`,
+  );
+  lines.push('');
+  lines.push(
+    'El porcentaje de píxeles es **informativo**: la aceptación la decide la estructura y la ' +
+      'geometría contra el manifiesto derivado del baseline (`frontend/e2e/expectations.mjs`). ' +
+      'El **piso de ruido** se mide en la barra lateral, región idéntica por construcción, y con ' +
+      'el mismo desfase vertical que minimiza la diferencia global: lo que difiere ahí es ' +
+      'rasterización entre motores de pintado, no diseño. Un porcentaje cercano al piso no ' +
+      'significa paridad; significa que el número no aporta señal.',
+  );
   lines.push('');
   lines.push('## Por estado y viewport');
   lines.push('');
   lines.push(
-    '| Estado | Viewport | % píxeles distintos | % con desfase vertical óptimo | Desfase | Bandas de mayor diferencia | Veredicto |',
+    '| Estado | Viewport | % píxeles (exacto) | % píxeles (perceptible) | Piso de textura | % con desfase óptimo | Desfase | Bandas de mayor diferencia | Estructura | Geometría |',
   );
-  lines.push('| --- | --- | ---: | ---: | ---: | --- | --- |');
+  lines.push('| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |');
   for (const shot of shots) {
     const diff = diffs.find(
+      (entry) => entry.state === shot.state && entry.viewport === shot.viewport,
+    );
+    const floor = noise.find(
       (entry) => entry.state === shot.state && entry.viewport === shot.viewport,
     );
     const bands = (diff?.worstBands ?? [])
       .map((band) => `y ${band.from}-${band.to}: ${(band.share * 100).toFixed(1)} %`)
       .join(' · ');
-    const verdict = verdicts[shot.state]?.verdict ?? 'sin clasificar';
-    const aligned =
-      diff === undefined || diff.bestShiftShare === undefined
-        ? '—'
-        : (diff.bestShiftShare * 100).toFixed(2);
-    const shift = diff === undefined || diff.bestShift === undefined ? '—' : `${diff.bestShift} px`;
+    const structure = structural.find((entry) => entry.state === shot.state);
+    const geo = geometry.find(
+      (entry) => entry.state === shot.state && entry.viewport === shot.viewport,
+    );
+    const structureCell =
+      structure === undefined
+        ? 'sin expectativas'
+        : structure.failures.length === 0
+          ? `ok (${structure.checks})`
+          : `FALLA (${structure.failures.length})`;
+    const geoCell =
+      geo === undefined
+        ? 'no se mide'
+        : geo.rows.filter((row) => row.status === 'FALLA').length > 0
+          ? 'FALLA'
+          : `ok (${geo.rows.filter((row) => row.status === 'ok').length}, n/a ${geo.rows.filter((row) => row.status === 'n/a').length})`;
     lines.push(
-      `| ${shot.state} | ${shot.viewport} | ${diff === undefined ? '—' : (diff.differShare * 100).toFixed(2)} | ${aligned} | ${shift} | ${bands || '—'} | ${verdict} |`,
+      `| ${shot.state} | ${shot.viewport} | ${percent(diff?.differShare)} | ${percent(diff?.perceptibleShare)} | ${percent(floor?.perceptibleShare)} | ${percent(diff?.bestShiftShare)} | ${diff?.bestShift ?? '—'} px | ${bands || '—'} | ${structureCell} | ${geoCell} |`,
     );
   }
   lines.push('');
-  lines.push('## Veredictos estructurales');
-  lines.push('');
-  const byState = new Map();
-  for (const shot of shots) byState.set(shot.state, true);
-  for (const id of byState.keys()) {
-    const verdict = verdicts[id];
-    lines.push(`### \`${id}\``);
-    lines.push('');
+  const floors = noise.filter((entry) => entry.perceptibleShare !== undefined);
+  if (floors.length > 0) {
     lines.push(
-      verdict === undefined ? 'Sin clasificar.' : `**${verdict.verdict}** · ${verdict.reason}`,
+      'Piso de textura por viewport (banda de la barra lateral que solo contiene textura, con su `y`): ' +
+        [...new Set(floors.map((entry) => entry.viewport))]
+          .map((viewport) => {
+            const values = floors.filter((entry) => entry.viewport === viewport);
+            // Dos extremos: la banda de fondo puro (mínimo) y la que el velo de un diálogo modal
+            // cubre por completo (máximo), que es el coste de componer `backdrop-filter`.
+            const lowest = values.reduce((acc, entry) =>
+              entry.perceptibleShare < acc.perceptibleShare ? entry : acc,
+            );
+            const highest = values.reduce((acc, entry) =>
+              entry.perceptibleShare > acc.perceptibleShare ? entry : acc,
+            );
+            return `${viewport} ${(lowest.perceptibleShare * 100).toFixed(2)} % (y ${lowest.band?.from}-${lowest.band?.to}) … ${(highest.perceptibleShare * 100).toFixed(2)} % con velo modal`;
+          })
+          .join(' · '),
     );
     lines.push('');
   }
+  lines.push('## Estados no implementados por diseño');
+  lines.push('');
+  const designed = [
+    ...new Map(
+      structural
+        .filter((entry) => entry.status === 'not-implemented-by-design')
+        .map((entry) => [entry.state, entry]),
+    ).values(),
+  ];
+  if (designed.length === 0) lines.push('Ninguno.');
+  for (const entry of designed) {
+    const spec = EXPECTATIONS[entry.state];
+    lines.push(
+      `- \`${entry.state}\` — **no implementado por diseño**, ticket ${spec.owner}. ${spec.gapReason ?? ''} ` +
+        'El shell pinta el control en su estado declarado no disponible; este estado no se cuenta ' +
+        'como visualmente aceptable.',
+    );
+  }
+  lines.push('');
+  lines.push('## Comprobaciones estructurales');
+  lines.push(
+    'Cada estado se comprueba en los cuatro viewports; el veredicto es el peor de ellos: un fallo ' +
+      'en un viewport falla el estado.',
+  );
+  lines.push('');
+  const perState = new Map();
+  for (const entry of structural) {
+    const current = perState.get(entry.state);
+    if (current === undefined) {
+      perState.set(entry.state, { ...entry, failures: [...entry.failures] });
+    } else {
+      for (const failure of entry.failures) {
+        const line = `[${entry.viewport} px] ${failure}`;
+        if (!current.failures.includes(line)) current.failures.push(line);
+      }
+    }
+  }
+  for (const entry of perState.values()) {
+    lines.push(`### \`${entry.state}\``);
+    lines.push('');
+    if (entry.status === 'not-implemented-by-design') {
+      lines.push(
+        `No hay superficie migrada que comparar: ${entry.checks} comprobaciones de su manifiesto ` +
+          'acreditan que el shell publica el control en su estado declarado **no disponible** y ' +
+          'que no finge la superficie que pertenece a otro ticket. No se declara aceptable.',
+      );
+    } else {
+      lines.push(
+        entry.failures.length === 0
+          ? `Cumple las ${entry.checks} comprobaciones de su manifiesto (${entry.status}).`
+          : `**Falla** ${entry.failures.length} de ${entry.checks} comprobaciones:\n${entry.failures
+              .map((failure) => `- ${failure}`)
+              .join('\n')}`,
+      );
+    }
+    lines.push('');
+  }
+  lines.push('## Huecos declarados');
+  lines.push('');
+  const gaps = Object.entries(EXPECTATIONS).flatMap(([state, spec]) =>
+    (spec.gaps ?? []).map((gap) => ({ state, ...gap })),
+  );
+  if (gaps.length === 0) lines.push('Ninguno.');
+  for (const gap of gaps) {
+    lines.push(
+      `- \`${gap.state}\` · ${gap.element} — ticket **${gap.owner}**. ${gap.reason} Se exige que el shell lo declare («${gap.declared}»).`,
+    );
+  }
+  lines.push('');
   lines.push('## Comprobaciones de geometría');
   lines.push('');
-  lines.push('| Viewport | Comprobación | Resultado |');
-  lines.push('| --- | --- | --- |');
+  lines.push('| Estado | Viewport | Comprobación | Resultado | Detalle |');
+  lines.push('| --- | --- | --- | --- | --- |');
   for (const entry of geometry) {
-    for (const check of entry.checks) {
+    for (const row of entry.rows) {
       lines.push(
-        `| ${entry.viewport} | ${check.name} | ${check.ok ? 'ok' : 'FALLA'} (${check.detail}) |`,
+        `| ${entry.state} | ${entry.viewport} | ${row.name} | ${row.status} | ${row.detail} |`,
       );
     }
   }
@@ -377,6 +688,7 @@ async function main() {
 
   const shots = [];
   const diffs = [];
+  const noise = [];
   const geometryReport = [];
   let browser;
   let browserVersion = 'desconocida';
@@ -403,66 +715,21 @@ async function main() {
       const pageErrors = [];
       page.on('pageerror', (error) => pageErrors.push(String(error)));
       for (const state of states) {
+        const spec = EXPECTATIONS[state.id];
+        if (spec === undefined) {
+          problems.push(`${viewport.name}/${state.id}: estado sin expectativas declaradas`);
+          continue;
+        }
         log(`${viewport.name} · ${state.id}`);
         await state.run(page, base);
         const structureFailures = await checkStructure(page, state);
         for (const failure of structureFailures) {
-          problems.push(`${viewport.name}/${state.id}: ${failure}`);
+          problems.push(`${viewport.name}/${state.id} (estructura): ${failure}`);
         }
-        if (
-          state.id === 'trafico-default' ||
-          state.id === 'reglas-borrador' ||
-          state.id === 'reglas-historial'
-        ) {
-          const { facts, failures } = await checkGeometry(page, viewport);
-          geometryReport.push({
-            viewport: viewport.name,
-            state: state.id,
-            checks: [
-              {
-                name: 'sidebar 238/204 px',
-                ok: !failures.some((failure) => failure.startsWith('sidebar')),
-                detail: `${facts.sidebar?.width ?? '—'} px`,
-              },
-              {
-                name: 'cabecera 62 px (≥1280)',
-                ok: !failures.some((failure) => failure.startsWith('cabecera')),
-                detail: `${facts.topbar?.height ?? '—'} px`,
-              },
-              {
-                name: 'fila 58 px / cabecera 32 px',
-                ok: !failures.some(
-                  (failure) =>
-                    failure.includes('fila de tabla') || failure.includes('cabecera de tabla'),
-                ),
-                detail: `fila ${facts.table.row?.height ?? '—'} · th ${facts.table.head?.height ?? '—'}`,
-              },
-              {
-                name: 'sin desbordamiento horizontal',
-                ok: facts.scrollWidth <= facts.innerWidth + 1,
-                detail: `${facts.scrollWidth} ≤ ${facts.innerWidth + 1}`,
-              },
-              {
-                name: 'sin solape menú/contenido ni fijos',
-                ok: !failures.some((failure) => failure.includes('solapa')),
-                detail: `${facts.fixed.length} elemento(s) fijo(s)`,
-              },
-              {
-                name: 'chips dentro de la cabecera',
-                ok: facts.chipOverflow.length === 0,
-                detail: facts.chipOverflow.length === 0 ? 'ok' : facts.chipOverflow.join(', '),
-              },
-              {
-                name: 'hero ≥150 px y tarjetas ≥133 px',
-                ok: !failures.some(
-                  (failure) => failure.includes('hero') || failure.includes('métrica'),
-                ),
-                detail: `hero ${facts.hero?.height ?? '—'} · métrica ${facts.metricMinHeight ?? '—'}`,
-              },
-            ],
-          });
-          for (const failure of failures)
-            problems.push(`${viewport.name}/${state.id} (geometría): ${failure}`);
+        const { facts, failures: geometryFailures, rows } = await checkGeometry(page, viewport);
+        geometryReport.push({ viewport: viewport.name, state: state.id, rows });
+        for (const failure of geometryFailures) {
+          problems.push(`${viewport.name}/${state.id} (geometría): ${failure}`);
         }
         const captured = await captureState(page, viewport, state, dir);
         for (const failure of captured.failures) {
@@ -478,11 +745,27 @@ async function main() {
         const baselineFile = path.join(BASELINE, viewport.name, `${state.id}.png`);
         if (existsSync(baselineFile)) {
           const baseline = decodePng(readFileSync(baselineFile));
-          diffs.push({
-            state: state.id,
-            viewport: viewport.name,
-            ...pixelDiff(captured.png, baseline),
-          });
+          if (spec.compare === false) {
+            diffs.push({
+              state: state.id,
+              viewport: viewport.name,
+              comparable: false,
+              reason: `no implementado por diseño (${spec.owner}): no hay superficie del baseline que comparar`,
+              compare: false,
+            });
+          } else {
+            const diff = { state: state.id, viewport: viewport.name, ...pixelDiff(captured.png, baseline) };
+            diffs.push(diff);
+            // Piso de ruido: la barra lateral es idéntica por construcción. Se mide con el mismo
+            // desfase vertical que minimiza la diferencia global, para que el número no mezcle
+            // rasterización con desplazamiento.
+            const sidebarWidth = facts.sidebar?.width ?? 0;
+            noise.push({
+              state: state.id,
+              viewport: viewport.name,
+              ...textureFloor(captured.png, baseline, 0, Math.round(sidebarWidth)),
+            });
+          }
         } else {
           diffs.push({
             state: state.id,
@@ -501,12 +784,12 @@ async function main() {
     rmSync(STATE_DIR, { recursive: true, force: true });
   }
 
-  const verdicts = readVerdicts();
   const manifest = {
     ticket: 'T04',
     slice: 2,
     generated_at_utc: new Date().toISOString(),
     harness: 'frontend/e2e/run.mjs',
+    expectations_file: 'frontend/e2e/expectations.mjs',
     browser: { name: 'chromium', version: browserVersion, headless: true, args: BROWSER_ARGS },
     platform: { os: process.platform, arch: process.arch, node: process.version },
     stack: {
@@ -525,31 +808,57 @@ async function main() {
       screenshot: 'recorte de viewport, PNG sin pérdida, scale=css',
       masks: Object.entries(MASKS).map(([id, spec]) => ({ id, ...spec, color: '#ff00ff' })),
     },
+    expectations: Object.fromEntries(
+      states.map((state) => [state.id, EXPECTATIONS[state.id] ?? null]),
+    ),
     shots,
     diffs,
+    noise,
+    structural,
+    geometry: geometryReport,
     problems,
   };
   writeFileSync(path.join(OUT, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   writeFileSync(
     path.join(OUT, 'diff-report.json'),
-    `${JSON.stringify({ verdicts, diffs, geometry: geometryReport, problems }, null, 2)}\n`,
+    `${JSON.stringify({ diffs, noise, structural, geometry: geometryReport, problems }, null, 2)}\n`,
   );
   writeFileSync(
     path.join(OUT, 'diff-report.md'),
-    reportMarkdown({ shots, diffs, verdicts, geometry: geometryReport, browser: browserVersion }),
+    reportMarkdown({
+      shots,
+      diffs,
+      noise,
+      geometry: geometryReport,
+      browser: browserVersion,
+      structural,
+    }),
   );
 
-  const unacceptable = Object.entries(verdicts).filter(
-    ([, verdict]) => verdict.verdict === 'unacceptable',
-  );
-  const unclassified = STATES.filter((state) => verdicts[state.id] === undefined).map(
-    (state) => state.id,
-  );
-  for (const id of unclassified) problems.push(`estado sin veredicto: ${id}`);
-  for (const [id, verdict] of unacceptable)
-    problems.push(`estado inaceptable: ${id} — ${verdict.reason}`);
+  for (const state of states) {
+    if (EXPECTATIONS[state.id] === undefined) problems.push(`estado sin expectativas: ${state.id}`);
+  }
+  const designed = structural.filter((entry) => entry.status === 'not-implemented-by-design');
+  for (const entry of designed) {
+    const spec = EXPECTATIONS[entry.state];
+    if (spec.owner === undefined) {
+      problems.push(`estado no implementado sin ticket propietario: ${entry.state}`);
+    }
+  }
+  const floorValues = noise
+    .map((entry) => entry.perceptibleShare)
+    .filter((value) => value !== undefined);
 
   log(`${shots.length} capturas · ${diffs.length} comparaciones · ${problems.length} problema(s)`);
+  log(
+    floorValues.length === 0
+      ? 'piso de textura: no medido'
+      : `piso de textura entre motores (banda de la barra lateral sin contenido): ${(
+          Math.min(...floorValues) * 100
+        ).toFixed(2)} % … ${(Math.max(...floorValues) * 100).toFixed(
+          2,
+        )} % con velo modal (${QUANTISATION} niveles de cuantización)`,
+  );
   log(`informe: ${path.join(OUT, 'diff-report.md')}`);
   if (problems.length > 0) {
     for (const problem of problems) log(`  - ${problem}`);
