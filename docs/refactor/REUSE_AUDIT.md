@@ -457,7 +457,7 @@ según el lote B, con la traza por fichero que sigue.
 | `tests/unit/test_application_services.py` | A | Q02 | REUSE_APPROVED | Prohíbe frameworks web en `application/` en proceso limpio | A §2 #46 |
 | `tests/unit/test_architecture_boundaries.py` | A | Q02 | REUSE_APPROVED | Impone por AST una sola lógica, frontera de `api/routes` y ausencia de ciclos | A §2 #47 |
 | `tests/unit/test_dashboard_execution.py` | D | Q07 | REJECT | **9 pruebas** (`grep -c '^def test_'` sobre `1f8e06b`): 8 PARTIAL + 1 LOST (mapeo de estado de ejecución y procedencia `LAB_DEMO`, REG10/S05); restaurar | C §3.3 |
-| `tests/unit/test_dashboard_tour.py` | D | Q07 | REJECT | 12 defs (14 ítems con la parametrización `[1|2|3]`): 1 EQUIVALENT + 3 PARTIAL + **8 LOST**; restaurar | C §3.2 |
+| `tests/unit/test_dashboard_tour.py` | D | Q07 | REJECT | 12 defs (14 ítems con la parametrización `parametrize("level", [1,2,3])`): 1 EQUIVALENT + 3 PARTIAL + **8 LOST**; restaurar | C §3.2 |
 | `tests/unit/test_dashboard_ui.py` | D | Q07 | REJECT | Único smoke AppTest de la app real (3 pruebas/9 aserciones): 2 PARTIAL + 1 LOST (hashes de textura); borrarlo es REG10; restaurar | C §3.1 |
 | `tests/unit/test_operations_behavior.py` | R | Q07 | REUSE_APPROVED | R098: 8/8 aserciones idénticas (solo cambia la ruta de import, también en el subproceso) | C §3.4 |
 | `tests/unit/test_platform_windows.py` | M | F40 | REUSE_WITH_CORRECTIONS | Puerto/loopback reescritos; `test_console_accepts_a_port_outside_the_allowed_range` está mal nombrada (afirma rechazo del puerto 80, exit 2) | C §2 |
@@ -1338,7 +1338,7 @@ git -C … show 1f8e06b:tests/unit/test_dashboard_operations.py| grep -c '^def t
 | Módulo del baseline | Ítems | EQUIVALENT | PARTIAL | LOST | Filas en `batch-c-infra.md` |
 |---|---|---|---|---|---|
 | `tests/unit/test_dashboard_ui.py` (D, 3 defs / 9 aserciones) | 3 | 0 | 2 | **1** (hashes de textura registrados) | §3.1, 3 filas |
-| `tests/unit/test_dashboard_tour.py` (D, 12 defs; 14 ítems con `[1|2|3]`) | 12 | 1 (`ids` únicos) | 3 (`no_problems`, `inventory_covered`, `console_renders`) | **8** | §3.2, 12 filas |
+| `tests/unit/test_dashboard_tour.py` (D, 12 defs; 14 ítems con `parametrize("level", [1,2,3])`) | 12 | 1 (`ids` únicos) | 3 (`no_problems`, `inventory_covered`, `console_renders`) | **8** | §3.2, 12 filas |
 | `tests/unit/test_dashboard_execution.py` (D, 9 defs) | 9 | 0 | 8 | **1** (`demo_source_renders_with_lab_chip`) | §3.3, 9 filas |
 | `test_dashboard_services.py → test_application_behavior.py` (R061) | 12 | 11 | 0 | **1** (`test_html_from_data_is_escaped`) | §3.4 |
 | `test_dashboard_operations.py → test_operations_behavior.py` (R098) | 8 | 8 | 0 | 0 | §3.4 |
@@ -1361,7 +1361,7 @@ Notas de reconciliación, porque el lote C no cuadra consigo mismo:
 2. `test_dashboard_execution.py` tiene **9** `def test_`, no 10 (verificado con `git show`). El
    lote C decía «10 tests» en la cabecera y lista 9 filas.
 3. `test_dashboard_tour.py` tiene 12 defs; la última es `parametrize("level", [1,2,3])`, es decir
-   14 ítems ejecutables. El lote C la cuenta como una fila (`[1|2|3]`): se contabiliza **una vez**
+   14 ítems ejecutables. El lote C la cuenta como una fila (`[1|2|3]` → niveles 1, 2 y 3): se contabiliza **una vez**
    (12 filas) para no inflar el total, y se anota aquí la diferencia.
 4. `test_dashboard_execution.py::test_record_without_support_is_stale_not_verified` aparece como
    «PARTIAL / LOST» en el lote C: se cuenta **PARTIAL** (la aserción de `STALE` sobrevive en el
