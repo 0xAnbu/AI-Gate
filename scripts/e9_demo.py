@@ -866,7 +866,8 @@ def _build_policy(build: Path, events: list[Any]) -> dict[str, Any]:
 
 def _publish_events(events_path: Path) -> dict[str, Any]:
     """Deja los eventos en la bandeja controlada de la consola, nombrados por contenido."""
-    from aigate.dashboard.services import ConsoleConfig, available_sources, store_upload
+    from aigate.application.config import ConsoleConfig
+    from aigate.application.services.sources import available_sources, store_upload
 
     config = ConsoleConfig.from_env()
     source = store_upload(config, EVENTS_NAME, events_path.read_bytes())
@@ -1122,7 +1123,7 @@ def _discard_console_copy(state: dict[str, Any] | None) -> list[str]:
     name = (state or {}).get("console_upload")
     if not isinstance(name, str) or not name:
         return []
-    from aigate.dashboard.services import ConsoleConfig
+    from aigate.application.config import ConsoleConfig
 
     upload = ConsoleConfig.from_env().uploads_dir / name
     if upload.is_file() and hash_file(upload).startswith(upload.stem):

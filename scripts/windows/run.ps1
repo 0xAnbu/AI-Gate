@@ -4,7 +4,7 @@
     Arranca la consola AIGate en loopback (sin privilegios).
 
 .DESCRIPTION
-    Ejecuta ``python -m aigate.dashboard`` con las variables de entorno del servidor: el
+    Ejecuta ``python -m aigate.api`` con las variables de entorno del servidor: el
     directorio de la consola, el transporte del helper (``pipe`` en Windows) y el registro
     de identidad de la ejecución del agente. La consola solo escucha en loopback; las
     operaciones de red siguen exigiendo el helper privilegiado instalado.

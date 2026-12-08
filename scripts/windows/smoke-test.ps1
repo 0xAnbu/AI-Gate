@@ -8,7 +8,7 @@
       1. las capacidades declaradas por ``aigate.platform.capabilities()`` y el transporte
          que elige la configuración de la consola;
       2. ``python -m pytest tests/unit -q``;
-      3. ``python -m aigate.dashboard --help``;
+      3. ``python -m aigate.api --help``;
       4. el arranque de la consola en modo demo (sin helper) y una petición HTTP a loopback.
 
     El estado de la prueba vive en ``%TEMP%\aigate-smoke``: no toca ``var\`` del checkout ni
@@ -65,7 +65,7 @@ function Get-Capabilities {
     $code = @'
 import json
 from aigate import platform
-from aigate.dashboard import services
+from aigate.application import facade as services
 
 config = services.ConsoleConfig.from_env()
 caps = services.capabilities(config)
@@ -118,7 +118,7 @@ try {
     }
 
     Write-Host '== 3/4 ayuda de la consola =='
-    Invoke-Checked $PythonCommand @('-m', 'aigate.dashboard', '--help')
+    Invoke-Checked $PythonCommand @('-m', 'aigate.api', '--help')
 
     if ($SkipServer) {
         Write-Host '== 4/4 arranque en modo demo omitido (-SkipServer) =='
@@ -126,7 +126,7 @@ try {
     else {
         Write-Host "== 4/4 arranque en modo demo (127.0.0.1:$Port) =="
         $server = Start-Process -FilePath $PythonCommand -PassThru -NoNewWindow `
-            -ArgumentList @('-m', 'aigate.dashboard', '--port', "$Port")
+            -ArgumentList @('-m', 'aigate.api', '--port', "$Port")
         try {
             $deadline = (Get-Date).AddSeconds(60)
             $ready = $false

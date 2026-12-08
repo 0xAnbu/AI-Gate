@@ -45,8 +45,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import e7_userns_lab as e7  # noqa: E402
 
-from aigate.dashboard import services, verification  # noqa: E402
-from aigate.dashboard.operations import ConfirmationError  # noqa: E402
+from aigate.application import facade as services  # noqa: E402
+from aigate.application.services import verification  # noqa: E402
+from aigate.application.services.operations import ConfirmationError  # noqa: E402
 from aigate.enforcement import demo  # noqa: E402
 from aigate.enforcement.client import (  # noqa: E402
     EnforcementUnavailable,
@@ -483,7 +484,7 @@ def inner(sock: Path, ready: Path) -> int:
         "AIGATE_POLICY_STORE": str(cfg.store_dir),
     }
     web = subprocess.Popen(
-        [sys.executable, "-m", "aigate.dashboard", "--port", "8501"], cwd=ROOT, env=env
+        [sys.executable, "-m", "aigate.api", "--port", "8501"], cwd=ROOT, env=env
     )
     try:
         deadline = time.monotonic() + 60
