@@ -1,9 +1,12 @@
 """Vista **Reglas**: borrador, whitelist/blacklist, revisiones, simulación, aplicación e historial.
 
-Toda mutación usa :class:`~aigate.policy.store.PolicyStore` con la versión del borrador y la
-revisión que vio el operador (sin sobrescrituras silenciosas) y toda operación de red pasa por
-``Console.prepare`` → confirmación persistida → ``Console.confirm`` (una sola petición por
-confirmación, reenviable sin segunda transición).
+La lógica no vive aquí: :class:`~aigate.application.services.rules.RuleService` es la autoridad
+sobre el almacén (validación, reconocimiento de regla sin selectores, versión del borrador y
+revisión que vio el operador) y :mod:`aigate.application.services.simulation` la de SIMULATE.
+Este módulo es presentación y estado de widgets: lee lo que decide el servicio, lo dibuja y
+reenvía las acciones. Toda operación de red pasa por ``Console.prepare`` → confirmación
+persistida → ``Console.confirm`` (una sola petición por confirmación, reenviable sin segunda
+transición).
 """
 
 from __future__ import annotations
@@ -13,14 +16,9 @@ from typing import Any
 
 import streamlit as st
 
-from aigate.policy import api
-from aigate.policy.rules import (
-    CATEGORIES,
-    PROTOCOLS,
-    RULE_DIRECTIONS,
-    RuleValidationError,
-    parse_rule,
-)
+from aigate.application.services import simulation
+from aigate.application.services.rules import RuleService
+from aigate.policy.rules import RuleValidationError
 from aigate.policy.store import RevisionConflict, StoreError
 
 from . import operations, services, state, theme, verification
@@ -82,12 +80,14 @@ def _field_of(issue_field: str) -> str:
     return name if name in FIELDS else "_general"
 
 
+def _service(cons: Console) -> RuleService:
+    """El almacén con sus garantías; la vista no muta el ``PolicyStore`` por su cuenta."""
+    return RuleService(cons.store)
+
+
 def _status_bits(cons: Console) -> dict[str, Any]:
-    store = cons.store
-    draft = store.draft()
-    status = store.status()
-    view = cons.status_view()
-    return {"draft": draft, "status": status, "view": view}
+    service = _service(cons)
+    return {"draft": service.draft(), "status": service.status(), "view": cons.status_view()}
 
 
 def _network_disabled() -> bool:
@@ -167,24 +167,19 @@ def _field_error(name: str) -> None:
 
 def _submit_rule(cons: Console) -> None:
     data = _editor_data()
-    rule, issues = parse_rule(data)
-    errors: dict[str, list[str]] = {}
-    for issue in issues:
-        errors.setdefault(_field_of(issue.field), []).append(f"{issue.code}: {issue.message}")
-    if rule is not None and rule.match.is_empty() and not st.session_state.get("ed_ack_all"):
-        errors.setdefault("_general", []).append(
-            f"no_selectors: sin selectores la regla cubre todo el ámbito {data['scope']}; "
-            "márcalo explícitamente si es lo que quieres"
-        )
-    st.session_state["ed_errors"] = errors
-    if errors:
-        return
     mode, version = st.session_state["ed_mode"], st.session_state["ed_version"]
+    acknowledge = bool(st.session_state.get("ed_ack_all"))
+    errors: dict[str, list[str]] = {}
+    st.session_state["ed_errors"] = errors
     try:
         if mode == "add":
-            cons.store.add_rule(data, expected_version=version)
+            _service(cons).create(
+                data, expected_version=version, acknowledge_empty_selector=acknowledge
+            )
         else:
-            cons.store.update_rule(data, expected_version=version)
+            _service(cons).update(
+                data["id"], data, expected_version=version, acknowledge_empty_selector=acknowledge
+            )
     except RevisionConflict as error:
         st.session_state["conflict"] = {
             "op": mode,
@@ -210,6 +205,7 @@ def _submit_rule(cons: Console) -> None:
 @st.dialog("Regla del borrador", width="large")
 def rule_editor() -> None:
     cons = state.console()
+    selector_schema = _service(cons).schema()
     adding = st.session_state["ed_mode"] == "add"
     theme.html_block(
         '<p class="muted">Los selectores se combinan con <b>Y</b> entre dimensiones y con '
@@ -288,7 +284,7 @@ def rule_editor() -> None:
             _field_error("dst_port")
         c1.multiselect(
             "Protocolo",
-            list(PROTOCOLS),
+            selector_schema["protocols"],
             key="ed_protocol",
             help=SELECTOR_HELP["protocol"],
             placeholder="cualquiera",
@@ -297,7 +293,7 @@ def rule_editor() -> None:
             _field_error("protocol")
         c2.multiselect(
             "Dirección",
-            list(RULE_DIRECTIONS),
+            selector_schema["directions"],
             key="ed_direction",
             help=SELECTOR_HELP["direction"],
             placeholder="cualquiera",
@@ -314,7 +310,7 @@ def rule_editor() -> None:
             _field_error("domain")
         c2.multiselect(
             "Categoría",
-            list(CATEGORIES),
+            selector_schema["categories"],
             key="ed_category",
             help=SELECTOR_HELP["category"],
             placeholder="cualquiera",
@@ -360,7 +356,7 @@ def delete_dialog(rule_id: str, version: int) -> None:
     )
     if st.button("Eliminar del borrador", type="primary", key="del_confirm"):
         try:
-            cons.store.delete_rule(rule_id, expected_version=version)
+            _service(cons).delete(rule_id, expected_version=version)
         except RevisionConflict as error:
             st.session_state["conflict"] = {
                 "op": "delete",
@@ -378,7 +374,7 @@ def delete_dialog(rule_id: str, version: int) -> None:
 @st.dialog("Guardar revisión")
 def save_dialog(base: str | None, version: int) -> None:
     cons = state.console()
-    diff = cons.store.diff("head", "draft")
+    diff = _service(cons).diff("head", "draft")
     theme.html_block(
         theme.kv(
             [
@@ -403,7 +399,7 @@ def save_dialog(base: str | None, version: int) -> None:
         "Guardar revisión", type="primary", key="save_confirm", disabled=not message.strip()
     ):
         try:
-            result = cons.store.save_draft(
+            result = _service(cons).save(
                 message.strip(), expected_head=base, expected_version=version
             )
         except RevisionConflict as error:
@@ -421,8 +417,8 @@ def save_dialog(base: str | None, version: int) -> None:
                 + "; ".join(f"{i.rule_id}: {i.code} {i.message}" for i in error.issues),
             )
         else:
-            summary = result.to_dict()
-            if result.created:
+            summary = result["revision"]
+            if result["created"]:
                 state.flash(
                     "success",
                     f"Revisión {summary['id']} guardada (digest "
@@ -436,7 +432,7 @@ def save_dialog(base: str | None, version: int) -> None:
 @st.dialog("Restaurar revisión")
 def restore_dialog(revision: str, head: str | None, version: int, pending: bool) -> None:
     cons = state.console()
-    diff = cons.store.diff("draft", revision)
+    diff = _service(cons).diff("draft", revision)
     theme.html_block(
         theme.callout(
             theme.esc(
@@ -468,7 +464,7 @@ def restore_dialog(revision: str, head: str | None, version: int, pending: bool)
     )
     if st.button(f"Restaurar {revision} como revisión nueva", type="primary", key="rs_confirm"):
         try:
-            new = cons.store.restore(revision, expected_head=head, expected_version=version)
+            new = _service(cons).restore(revision, expected_head=head, expected_version=version)
         except RevisionConflict as error:
             st.session_state["conflict"] = {
                 "op": "restore",
@@ -480,7 +476,8 @@ def restore_dialog(revision: str, head: str | None, version: int, pending: bool)
         except StoreError as error:
             state.flash("error", str(error))
         else:
-            state.flash("success", f"{new.id} publicada con las reglas de {revision}.")
+            published = new["revision"]["id"]
+            state.flash("success", f"{published} publicada con las reglas de {revision}.")
         st.rerun()
 
 
@@ -669,7 +666,8 @@ def _conflict_banner(cons: Console) -> None:
     conflict = st.session_state.get("conflict")
     if not conflict:
         return
-    draft = cons.store.draft()
+    service = _service(cons)
+    draft = service.draft()
     with st.container(key="panel-policy-conflict"):
         theme.panel_head("Conflicto de edición", "Tu cambio se conserva; nada se sobrescribió")
         theme.html_block(
@@ -700,9 +698,20 @@ def _conflict_banner(cons: Console) -> None:
             ):
                 try:
                     if current is None:
-                        cons.store.add_rule(conflict["rule"], expected_version=draft["version"])
+                        # El operador ya reconoció el payload al crearlo: se reaplica tal
+                        # cual sobre la versión vigente, sin volver a pedir el reconocimiento.
+                        service.create(
+                            conflict["rule"],
+                            expected_version=draft["version"],
+                            acknowledge_empty_selector=True,
+                        )
                     else:
-                        cons.store.update_rule(conflict["rule"], expected_version=draft["version"])
+                        service.update(
+                            conflict["rule"]["id"],
+                            conflict["rule"],
+                            expected_version=draft["version"],
+                            acknowledge_empty_selector=True,
+                        )
                 except (RevisionConflict, RuleValidationError, StoreError) as error:
                     state.flash("error", str(error))
                 else:
@@ -717,8 +726,9 @@ def _conflict_banner(cons: Console) -> None:
 
 
 def _draft_tab(cons: Console, bits: dict[str, Any]) -> None:
+    service = _service(cons)
     draft, status = bits["draft"], bits["status"]
-    validation = api.run_validate(cons.store, "draft")
+    validation = service.validate_draft()
     left, right = st.columns([1.9, 1])
     with left, st.container(key="panel-rules"):
         theme.panel_head(
@@ -802,7 +812,7 @@ def _draft_tab(cons: Console, bits: dict[str, Any]) -> None:
                 "Deshabilitar" if enabled else "Habilitar", key="r_toggle", use_container_width=True
             ):
                 try:
-                    cons.store.set_enabled(chosen, not enabled, expected_version=draft["version"])
+                    service.set_enabled(chosen, not enabled, expected_version=draft["version"])
                 except RevisionConflict as error:
                     st.session_state["conflict"] = {
                         "op": "enable",
@@ -893,7 +903,7 @@ def _draft_tab(cons: Console, bits: dict[str, Any]) -> None:
                 )
             else:
                 theme.empty("Sin errores ni advertencias de solapamiento.")
-            diff = cons.store.diff("head", "draft")
+            diff = service.diff("head", "draft")
             pending = (
                 [[theme.badge("+", "ok"), theme.esc(r["id"])] for r in diff["added"]]
                 + [[theme.badge("−", "fail"), theme.esc(r["id"])] for r in diff["removed"]]
@@ -921,7 +931,7 @@ def _simulation_tab(cons: Console, bits: dict[str, Any]) -> None:
     # Etiquetas constantes (Streamlit no reetiqueta opciones de un widget con key); la
     # revisión efectiva reconciliada se indica aparte, nunca se sustituye en silencio.
     bases = {"head": "HEAD guardado", "empty": "Vacía (sin reglas)"}
-    bases |= {h["id"]: h["id"] for h in cons.store.history()}
+    bases |= {h["id"]: h["id"] for h in _service(cons).revisions()}
     effective = correlation.get("effective") or {}
     with st.container(key="panel-sim"):
         theme.panel_head(
@@ -961,7 +971,7 @@ def _simulation_tab(cons: Console, bits: dict[str, Any]) -> None:
             )
         if run:
             try:
-                st.session_state["sim"] = services.simulate(cons.store, base, loaded, model_dir)
+                st.session_state["sim"] = simulation.simulate(cons.store, base, loaded, model_dir)
             except (StoreError, ValueError, RuleValidationError) as exc:
                 state.flash("error", f"No se pudo simular: {exc}")
                 st.rerun()
@@ -971,8 +981,8 @@ def _simulation_tab(cons: Console, bits: dict[str, Any]) -> None:
         if not sim:
             theme.empty("Pulsa «Simular borrador» para comparar el borrador con la revisión base.")
             return
-        current = services.simulation_key(cons.store, base, loaded, model_dir)
-        stale = services.stale_reasons(sim, current)
+        current = simulation.simulation_key(cons.store, base, loaded, model_dir)
+        stale = simulation.stale_reasons(sim, current)
         if stale:
             theme.html_block(
                 theme.callout(
@@ -1291,7 +1301,7 @@ def _operations_panel(cons: Console, view: dict[str, Any]) -> None:
                         st.session_state["last_op"] = result["id"]
                         state.flash("info", operations.describe_operation(result)["label"])
                     st.rerun()
-        history = [h["id"] for h in cons.store.history()]
+        history = [h["id"] for h in _service(cons).revisions()]
         if not history:
             theme.empty("No hay revisiones guardadas: guarda el borrador antes de aplicar.")
         else:
@@ -1559,8 +1569,8 @@ def _apply_tab(cons: Console, bits: dict[str, Any]) -> None:
 
 
 def _history_tab(cons: Console, bits: dict[str, Any]) -> None:
-    store = cons.store
-    history = store.history()
+    service = _service(cons)
+    history = service.revisions()
     draft, status = bits["draft"], bits["status"]
     correlation = bits["view"]["correlation"]
     effective = (correlation.get("effective") or {}).get("revision")
@@ -1599,7 +1609,7 @@ def _history_tab(cons: Console, bits: dict[str, Any]) -> None:
                 "Comparar desde", ["empty", *ids], key="d_old", index=min(1, len(ids))
             )
             new = c2.selectbox("hasta", ["draft", *ids], key="d_new")
-            diff = store.diff(old, new)
+            diff = service.diff(old, new)
             rows = (
                 [
                     [theme.badge("+", "ok"), theme.esc(r["id"]), _selectors(r.get("match", {}))]
@@ -1785,7 +1795,7 @@ def render() -> None:
     enabled = [r for r in draft["rules"] if r.get("enabled", True)]
     counts = {k: sum(1 for r in enabled if r["kind"] == k) for k in KIND_LABELS}
     head = status["saved_revision"]
-    head_digest = cons.store.revision(head).digest if head else None
+    head_digest = _service(cons).revision(head)["digest"] if head else None
     correlation = view["correlation"]
     theme.metrics(
         [
