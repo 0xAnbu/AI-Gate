@@ -79,7 +79,7 @@ export function DraftTab({
           subtitle="Precedencia: whitelist → blacklist → determinista → ML → por defecto"
           testId="panel-rules"
         >
-          <div className={styles.row}>
+          <div className={styles.row} data-tour-id="rules-filters">
             <TextInput
               label="Buscar regla, destino o motivo"
               value={query}
@@ -104,6 +104,7 @@ export function DraftTab({
             <>
               <DataTable
                 testId="rules-table"
+                tourId="rules-table"
                 label="Reglas del borrador"
                 columns={[
                   'Regla y motivo',
@@ -215,6 +216,7 @@ export function DraftTab({
           subtitle="Guardada, borrador y efectiva"
           variant="side"
           testId="panel-side-revisions"
+          tourId="revisions-panel"
         >
           <KeyValue
             testId="revisions-summary"
@@ -253,6 +255,7 @@ export function DraftTab({
           title="Validación"
           subtitle="Errores por campo y solapamientos"
           testId="panel-policy-validation"
+          tourId="validation-panel"
         >
           {validation === null ? (
             <LoadingState label="Validando el borrador…" />

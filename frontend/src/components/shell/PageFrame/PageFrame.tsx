@@ -6,6 +6,8 @@ import styles from './PageFrame.module.css';
 export interface PageFrameProps {
   readonly view: string;
   readonly chips?: ReactNode;
+  /** Anclaje semántico del bloque de chips de esta vista (`topbar-chips`, `rules-chips`). */
+  readonly chipsTourId?: string;
   readonly children: ReactNode;
 }
 
@@ -21,15 +23,18 @@ export const TOUR_HELP_UNAVAILABLE =
  * el centro de ayuda depende del motor de tutoriales, que esta entrega no migra, y un estado
  * declarado no se simula.
  */
-export function PageFrame({ view, chips, children }: PageFrameProps) {
+export function PageFrame({ view, chips, chipsTourId, children }: PageFrameProps) {
   return (
     <>
-      <Topbar view={view}>{chips}</Topbar>
+      <Topbar view={view} tourId={chipsTourId}>
+        {chips}
+      </Topbar>
       <div className={styles.stack}>{children}</div>
       <button
         type="button"
         className={styles.help}
         data-testid="tour-help"
+        data-tour-id="tour-help"
         aria-label="Centro de ayuda (no disponible)"
         aria-disabled="true"
         title={TOUR_HELP_UNAVAILABLE}

@@ -6,6 +6,8 @@ export interface TabsProps {
   readonly active: string;
   readonly onSelect: (item: string) => void;
   readonly label: string;
+  /** Anclaje semántico del tutorial (`data-tour-id`). */
+  readonly tourId?: string;
 }
 
 /**
@@ -15,9 +17,9 @@ export interface TabsProps {
  * recarga conserva la pestaña, que es lo que `st.tabs(key="tab", bind="query-params")` garantiza.
  * Las flechas, `Home` y `End` mueven el foco como en un `tablist` real.
  */
-export function Tabs({ items, active, onSelect, label }: TabsProps) {
+export function Tabs({ items, active, onSelect, label, tourId }: TabsProps) {
   return (
-    <div className={styles.tablist} role="tablist" aria-label={label}>
+    <div className={styles.tablist} role="tablist" aria-label={label} data-tour-id={tourId}>
       {items.map((item, index) => (
         <button
           key={item}

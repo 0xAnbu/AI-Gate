@@ -138,6 +138,7 @@ export function EventsPanel({
       subtitle="Unidad: eventos = flujos completados · totales del conjunto completo y filtrado"
       variant="events"
       testId="panel-traffic"
+      tourId="events-panel"
     >
       {error !== null ? <EmptyState title={error} /> : null}
       {error !== null ? null : loading ? (
@@ -148,7 +149,7 @@ export function EventsPanel({
         <EmptyState title="La fuente no contiene eventos." />
       ) : (
         <>
-          <div className={styles.filters}>
+          <div className={styles.filters} data-tour-id="events-filters">
             {FILTER_KEYS.map((key) => (
               <MultiSelect
                 key={key}
@@ -188,6 +189,7 @@ export function EventsPanel({
             <>
               <DataTable
                 testId="events-table"
+                tourId="events-table"
                 label="Eventos y decisiones"
                 columns={COLUMNS}
                 rows={rows.map(decisionRowCells)}
@@ -197,8 +199,18 @@ export function EventsPanel({
                 left={`${shown.length} de ${total} eventos (filtrados / total)`}
                 right={`Página ${page} de ${pages}`}
               />
-              <div className={pages > 1 ? styles.inspector : styles.inspectorWide}>
-                {pages > 1 ? <Pagination page={page} pages={pages} onChange={onPage} /> : null}
+              <div
+                className={pages > 1 ? styles.inspector : styles.inspectorWide}
+                data-tour-id="events-inspector"
+              >
+                {pages > 1 ? (
+                  <Pagination
+                    page={page}
+                    pages={pages}
+                    onChange={onPage}
+                    tourId="events-pagination"
+                  />
+                ) : null}
                 <Select
                   label="Inspeccionar evento"
                   testId="detail-event"

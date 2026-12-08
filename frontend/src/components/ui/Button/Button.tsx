@@ -16,6 +16,8 @@ export interface ButtonProps {
   /** Motivo visible del botón deshabilitado, o del efecto de la acción. */
   readonly title?: string;
   readonly testId?: string;
+  /** Anclaje semántico del tutorial (`data-tour-id`). */
+  readonly tourId?: string;
 }
 
 /**
@@ -34,6 +36,7 @@ export function Button({
   block = false,
   title,
   testId,
+  tourId,
 }: ButtonProps) {
   return (
     <button
@@ -43,6 +46,7 @@ export function Button({
       disabled={disabled}
       title={title}
       data-testid={testId}
+      data-tour-id={tourId}
     >
       {icon === undefined ? null : <Icon name={icon} size={15} />}
       {children}

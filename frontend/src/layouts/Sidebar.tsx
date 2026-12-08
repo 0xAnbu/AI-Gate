@@ -48,7 +48,7 @@ export function Sidebar() {
 
   return (
     <aside className={styles.sidebar}>
-      <div className={styles.brand}>
+      <div className={styles.brand} data-tour-id="sidebar-brand">
         <span className={styles.brandmark}>
           <Icon name="shield" size={18} />
         </span>
@@ -62,7 +62,7 @@ export function Sidebar() {
 
       <p className={styles.navLabel}>Operaciones</p>
 
-      <nav aria-label="Operaciones">
+      <nav aria-label="Operaciones" data-tour-id="sidebar-nav">
         <ul className={styles.navList}>
           {PAGES.map((page) => (
             <li key={page.path}>
@@ -79,7 +79,7 @@ export function Sidebar() {
         </ul>
       </nav>
 
-      <div className={styles.bottom}>
+      <div className={styles.bottom} data-tour-id="sidebar-status">
         <SidebarNode dot={lab.dot} title={lab.title} lines={lab.lines} />
         <SidebarNode dot={platform.dot} title={platform.title} lines={platform.lines} />
         <p className={styles.version}>AIGATE · E8 · LABORATORIO LOCAL</p>

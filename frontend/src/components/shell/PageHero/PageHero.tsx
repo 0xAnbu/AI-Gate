@@ -16,7 +16,7 @@ export interface PageHeroProps {
  */
 export function PageHero({ eyebrow, title, subtitle, actions }: PageHeroProps) {
   return (
-    <section className={styles.hero}>
+    <section className={styles.hero} data-tour-id="page-hero">
       <div className={styles.text}>
         <p className={`text-eyebrow ${styles.eyebrow}`}>{eyebrow}</p>
         <h1 className={`textcloth ${styles.title}`}>{title}</h1>

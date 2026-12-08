@@ -1,0 +1,171 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { TOUR_ANCHORS, TOUR_ANCHOR_IDS } from '../src/features/tours';
+import { DECISIONS, MONITOR, renderApp, stubApi } from './support';
+
+/**
+ * Contrato de anclajes del shell con el motor de tutoriales.
+ *
+ * `data-tour-id` es parte del DOM publicado: un paso apunta a un identificador, no a una clase ni
+ * a una posición. Si alguien borra un atributo, este archivo falla y dice cuál; si alguien añade
+ * un anclaje a un elemento sin declararlo en el inventario, también.
+ */
+interface RouteContract {
+  readonly route: string;
+  readonly ready: string;
+  readonly ids: readonly string[];
+}
+
+const ROUTES: readonly RouteContract[] = [
+  {
+    route: '/',
+    ready: 'Tráfico observado',
+    ids: [
+      'sidebar-brand',
+      'sidebar-nav',
+      'sidebar-status',
+      'topbar-chips',
+      'page-hero',
+      'tour-help',
+      'metrics-strip',
+      'source-panel',
+      'summary-panel',
+      'events-panel',
+      'events-filters',
+      'events-table',
+      'events-inspector',
+      'execution-panel',
+    ],
+  },
+  {
+    route: '/reglas',
+    ready: 'Reglas y revisiones',
+    ids: [
+      'sidebar-brand',
+      'sidebar-nav',
+      'sidebar-status',
+      'rules-chips',
+      'page-hero',
+      'tour-help',
+      'rules-tabs',
+      'rules-filters',
+      'rules-table',
+      'rule-editor-trigger',
+      'save-revision-trigger',
+      'revisions-panel',
+      'validation-panel',
+    ],
+  },
+  {
+    route: '/reglas?tab=Simulaci%C3%B3n',
+    ready: 'Simulación del borrador',
+    ids: ['rules-tabs', 'simulation-panel'],
+  },
+  {
+    route: '/reglas?tab=Aplicaci%C3%B3n',
+    ready: 'Aplicación al namespace',
+    ids: ['rules-tabs', 'apply-panel'],
+  },
+  {
+    route: '/reglas?tab=Historial',
+    ready: 'Historial de revisiones',
+    ids: ['rules-tabs', 'history-table'],
+  },
+];
+
+/**
+ * Anclajes que solo existen en un estado concreto. Se verifican abriendo ese estado, no dando por
+ * hecho que el atributo está en algún sitio del código.
+ */
+const CONDITIONAL_VERIFIED = [
+  'metrics-strip',
+  'summary-panel',
+  'events-filters',
+  'events-table',
+  'events-inspector',
+  'events-pagination',
+  'detail-panel',
+  'replay-panel',
+  'replay-controls',
+  'history-table',
+] as const;
+
+/** 30 eventos: más de una página con PAGE_SIZE = 25, para que el paginador exista de verdad. */
+const MANY_DECISIONS = Array.from({ length: 30 }, (_unused, index) => ({
+  ...DECISIONS[index % DECISIONS.length],
+  event_id: `lab-agent-18080-${index}`,
+}));
+
+function anchors(id: string): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(`[data-tour-id="${id}"]`));
+}
+
+describe('inventario de anclajes del shell', () => {
+  for (const contract of ROUTES) {
+    it(`publica los anclajes declarados en ${contract.route}`, async () => {
+      stubApi();
+      renderApp([contract.route]);
+      await screen.findByText(contract.ready);
+
+      for (const id of contract.ids) {
+        await waitFor(() => expect(anchors(id), `falta el anclaje «${id}»`).toHaveLength(1));
+      }
+    });
+
+    it(`no publica anclajes fuera del inventario ni repetidos en ${contract.route}`, async () => {
+      stubApi();
+      renderApp([contract.route]);
+      await screen.findByText(contract.ready);
+
+      const published = Array.from(document.querySelectorAll<HTMLElement>('[data-tour-id]')).map(
+        (element) => element.dataset.tourId ?? '',
+      );
+      expect(published.filter((id) => !TOUR_ANCHOR_IDS.has(id))).toEqual([]);
+      expect(new Set(published).size).toBe(published.length);
+    });
+  }
+
+  it('cada anclaje del inventario se verifica en alguna ruta', () => {
+    const declared = new Set(TOUR_ANCHORS.map((anchor) => anchor.id));
+    const verified = new Set([
+      ...ROUTES.flatMap((contract) => contract.ids),
+      ...CONDITIONAL_VERIFIED,
+    ]);
+
+    expect([...declared].filter((id) => !verified.has(id))).toEqual([]);
+    expect([...verified].filter((id) => !declared.has(id))).toEqual([]);
+  });
+
+  it('los anclajes declarados siempre presentes aparecen en la tabla de rutas', () => {
+    const always = TOUR_ANCHORS.filter((anchor) => anchor.state === 'always').map(
+      (anchor) => anchor.id,
+    );
+    const verified = new Set(ROUTES.flatMap((contract) => contract.ids));
+
+    expect(always.filter((id) => !verified.has(id))).toEqual([]);
+  });
+
+  it('los anclajes condicionales aparecen cuando el estado los trae', async () => {
+    const user = userEvent.setup();
+    stubApi({ '/api/v1/traffic/monitor': { body: { ...MONITOR, decisions: MANY_DECISIONS } } });
+    renderApp(['/']);
+
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    for (const id of ['events-pagination', 'replay-panel', 'replay-controls', 'summary-panel']) {
+      await waitFor(() => expect(anchors(id), `falta el anclaje «${id}»`).toHaveLength(1));
+    }
+
+    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'lab-agent-18080-1');
+    await waitFor(() => expect(anchors('detail-panel')).toHaveLength(1));
+  });
+
+  it('los anclajes condicionales declaran cuándo existen', () => {
+    const conditional = TOUR_ANCHORS.filter((anchor) => anchor.state === 'conditional');
+    expect(conditional.length).toBeGreaterThan(0);
+    for (const anchor of conditional) {
+      expect(anchor.when, `${anchor.id} sin condición`).toBeTruthy();
+    }
+  });
+});

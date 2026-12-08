@@ -17,7 +17,11 @@ export interface ExecutionPanelProps {
 export function ExecutionPanel({ execution }: ExecutionPanelProps) {
   const record = execution.record;
   return (
-    <Expander summary={`Contexto de ejecución · ${execution.status}`} testId="exec-context">
+    <Expander
+      summary={`Contexto de ejecución · ${execution.status}`}
+      testId="exec-context"
+      tourId="execution-panel"
+    >
       <DataTable
         label="Contexto de ejecución"
         columns={['Campo', 'Valor']}

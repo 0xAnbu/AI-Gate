@@ -29,6 +29,7 @@ export function SummaryPanel({ monitor, shown, categories }: SummaryPanelProps) 
       subtitle="MONITOR: sin efecto de red"
       variant="policy"
       testId="panel-policy-summary"
+      tourId="summary-panel"
     >
       <DataTable
         label="Decisiones"

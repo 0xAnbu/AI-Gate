@@ -149,7 +149,7 @@ export function TraficoPage() {
   const loading = sources.isPending || (source !== null && monitor.isPending);
 
   return (
-    <PageFrame view="Tráfico" chips={chips}>
+    <PageFrame view="Tráfico" chips={chips} chipsTourId="topbar-chips">
       <PageHero
         eyebrow="Observación del perímetro"
         title="Tráfico observado"

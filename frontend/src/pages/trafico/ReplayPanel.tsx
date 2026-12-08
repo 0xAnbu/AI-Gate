@@ -109,8 +109,9 @@ export function ReplayPanel({ sourceLabel, selection, total }: ReplayPanelProps)
       title="Replay histórico"
       subtitle="Reproduce el orden e intervalos de los timestamps; alimenta MONITOR, nunca APPLY"
       testId="panel-events-replay"
+      tourId="replay-panel"
     >
-      <div className={styles.replayRow}>
+      <div className={styles.replayRow} data-tour-id="replay-controls">
         <Button
           variant="primary"
           icon="play"

@@ -354,7 +354,7 @@ export function ReglasPage() {
   const close = (): void => setDialog({ kind: 'none' });
 
   return (
-    <PageFrame view="Reglas" chips={chips}>
+    <PageFrame view="Reglas" chips={chips} chipsTourId="rules-chips">
       <PageHero
         eyebrow="Control del perímetro"
         title="Reglas y revisiones"
@@ -366,6 +366,7 @@ export function ReglasPage() {
               icon="add"
               onClick={() => setDialog({ kind: 'add' })}
               testId="new-rule"
+              tourId="rule-editor-trigger"
             >
               Nueva regla
             </Button>
@@ -374,6 +375,7 @@ export function ReglasPage() {
               disabled={!pending || draft === null}
               onClick={() => setDialog({ kind: 'save' })}
               testId="save-rev"
+              tourId="save-revision-trigger"
               title="Guardar crea una revisión; no aplica cambios de red."
             >
               Guardar revisión
@@ -402,7 +404,13 @@ export function ReglasPage() {
           </Button>
         </Panel>
       )}
-      <Tabs items={RULES_TABS} active={tab} onSelect={select} label="Secciones de Reglas" />
+      <Tabs
+        items={RULES_TABS}
+        active={tab}
+        onSelect={select}
+        label="Secciones de Reglas"
+        tourId="rules-tabs"
+      />
       <div role="tabpanel" aria-label={tab}>
         {body()}
       </div>

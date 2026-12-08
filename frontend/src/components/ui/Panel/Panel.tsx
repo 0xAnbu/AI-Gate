@@ -14,6 +14,8 @@ export interface PanelProps {
   readonly variant?: PanelVariant;
   /** Ancla de prueba/estilo estable; nunca un `id` que dependa del orden. */
   readonly testId?: string;
+  /** Anclaje semántico del tutorial (`data-tour-id`): el panel es objetivo de un paso. */
+  readonly tourId?: string;
   readonly children: ReactNode;
 }
 
@@ -30,10 +32,15 @@ export function Panel({
   tools,
   variant = 'default',
   testId,
+  tourId,
   children,
 }: PanelProps) {
   return (
-    <section className={cx(styles.panel, styles[variant])} data-panel={testId}>
+    <section
+      className={cx(styles.panel, styles[variant])}
+      data-panel={testId}
+      data-tour-id={tourId}
+    >
       <header className={styles.head}>
         <div className={styles.titles}>
           <h2 className={styles.title}>{title}</h2>

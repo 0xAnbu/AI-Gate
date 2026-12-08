@@ -59,6 +59,7 @@ export function ApplyTab({
           title="Aplicación al namespace"
           subtitle="Previsualizar → confirmar → verificar"
           testId="panel-apply-ops"
+          tourId="apply-panel"
         >
           {unresolved.map((operation) => (
             <Callout key={operation.id} tone="warn">

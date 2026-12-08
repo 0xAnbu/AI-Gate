@@ -23,7 +23,7 @@ export interface MetricsStripProps {
  */
 export function MetricsStrip({ cards }: MetricsStripProps) {
   return (
-    <section className={styles.metrics} aria-label="Resumen">
+    <section className={styles.metrics} aria-label="Resumen" data-tour-id="metrics-strip">
       {cards.map((card) => (
         <article key={card.label} className={styles.metric}>
           <div className={styles.top}>

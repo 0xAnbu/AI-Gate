@@ -61,6 +61,7 @@ export function SimulationTab({
         title="Simulación del borrador"
         subtitle="SIMULATE: mismas funciones que la CLI; sin efecto de red"
         testId="panel-sim"
+        tourId="simulation-panel"
       >
         <div className={styles.rowSim}>
           <Select

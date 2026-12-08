@@ -37,6 +37,7 @@ export function DetailPanel({ decision, session }: DetailPanelProps) {
       title="Detalle del evento"
       subtitle="Evidencia, regla, revisión y motivo"
       testId="panel-events-detail"
+      tourId="detail-panel"
     >
       <div className={styles.detailGrid}>
         <div className={styles.detailColumn}>

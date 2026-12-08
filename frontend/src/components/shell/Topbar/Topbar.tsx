@@ -8,10 +8,12 @@ export interface TopbarProps {
   readonly view: string;
   /** Chips de estado de la vista (`theme.topbar`). */
   readonly children?: ReactNode;
+  /** Anclaje semántico del tutorial (`data-tour-id`) para el bloque de chips de la vista. */
+  readonly tourId?: string;
 }
 
 /** Cabecera de vista: miga «Consola › <vista>» y chips de estado a la derecha. */
-export function Topbar({ view, children }: TopbarProps) {
+export function Topbar({ view, children, tourId }: TopbarProps) {
   return (
     <header className={styles.topbar}>
       <p className={styles.crumb}>
@@ -19,7 +21,11 @@ export function Topbar({ view, children }: TopbarProps) {
         <Icon name="chevron" size={13} />
         <strong>{view}</strong>
       </p>
-      {children === undefined ? null : <div className={styles.actions}>{children}</div>}
+      {children === undefined ? null : (
+        <div className={styles.actions} data-tour-id={tourId}>
+          {children}
+        </div>
+      )}
     </header>
   );
 }

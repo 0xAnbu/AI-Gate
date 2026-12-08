@@ -66,6 +66,7 @@ export function SourcePanel({
       subtitle="Qué datos se evalúan y con qué revisión"
       variant="side"
       testId="panel-side-source"
+      tourId="source-panel"
     >
       {sources.length === 0 ? (
         <EmptyState title="No hay fuentes disponibles: ni fixtures ni inventario privado." />

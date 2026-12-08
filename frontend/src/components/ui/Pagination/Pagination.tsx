@@ -7,6 +7,8 @@ export interface PaginationProps {
   readonly onChange: (page: number) => void;
   /** Nombre accesible del control («Página»). */
   readonly label?: string;
+  /** Anclaje semántico del tutorial (`data-tour-id`). */
+  readonly tourId?: string;
 }
 
 /**
@@ -16,14 +18,14 @@ export interface PaginationProps {
  * control que girar. Es un `spinbutton` real, así que las flechas y el teclado funcionan; el
  * valor se recorta a [1, pages] antes de avisar, nunca se envía fuera de rango.
  */
-export function Pagination({ page, pages, onChange, label = 'Página' }: PaginationProps) {
+export function Pagination({ page, pages, onChange, label = 'Página', tourId }: PaginationProps) {
   function go(next: number): void {
     const clamped = Math.min(Math.max(next, 1), pages);
     if (clamped !== page) onChange(clamped);
   }
 
   return (
-    <div className={styles.pager} role="group" aria-label="Paginación">
+    <div className={styles.pager} role="group" aria-label="Paginación" data-tour-id={tourId}>
       <button
         type="button"
         className={styles.step}

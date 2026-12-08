@@ -17,6 +17,8 @@ export interface DataTableProps {
   /** `panel`: 560 px desplazables como el panel del baseline; `none`: crece con el contenido. */
   readonly maxHeight?: 'panel' | 'none';
   readonly testId?: string;
+  /** Anclaje semántico del tutorial (`data-tour-id`). */
+  readonly tourId?: string;
 }
 
 /**
@@ -34,9 +36,15 @@ export function DataTable({
   wrap = false,
   maxHeight,
   testId,
+  tourId,
 }: DataTableProps) {
   return (
-    <div className={styles.wrap} data-testid={testId} data-max-height={maxHeight ?? 'panel'}>
+    <div
+      className={styles.wrap}
+      data-testid={testId}
+      data-tour-id={tourId}
+      data-max-height={maxHeight ?? 'panel'}
+    >
       <table className={cx(styles.table, wrap && styles.wrapping)} aria-label={label}>
         <thead>
           <tr>

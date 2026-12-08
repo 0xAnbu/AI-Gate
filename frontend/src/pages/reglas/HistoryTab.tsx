@@ -65,6 +65,7 @@ export function HistoryTab({
           <>
             <DataTable
               testId="history-table"
+              tourId="history-table"
               label="Revisiones"
               columns={['Revisión', 'Mensaje', 'Habilitadas', 'Digest', 'Restaurada de', 'Estado']}
               rows={revisions.map((revision) =>
