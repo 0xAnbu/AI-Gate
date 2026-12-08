@@ -35,6 +35,7 @@ where = ["src"]
 include = ["aigate*"]
 
 [tool.setuptools.package-data]
+"aigate.api" = ["openapi-v1.json"]
 "aigate.capture" = ["*.json"]
 "aigate.dashboard" = ["*.css", "*.js", "assets.json", "static/*.webp"]
 
