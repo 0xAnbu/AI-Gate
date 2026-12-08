@@ -14,6 +14,13 @@ ni por el texto del módulo: renombrar una clase (o un módulo) no puede degrada
 error de dominio a un 422 genérico en silencio. Lo que no se reconoce se registra
 y se publica como ``internal_error`` (500), que es honesto: no es una
 precondición del operador.
+
+El **texto** del error no es parte del contrato por defecto. Solo viaja cuando la
+familia es una instrucción escrita para el operador (``Contract.opaque = False``) y
+además supera el filtro de fuga; los fallos de E/S y de transporte —almacén,
+evidencias, dataset, helper— publican el mensaje curado de su código y dejan el
+texto real en el registro del servidor. Un mensaje nunca lleva rutas del sistema,
+credenciales ni trazas (``aigate.api.redaction``).
 """
 
 from __future__ import annotations
@@ -33,6 +40,7 @@ from aigate.api.errors import (
     VALIDATION_FAILED,
     ApiError,
 )
+from aigate.api.redaction import publishable
 from aigate.application.config import ConsoleError
 from aigate.application.services.operations import ConfirmationError, OperationInFlight
 from aigate.enforcement.client import EnforcementUnavailable
@@ -64,18 +72,81 @@ CAPABILITY_UNAVAILABLE = "capability_unavailable"
 #: Mensaje del contrato cuando el fallo no es del operador ni está tipado.
 INTERNAL_MESSAGE = "Error interno del servidor. Revisa el registro de la consola."
 
+#: Mensaje curado por código del contrato: qué puede hacer el operador, sin texto del
+#: sistema. Es el mensaje que se publica cuando el texto del dominio no es publicable.
+CURATED: dict[str, str] = {
+    RULE_CONFLICT: ("Otra sesión guardó antes que tú: recarga el borrador y repite la operación."),
+    RULE_INVALID: "La regla no cumple el esquema de políticas.",
+    STORE_ERROR: (
+        "El almacén de políticas no se puede leer o no es válido, y no se ha cambiado nada. "
+        "Revisa el registro de la consola antes de continuar."
+    ),
+    EVIDENCE_INVALID: "La evidencia no tiene el formato que exige el contrato.",
+    PLAN_NOT_REPRESENTABLE: (
+        "La política no se puede representar con el motor de aplicación disponible."
+    ),
+    SOURCE_UNAVAILABLE: "La fuente solicitada no está disponible en esta instalación.",
+    IDENTITY_NOT_ACCREDITED: "La identidad del proceso no está acreditada para esta operación.",
+    SERVICE_UNAVAILABLE: (
+        "El helper de aplicación no está disponible ahora; no se ha ejecutado nada."
+    ),
+    ACCREDITATION_FAILED: "El ámbito acreditado no permite esta operación.",
+    OPERATION_IN_FLIGHT: (
+        "Otra petición está ejecutando esta operación ahora mismo; espera su resultado."
+    ),
+    CONFIRMATION_STALE: (
+        "La confirmación ya no es válida porque el estado cambió. Vuelve a prepararla."
+    ),
+    CONFIRMATION_MISSING: "No hay ninguna confirmación preparada con ese identificador.",
+    ACKNOWLEDGEMENT_REQUIRED: (
+        "Falta el reconocimiento explícito de que la operación retira todas las reglas."
+    ),
+    PRECONDITION_FAILED: (
+        "La operación no se puede preparar con el estado actual: revisa el estado del "
+        "helper y vuelve a intentarlo."
+    ),
+    CONFLICT: "Hay una operación pendiente que impide continuar; resuélvela antes.",
+    VALIDATION_FAILED: "La petición no cumple el contrato.",
+    NOT_FOUND: "No existe el recurso solicitado.",
+    STALE: "El estado ya no describe lo que hay ahora; repite la lectura.",
+}
+
+#: Mensajes por causa del transporte del helper (``EnforcementUnavailable.code``).
+HELPER_MESSAGES: dict[str, str] = {
+    "helper_missing": (
+        "El helper de aplicación no está instalado o no se puede ejecutar en esta instalación."
+    ),
+    "sudo_denied": (
+        "El helper rechazó la elevación configurada; revisa el transporte de la consola."
+    ),
+    "transport_timeout": (
+        "El helper no respondió a tiempo: el resultado de la operación es desconocido."
+    ),
+    "invalid_response": (
+        "El helper devolvió una respuesta fuera del protocolo; no se interpretó nada."
+    ),
+}
+
 
 @dataclass(frozen=True)
 class Contract:
     """Contrato HTTP de una familia de errores del dominio.
 
     ``codes`` refina por el atributo ``code`` de la excepción, que es el dato
-    estable que el dominio publica (``helper_missing``, ``expired``…).
+    estable que el dominio publica (``helper_missing``, ``expired``…) y
+    ``messages`` da el mensaje curado de esas causas.
+
+    Con ``opaque`` el texto de la excepción **no** se publica nunca: es el caso de los
+    errores de transporte, cuyo texto es siempre el erratum del sistema. En el resto de
+    familias el texto se publica solo si supera el filtro de fuga; si no, se sustituye
+    por el mensaje curado de su código (``CURATED``).
     """
 
     code: str
     status: int
     codes: Mapping[str, tuple[str, int]] = field(default_factory=dict)
+    messages: Mapping[str, str] = field(default_factory=dict)
+    opaque: bool = False
 
 
 #: Causas que declara ``EnforcementUnavailable``; todas son "no disponible ahora".
@@ -84,6 +155,9 @@ _HELPER_CODES = ("helper_missing", "sudo_denied", "transport_timeout", "invalid_
 #: Familias reconocidas, de la más específica a la más general.
 FAMILIES: tuple[tuple[type[BaseException], Contract], ...] = (
     (RevisionConflict, Contract(RULE_CONFLICT, 409)),
+    # El texto de un ``StoreError`` mezcla dos cosas: la instrucción del operador
+    # (``revisión r9999 no publicada``) y el erratum de la E/S con la ruta del almacén.
+    # Se publica lo primero y el filtro sustituye lo segundo por el mensaje curado.
     (StoreError, Contract(STORE_ERROR, 409)),
     (RuleValidationError, Contract(RULE_INVALID, 422)),
     (EvidenceError, Contract(EVIDENCE_INVALID, 422)),
@@ -96,6 +170,8 @@ FAMILIES: tuple[tuple[type[BaseException], Contract], ...] = (
             SERVICE_UNAVAILABLE,
             503,
             {code: (SERVICE_UNAVAILABLE, 503) for code in _HELPER_CODES},
+            HELPER_MESSAGES,
+            opaque=True,
         ),
     ),
     (ScopeError, Contract(ACCREDITATION_FAILED, 409)),
@@ -156,11 +232,26 @@ def _code_of(error: BaseException) -> str | None:
     return code if isinstance(code, str) and code else None
 
 
+def _message(contract: Contract, code: str, error: BaseException) -> str:
+    """Mensaje publicable del error; el texto crudo queda en el registro del servidor.
+
+    Se publica el texto del dominio solo si la familia no es opaca y el texto supera el
+    filtro de fuga. En cualquier otro caso se publica el mensaje curado de la causa, y el
+    texto real —que puede contener la ruta del almacén o del registro del agente— se
+    registra para quien opera el servidor.
+    """
+    text = str(error).strip()
+    if not contract.opaque and publishable(text):
+        return text
+    message = contract.messages.get(_code_of(error) or "") or CURATED.get(code) or INTERNAL_MESSAGE
+    logger.warning("detalle del error reservado al servidor (%s): %s", code, text)
+    return message
+
+
 def translate(error: BaseException) -> ApiError:
     """Convierte un error del núcleo en el error de contrato correspondiente."""
     if isinstance(error, ApiError):
         return error
-    message = str(error) or type(error).__name__
     for family, contract in FAMILIES:
         if not isinstance(error, family):
             continue
@@ -168,6 +259,7 @@ def translate(error: BaseException) -> ApiError:
         refined = contract.codes.get(_code_of(error) or "")
         if refined is not None:
             code, status = refined
+        message = _message(contract, code, error)
         if isinstance(error, RuleValidationError):
             return ApiError(code, message, status=status, fields=_fields(error.issues))
         return ApiError(code, message, status=status)
@@ -176,7 +268,8 @@ def translate(error: BaseException) -> ApiError:
     # reconocible: el contrato no depende del nombre de la clase.
     renamed = _CODE_INDEX.get(_code_of(error) or "")
     if renamed is not None:
-        return ApiError(renamed[0], message, status=renamed[1])
+        contract = Contract(renamed[0], renamed[1], messages=HELPER_MESSAGES, opaque=True)
+        return ApiError(renamed[0], _message(contract, renamed[0], error), status=renamed[1])
 
     logger.exception("error de dominio no tipado: %s", type(error).__module__)
     return ApiError(INTERNAL_ERROR, INTERNAL_MESSAGE, status=500)
