@@ -453,7 +453,7 @@ según el lote B, con la traza por fichero que sigue.
 | `tests/unit/test_api_operations.py` | A | F25 | REUSE_APPROVED | CSRF en las 3 mutaciones privilegiadas, 404 estable, `GET /status` sin trabajo privilegiado; **no cubre** `/resolve` y usa aserciones vacuas (`{200,404}`, `{404,409,422}`) | A §2 #45, §5.6 |
 | `tests/unit/test_api_rules.py` | A | F11 | REUSE_APPROVED | Ack obligatorio, 409 `revision_conflict`, `id`≠ruta → 422, save idempotente | A §2 #44 |
 | `tests/unit/test_api_system.py` | A | S02 | REUSE_APPROVED | Host/Origin/CSRF/loopback y `/docs`,`/redoc` → 404 | A §2 #42 |
-| `tests/unit/test_application_behavior.py` | R | Q07 | REUSE_WITH_CORRECTIONS | R061: 12 de 13 ítems idénticos; `test_html_from_data_is_escaped` quedó neutralizado (LOST) | C §3.4 |
+| `tests/unit/test_application_behavior.py` | R | Q07 | REUSE_WITH_CORRECTIONS | R061: 12 `def test_` por lado; 11 EQUIVALENT + 1 LOST (`test_dashboard_services.py:257` → `test_application_behavior.py:263`, neutralizada a `assert not hasattr(Console, "html")`) | C §3.4 |
 | `tests/unit/test_application_services.py` | A | Q02 | REUSE_APPROVED | Prohíbe frameworks web en `application/` en proceso limpio | A §2 #46 |
 | `tests/unit/test_architecture_boundaries.py` | A | Q02 | REUSE_APPROVED | Impone por AST una sola lógica, frontera de `api/routes` y ausencia de ciclos | A §2 #47 |
 | `tests/unit/test_dashboard_execution.py` | D | Q07 | REJECT | **9 pruebas** (`grep -c '^def test_'` sobre `1f8e06b`): 8 PARTIAL + 1 LOST (mapeo de estado de ejecución y procedencia `LAB_DEMO`, REG10/S05); restaurar | C §3.3 |
@@ -1001,7 +1001,7 @@ REG11, REG12, REG15, REG20, REG22).
 - **SHA:** `08a9697`
 - **Original:** `tests/unit/test_dashboard_ui.py` (3 pruebas/9 aserciones), `test_dashboard_execution.py` (9 pruebas), `test_dashboard_tour.py` (12 defs / 14 ítems con la parametrización).
 - **Candidato:** `frontend/tests/*` (19 ficheros, nivel MSW, `jsdom`, `css:false`) + el e2e que no se ejecuta.
-- **Evidencia:** `batch-c-infra.md` §3.1–§3.4, reconciliado por módulo en §8.1: **11 ítems LOST** y 13 PARTIAL sobre 45 ítems del baseline inventariados.
+- **Evidencia:** `batch-c-infra.md` §3.1–§3.4, reconciliado por módulo en §8.1: **11 ítems LOST** y 13 PARTIAL sobre 44 ítems del baseline inventariados.
 - **Comportamiento original:** la app real se renderizaba en cada prueba (`AppTest`). **Actual:** sólo mocks o un e2e no ejecutado; INVARIANTS prohíbe declarar comportamiento real desde mocks.
 - **Causa:** borrar los módulos junto con Streamlit en lugar de portarlos.
 - **Impacto:** se pierde la medición de la consola real, del escapado de texto y de la procedencia `LAB_DEMO`.
@@ -1340,14 +1340,14 @@ git -C … show 1f8e06b:tests/unit/test_dashboard_operations.py| grep -c '^def t
 | `tests/unit/test_dashboard_ui.py` (D, 3 defs / 9 aserciones) | 3 | 0 | 2 | **1** (hashes de textura registrados) | §3.1, 3 filas |
 | `tests/unit/test_dashboard_tour.py` (D, 12 defs; 14 ítems con `[1|2|3]`) | 12 | 1 (`ids` únicos) | 3 (`no_problems`, `inventory_covered`, `console_renders`) | **8** | §3.2, 12 filas |
 | `tests/unit/test_dashboard_execution.py` (D, 9 defs) | 9 | 0 | 8 | **1** (`demo_source_renders_with_lab_chip`) | §3.3, 9 filas |
-| `test_dashboard_services.py → test_application_behavior.py` (R061) | 13 | 12 | 0 | **1** (`test_html_from_data_is_escaped`) | §3.4 |
+| `test_dashboard_services.py → test_application_behavior.py` (R061) | 12 | 11 | 0 | **1** (`test_html_from_data_is_escaped`) | §3.4 |
 | `test_dashboard_operations.py → test_operations_behavior.py` (R098) | 8 | 8 | 0 | 0 | §3.4 |
-| **Total computado** | **45** | **21** | **13** | **11** | 24 + 21 filas |
+| **Total computado** | **44** | **20** | **13** | **11** | 24 + 20 filas |
 
-**Totales computados: 11 LOST · 13 PARTIAL · 21 EQUIVALENT sobre 45 ítems** (24 de módulos
-borrados + 21 de renombrados).
+**Totales computados: 11 LOST · 13 PARTIAL · 20 EQUIVALENT sobre 44 ítems** (24 de módulos
+borrados + 20 de renombrados).
 
-Cómo se obtiene: 3+12+9+13+8 = 45 filas; 0+1+0+12+8 = 21 EQUIVALENT; 2+3+8+0+0 = 13 PARTIAL;
+Cómo se obtiene: 3+12+9+12+8 = 44 filas; 0+1+0+11+8 = 20 EQUIVALENT; 2+3+8+0+0 = 13 PARTIAL;
 1+8+1+1+0 = **11 LOST**. Los **11 LOST** son: 8 propiedades del tutorial (niveles/secciones,
 `MAX_STEPS`, `SAFE_CLICKS` seguros, serialización, validación de `covers`, validación de clic
 inseguro, frescura de `TOUR_COVERAGE.md`, `section`/`summary` por tour), 1 propiedad de texturas
@@ -1370,9 +1370,15 @@ Notas de reconciliación, porque el lote C no cuadra consigo mismo:
    como «LOST (mecanismo obsoleto) / EQUIVALENT (persistencia)»: se cuenta **LOST** (el mecanismo
    `st.iframe` desaparece y la persistencia la cubre `storage.test.ts`, que no mide esa
    propiedad).
-6. `R061`: el lote C habla de «12 de 13 test functions»; el fichero del baseline tiene 12
-   `def test_`. Se mantiene el marco del lote (13 ítems, 1 LOST) porque cuenta además el bloque de
-   escapado sustituido; con 12 defs el total bajaría a 44 y LOST seguiría siendo 11.
+6. `R061`: el lote C habla de «12 de 13 test functions», pero **ambos lados tienen 12
+   `def test_`**: `git show 1f8e06b:tests/unit/test_dashboard_services.py | grep -c '^def test_'`
+   → **12** y `grep -c '^def test_' tests/unit/test_application_behavior.py` (candidato) → **12**.
+   La correspondencia es 1:1 salvo `test_html_from_data_is_escaped`
+   (`tests/unit/test_dashboard_services.py:257`), sustituida por
+   `tests/unit/test_application_behavior.py:263 test_the_presentation_layer_no_longer_escapes_html`,
+   cuyo cuerpo es `assert not hasattr(Console, "html")` (neutralizada). Por tanto
+   **11 EQUIVALENT + 1 LOST = 12 ítems**; no existe un ítem 13 ni un «bloque de escapado»
+   adicional: el 13 del lote C era un recuento inflado (contaba el sustituto como ítem extra).
 
 Detalle por aserción y sustituto: `batch-c-infra.md` §3.1–§3.4. Las cifras de este apartado son
 las que usan REG10, C-06 y §6.6.
