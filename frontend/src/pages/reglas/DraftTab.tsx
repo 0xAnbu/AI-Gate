@@ -14,12 +14,7 @@ import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
 import { Panel } from '../../components/ui/Panel/Panel';
 import { SectionTitle } from '../../components/ui/SectionTitle/SectionTitle';
 import { EmptyState, LoadingState } from '../../components/ui/States/States';
-import {
-  KIND_LABELS,
-  kindBadge,
-  issuesByRule,
-  selectorRows,
-} from '../../presentation/rules';
+import { KIND_LABELS, kindBadge, issuesByRule, selectorRows } from '../../presentation/rules';
 import styles from './ReglasPage.module.css';
 
 export interface DraftTabProps {

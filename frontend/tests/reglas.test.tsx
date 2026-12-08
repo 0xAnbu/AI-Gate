@@ -187,9 +187,7 @@ describe('editor de regla', () => {
     order.slice(1).forEach((id, index) => {
       const before = within(dialog).getByTestId(order[index] ?? id);
       const after = within(dialog).getByTestId(id);
-      expect(
-        before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     // El ámbito es un grupo de opciones excluyentes y va en la primera columna de su fila, antes
@@ -197,7 +195,9 @@ describe('editor de regla', () => {
     const action = within(dialog).getByTestId('ed-action');
     const scopeLegend = within(dialog).getByText('Ámbito');
     const scopeOther = within(dialog).getByTestId('ed-scope-other');
-    expect(action.compareDocumentPosition(scopeLegend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      action.compareDocumentPosition(scopeLegend) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(
       scopeLegend.compareDocumentPosition(scopeOther) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

@@ -169,7 +169,9 @@ export function pixelDiff(pngA, pngB, bandHeight = 20) {
       const bRow = (y + Math.max(-shift, 0)) * stride;
       for (let x = 0; x < pngA.width; x += 4) {
         sampled += 1;
-        if (perceptible(pngA.pixels, pngB.pixels, aRow + x * pngA.channels, bRow + x * pngA.channels)) {
+        if (
+          perceptible(pngA.pixels, pngB.pixels, aRow + x * pngA.channels, bRow + x * pngA.channels)
+        ) {
           differingShifted += 1;
         }
       }
@@ -255,7 +257,11 @@ export function textureFloor(pngA, pngB, x0, x1, bandHeight = 20) {
     let deltaSum = 0;
     let counted = 0;
     for (let y = y0; y < y0 + bandHeight; y += 1) {
-      for (let x = Math.max(0, Math.min(x0, x1)); x < Math.min(pngA.width, Math.max(x0, x1)); x += 1) {
+      for (
+        let x = Math.max(0, Math.min(x0, x1));
+        x < Math.min(pngA.width, Math.max(x0, x1));
+        x += 1
+      ) {
         const i = (y * pngA.width + x) * pngA.channels;
         const dr = Math.abs(pngA.pixels[i] - pngB.pixels[i]);
         const dg = Math.abs(pngA.pixels[i + 1] - pngB.pixels[i + 1]);

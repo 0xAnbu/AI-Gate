@@ -30,13 +30,7 @@ export function TextInput({
   const generated = useId();
   const fieldId = `text-${generated}`;
   return (
-    <Field
-      labelId={`${fieldId}-label`}
-      htmlFor={fieldId}
-      label={label}
-      help={help}
-      error={error}
-    >
+    <Field labelId={`${fieldId}-label`} htmlFor={fieldId} label={label} help={help} error={error}>
       <input
         id={fieldId}
         className={styles.control}

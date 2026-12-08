@@ -86,7 +86,18 @@ async function checkStructure(page, state) {
   const fieldOrder = spec.fieldOrder ?? null;
 
   const facts = await page.evaluate(
-    ({ present, absent, text, absentText, absentNode, order, sequences, columns, attributes, fieldOrder }) => {
+    ({
+      present,
+      absent,
+      text,
+      absentText,
+      absentNode,
+      order,
+      sequences,
+      columns,
+      attributes,
+      fieldOrder,
+    }) => {
       const body = document.body.textContent ?? '';
 
       /** Nombre accesible del control, con el mismo recorrido que usa el navegador. */
@@ -115,8 +126,7 @@ async function checkStructure(page, state) {
       // insignias inventados). Se mira el nodo hoja para no señalar a sus contenedores.
       const forbidden = absentNode.filter((needle) =>
         Array.from(document.querySelectorAll('body *')).some(
-          (el) =>
-            el.children.length === 0 && (el.textContent ?? '').trim() === needle,
+          (el) => el.children.length === 0 && (el.textContent ?? '').trim() === needle,
         ),
       );
 
@@ -129,7 +139,10 @@ async function checkStructure(page, state) {
         const before = ordered[index - 1];
         const after = ordered[index];
         if (before.node === null || after.node === null) continue;
-        if ((before.node.compareDocumentPosition(after.node) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) {
+        if (
+          (before.node.compareDocumentPosition(after.node) & Node.DOCUMENT_POSITION_FOLLOWING) ===
+          0
+        ) {
           orderProblems.push(`${after.selector} debe ir después de ${before.selector}`);
         }
       }
@@ -153,9 +166,7 @@ async function checkStructure(page, state) {
         const headers =
           table === null
             ? null
-            : Array.from(table.querySelectorAll('thead th')).map((cell) =>
-                cell.textContent.trim(),
-              );
+            : Array.from(table.querySelectorAll('thead th')).map((cell) => cell.textContent.trim());
         const matches =
           headers !== null &&
           headers.length === entry.expected.length &&
@@ -377,14 +388,14 @@ async function checkGeometry(page, viewport) {
     `sidebar ${expected.sidebar} px`,
     true,
     `${facts.sidebar?.width ?? '—'} px`,
-    facts.sidebar !== null && Math.abs(facts.sidebar.width - expected.sidebar) <= expected.tolerance,
+    facts.sidebar !== null &&
+      Math.abs(facts.sidebar.width - expected.sidebar) <= expected.tolerance,
   );
   push(
     `cabecera ${expected.topbar} px`,
     true,
     `${facts.topbar?.height ?? '—'} px (esperado ${expected.topbar} ± ${expected.tolerance})`,
-    facts.topbar !== null &&
-      Math.abs(facts.topbar.height - expected.topbar) <= expected.tolerance,
+    facts.topbar !== null && Math.abs(facts.topbar.height - expected.topbar) <= expected.tolerance,
   );
   push(
     `fila ${expected.row} px / th ${expected.head} px`,
@@ -410,9 +421,7 @@ async function checkGeometry(page, viewport) {
     facts.sidebar === null || facts.main === null
       ? 'no hay menú o contenido'
       : `${facts.main.left} ≥ ${facts.sidebar.right}`,
-    facts.sidebar !== null &&
-      facts.main !== null &&
-      facts.main.left >= facts.sidebar.right - 0.5,
+    facts.sidebar !== null && facts.main !== null && facts.main.left >= facts.sidebar.right - 0.5,
   );
   // El botón de ayuda contextual es `position: fixed` en el baseline (`.tour-help`); el resto de
   // elementos fijos no está previsto y taparía el contenido.
@@ -422,7 +431,9 @@ async function checkGeometry(page, viewport) {
   push(
     'sin elementos fijos inesperados sobre el contenido',
     true,
-    unexpectedFixed.length === 0 ? 'solo la ayuda del shell' : unexpectedFixed.map((n) => n.tag).join(', '),
+    unexpectedFixed.length === 0
+      ? 'solo la ayuda del shell'
+      : unexpectedFixed.map((n) => n.tag).join(', '),
     unexpectedFixed.length === 0,
   );
   push(
@@ -516,9 +527,7 @@ function reportMarkdown({ shots, diffs, noise, geometry, browser, structural }) 
   const lines = [];
   lines.push('# T04 · slice 2 — diff visual de la consola React frente al baseline (T00)');
   lines.push('');
-  lines.push(
-    `Chromium ${browser} headless · 11 estados × 4 viewports · capturas en \`${OUT}\`.`,
-  );
+  lines.push(`Chromium ${browser} headless · 11 estados × 4 viewports · capturas en \`${OUT}\`.`);
   lines.push('');
   lines.push(
     'El porcentaje de píxeles es **informativo**: la aceptación la decide la estructura y la ' +
@@ -754,7 +763,11 @@ async function main() {
               compare: false,
             });
           } else {
-            const diff = { state: state.id, viewport: viewport.name, ...pixelDiff(captured.png, baseline) };
+            const diff = {
+              state: state.id,
+              viewport: viewport.name,
+              ...pixelDiff(captured.png, baseline),
+            };
             diffs.push(diff);
             // Piso de ruido: la barra lateral es idéntica por construcción. Se mide con el mismo
             // desfase vertical que minimiza la diferencia global, para que el número no mezcle

@@ -64,11 +64,9 @@ async function openRoute(page, base, route) {
 
 /** Espera a que una consulta en vuelo deje de mostrarse: no se fotografía un «Consultando…». */
 async function settledText(page, needle, timeout = 45000) {
-  await page.waitForFunction(
-    (text) => (document.body.textContent ?? '').includes(text),
-    needle,
-    { timeout },
-  );
+  await page.waitForFunction((text) => (document.body.textContent ?? '').includes(text), needle, {
+    timeout,
+  });
   await settle(page);
 }
 
