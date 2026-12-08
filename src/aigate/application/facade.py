@@ -83,7 +83,11 @@ class Console:
         """Build and persist the exact request for ``kind`` from the status the operator saw."""
         view = self.status_view()
         if view["unresolved"]:
-            raise ConsoleError("hay una operación sin resolver: resuélvela antes de preparar otra")
+            raise ConsoleError(
+                f"la operación {view['unresolved'][0]['id']} sigue sin resolver: "
+                "resuélvela antes de preparar otra",
+                code="operation_pending",
+            )
         failed = blocking(view["checks"], kind) if kind in REQUIRED else []
         if failed:
             raise ConsoleError(
@@ -206,11 +210,16 @@ class Console:
         confirmation = self.journal.confirmation(conf_id)
         if confirmation["state"] == "open":
             if confirmation["context"].get("removes_all") and not acknowledged_removal:
-                raise ConsoleError("la revisión retira todas las reglas instaladas: confírmalo")
+                raise ConsoleError(
+                    "la revisión retira todas las reglas instaladas: confírmalo",
+                    code="acknowledgement_required",
+                )
             problems = self.confirmation_problems(confirmation)
             if problems:
                 self.journal.invalidate(conf_id, problems)
-                raise ConsoleError("confirmación invalidada: " + "; ".join(problems))
+                raise ConsoleError(
+                    "confirmación invalidada: " + "; ".join(problems), code="invalidated"
+                )
         operation, _ = self.journal.consume(conf_id)
         return self.dispatch(operation["id"])
 

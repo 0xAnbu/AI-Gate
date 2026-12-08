@@ -89,6 +89,10 @@ class RuleService:
             "empty_selector_code": EMPTY_SELECTOR_CODE,
         }
 
+    def head(self) -> str | None:
+        """Revisión vigente; es el ``expected_head`` que el cliente debe declarar al guardar."""
+        return self.store.head()
+
     def revisions(self) -> list[dict[str, Any]]:
         return self.store.history()
 

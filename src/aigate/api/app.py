@@ -21,7 +21,12 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from aigate import platform
-from aigate.api.errors import ApiError, error_body, install_error_handlers
+from aigate.api.errors import (
+    PAYLOAD_TOO_LARGE,
+    ApiError,
+    error_body,
+    install_error_handlers,
+)
 from aigate.api.frontend import (
     FRONTEND_MISSING,
     load_bundle,
@@ -29,13 +34,17 @@ from aigate.api.frontend import (
     mount,
     verify_bundle,
 )
-from aigate.api.routes import system, traffic
+from aigate.api.routes import enforcement, rules, system, traffic
 from aigate.api.security import ApiSettings, SessionRegistry, check_request
 from aigate.application.capabilities import Capability, capability_report
 from aigate.application.config import ConsoleConfig
 from aigate.application.facade import Console
 from aigate.application.services.rules import RuleService
 from aigate.policy.store import PolicyStore
+
+#: Tope del cuerpo de cualquier petición: la subida de eventos (5 MiB) más su envoltorio
+#: multipart. Se comprueba por ``Content-Length`` antes de leer un solo byte.
+MAX_BODY_BYTES = 6 * 1024 * 1024
 
 SECURITY_HEADERS = {
     "x-content-type-options": "nosniff",
@@ -56,6 +65,36 @@ def _cookies(headers: Headers) -> dict[str, str]:
         if separator and name:
             jar[name] = value
     return jar
+
+
+class BodyLimit:
+    """Tope duro al cuerpo de una petición, antes de que nadie lo cargue en memoria.
+
+    El límite no es una validación de negocio: un cuerpo mayor que
+    :data:`MAX_BODY_BYTES` se corta con ``413`` sin leerlo. La subida de eventos
+    tiene además su propio tope exacto, que se comprueba troceando el fichero.
+    """
+
+    def __init__(self, app: ASGIApp, limit: int = MAX_BODY_BYTES) -> None:
+        self.app = app
+        self.limit = limit
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            declared = Headers(scope=scope).get("content-length")
+            if declared and declared.isdigit() and int(declared) > self.limit:
+                error = ApiError(
+                    PAYLOAD_TOO_LARGE,
+                    "El cuerpo de la petición supera el tamaño admitido.",
+                    status=413,
+                    details={"max_bytes": str(self.limit)},
+                )
+                await JSONResponse(
+                    status_code=error.status,
+                    content=error_body(error.code, error.message, error.fields, error.details),
+                )(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 class LocalRequestGuard:
@@ -177,11 +216,14 @@ def create_app(
     app.state.console = facade
     app.state.monitors = traffic.MonitorCache()
 
+    app.add_middleware(BodyLimit, limit=MAX_BODY_BYTES)
     app.add_middleware(LocalRequestGuard, settings=resolved, sessions=sessions)
     app.add_middleware(SecurityHeaders)
     install_error_handlers(app)
     app.include_router(system.router, prefix=f"/api/{resolved.api_version}")
     app.include_router(traffic.router, prefix=f"/api/{resolved.api_version}")
+    app.include_router(rules.router, prefix=f"/api/{resolved.api_version}")
+    app.include_router(enforcement.router, prefix=f"/api/{resolved.api_version}")
     app.state.frontend_dist = frontend_dist
     app.state.frontend_state = _frontend_state(frontend_dist, resolved.api_version)
     mount(app, frontend_dist, api_version=resolved.api_version)

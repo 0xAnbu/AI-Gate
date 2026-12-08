@@ -34,7 +34,7 @@ from aigate.api.errors import (
     ApiError,
 )
 from aigate.application.config import ConsoleError
-from aigate.application.services.operations import ConfirmationError
+from aigate.application.services.operations import ConfirmationError, OperationInFlight
 from aigate.enforcement.client import EnforcementUnavailable
 from aigate.enforcement.nft import PlanError
 from aigate.enforcement.scope import ScopeError
@@ -54,6 +54,8 @@ EVIDENCE_INVALID = "evidence_invalid"
 PLAN_NOT_REPRESENTABLE = "plan_not_representable"
 CONFIRMATION_STALE = "confirmation_stale"
 CONFIRMATION_MISSING = "confirmation_missing"
+ACKNOWLEDGEMENT_REQUIRED = "acknowledgement_required"
+OPERATION_IN_FLIGHT = "operation_in_flight"
 ACCREDITATION_FAILED = "accreditation_failed"
 IDENTITY_NOT_ACCREDITED = "identity_not_accredited"
 SOURCE_UNAVAILABLE = "source_unavailable"
@@ -97,6 +99,7 @@ FAMILIES: tuple[tuple[type[BaseException], Contract], ...] = (
         ),
     ),
     (ScopeError, Contract(ACCREDITATION_FAILED, 409)),
+    (OperationInFlight, Contract(OPERATION_IN_FLIGHT, 409)),
     (
         ConfirmationError,
         Contract(
@@ -115,7 +118,18 @@ FAMILIES: tuple[tuple[type[BaseException], Contract], ...] = (
             },
         ),
     ),
-    (ConsoleError, Contract(PRECONDITION_FAILED, 422)),
+    (
+        ConsoleError,
+        Contract(
+            PRECONDITION_FAILED,
+            422,
+            {
+                "invalidated": (CONFIRMATION_STALE, 409),
+                "acknowledgement_required": (ACKNOWLEDGEMENT_REQUIRED, 409),
+                "operation_pending": (CONFLICT, 409),
+            },
+        ),
+    ),
 )
 
 #: Índice por código declarado: reconocer un error renombrado que conserva su código.

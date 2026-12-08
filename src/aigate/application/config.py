@@ -42,7 +42,16 @@ SCOPE_LABELS: Final[dict[str, str]] = {"netns": "Namespace", "sid": "Identidad (
 
 
 class ConsoleError(RuntimeError):
-    """Error accionable para el operador (configuración, entrada o precondición)."""
+    """Error accionable para el operador (configuración, entrada o precondición).
+
+    ``code`` es opcional y estable: cuando el caso de uso sabe distinguir la causa
+    (una confirmación invalidada, un reconocimiento pendiente) la declara aquí, y el
+    contrato HTTP la publica sin tener que interpretar el mensaje.
+    """
+
+    def __init__(self, message: str, code: str = "") -> None:
+        self.code = code
+        super().__init__(message)
 
 
 # --- configuración del servidor ---------------------------------------------------------------

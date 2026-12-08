@@ -31,6 +31,8 @@ PRECONDITION_FAILED = "precondition_failed"
 SERVICE_UNAVAILABLE = "service_unavailable"
 UNSUPPORTED = "unsupported"
 STALE = "stale"
+PAYLOAD_TOO_LARGE = "payload_too_large"
+VERIFICATION_UNAVAILABLE = "verification_unavailable"
 
 
 class ApiError(Exception):

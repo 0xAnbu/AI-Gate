@@ -346,6 +346,33 @@ class Journal:
         return self._list("evidence", limit)
 
 
+def describe_confirmation(confirmation: dict[str, Any]) -> dict[str, Any]:
+    """Operator-facing view of a prepared confirmation.
+
+    Lo que se muestra es el contexto que el operador aprobó; la petición exacta que se
+    persistió (token efectivo y entradas del plan) se queda en el journal.
+    """
+    context = confirmation.get("context") or {}
+    return {
+        "id": confirmation["id"],
+        "kind": confirmation["kind"],
+        "label": KIND_LABELS.get(confirmation["kind"], confirmation["kind"]),
+        "created_at": confirmation["created_at"],
+        "expires_at": datetime.fromtimestamp(confirmation["expires_at"], UTC).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+        "state": confirmation["state"],
+        "revision": context.get("revision"),
+        "digest": context.get("digest"),
+        "removes_all": bool(context.get("removes_all")),
+        "preview": context.get("preview"),
+        "target": context.get("target"),
+        "namespace": context.get("namespace"),
+        "effective_before": context.get("effective_before"),
+        "invalid_reasons": list(confirmation.get("invalid_reasons") or ()),
+    }
+
+
 def describe_operation(operation: dict[str, Any]) -> dict[str, Any]:
     """Operator-facing summary; a replayed response is historical, never the current state."""
     response = operation.get("response") or {}
