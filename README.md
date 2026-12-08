@@ -161,6 +161,8 @@ aigate/
 ├── .github/workflows/tests.yml
 ├── .gitignore
 ├── .pre-commit-config.yaml
+├── linux-launcher.sh       # comando único en Linux: instala lo que falte y arranca la consola
+├── windows-launcher.ps1    # el mismo comando en Windows (delega en scripts/windows/)
 ├── Makefile
 ├── pyproject.toml
 ├── requirements.txt
@@ -178,7 +180,7 @@ Desde un clon del repositorio y como usuario ordinario —nunca con `sudo`— el
 E9 es uno solo:
 
 ```bash
-bash scripts/ai-gate-launcher.sh
+bash linux-launcher.sh
 ```
 
 `make up` ejecuta exactamente ese mismo script (no duplica lógica). El comando hace, en orden, solo
@@ -208,9 +210,9 @@ Segunda ejecución: no duplica procesos ni datos. Reutiliza `.venv` sin reinstal
 Puerto ocupado por otro proceso → se informa del PID y de la alternativa:
 
 ```bash
-bash scripts/ai-gate-launcher.sh --port 8502     # otro puerto
-bash scripts/ai-gate-launcher.sh --no-demo       # solo consola, sin preparar el demo
-bash scripts/ai-gate-launcher.sh --force-demo    # regenerar la captura pública de demo
+bash linux-launcher.sh --port 8502     # otro puerto
+bash linux-launcher.sh --no-demo       # solo consola, sin preparar el demo
+bash linux-launcher.sh --force-demo    # regenerar la captura pública de demo
 ```
 
 Si faltan dependencias de sistema, la interrupción deja el estado recuperable: el launcher solo
@@ -234,11 +236,26 @@ Pktmon + Zeek para la captura y un helper privilegiado por Named Pipe. **No est�
 Windows real** (todo el desarrollo se hizo desde Linux): los estados de cada componente y lo que
 falta por acreditar están en [`docs/WINDOWS_HANDOFF.md`](docs/WINDOWS_HANDOFF.md).
 
+Un solo comando, como usuario ordinario —nunca con Administrador—, hace solo lo que falta
+(entorno Python, demostrador y consola):
+
 ```powershell
-pwsh -File scripts\windows\install.ps1   # entorno Python y dependencias (usuario ordinario)
-pwsh -File scripts\windows\lab.ps1       # datos de demo y servidor de fixtures
-pwsh -File scripts\windows\run.ps1       # consola en http://127.0.0.1:8501
-pwsh -File scripts\windows\smoke-test.ps1  # comprobaciones sin privilegios
+pwsh -File windows-launcher.ps1
+# consola en http://127.0.0.1:8501  (salud: /_stcore/health)
+```
+
+Opciones: `-Port 8502`, `-NoDemo` (no prepara datos de demostración), `-ForceDemo` (los prepara
+aunque el almacén ya tenga revisiones) y `-PythonCommand <ruta>`; con `-WhatIf` muestra lo que
+haría sin crear ni modificar nada. Si la consola de este checkout ya responde en el puerto, no
+arranca una segunda instancia.
+
+Los mismos pasos, por separado, y las comprobaciones de humo:
+
+```powershell
+pwsh -File scripts\windows\install.ps1    # entorno Python y dependencias
+pwsh -File scripts\windows\lab.ps1        # almacén de demo y fixtures
+pwsh -File scripts\windows\run.ps1        # consola
+pwsh -File scripts\windows\smoke-test.ps1 # comprobaciones sin privilegios
 ```
 
 El modo demo no requiere privilegios, credenciales de IA ni corpus privado. La aplicación real de
@@ -258,7 +275,7 @@ disponible.
 | Captura y procesamiento | tcpdump/tshark + Zeek | Pktmon → PCAP → Zeek (`pcap2conn` si no hay Zeek) |
 | Enforcement | nftables | WFP |
 | Helper | `sudo` + JSON por stdin/stdout | Named Pipe con ACL explícita |
-| Instalación | bash | PowerShell |
+| Instalación | `linux-launcher.sh` | `windows-launcher.ps1` |
 
 ## Tutoriales interactivos
 

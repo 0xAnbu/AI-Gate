@@ -140,7 +140,7 @@ Diseño y límites: `docs/PROCESS_IDENTITY.md` (D-062, D-063).
 `scripts/e9_demo.py` (`prepare`/`clean`) captura tráfico local real en un namespace de usuario con
 veth y servidores propios, lo procesa con Zeek y reutiliza los contratos de manifiesto, inventario,
 features, eventos E6 y consola; procedencia `LAB_DEMO`, sin ML obligatorio y separada del corpus
-(`var/demo/`, ignorado por Git). `scripts/ai-gate-launcher.sh` (`make up`) instala y arranca la
+(`var/demo/`, ignorado por Git). `linux-launcher.sh` (`make up`) instala y arranca la
 consola como usuario ordinario en loopback. `scripts/e9_model_errors.py` resume los errores del
 modelo por condición con denominadores. Documentos: `docs/DEMO.md`, `docs/VALIDATION.md` (D-064,
 D-065).
@@ -171,7 +171,7 @@ primera prueba en [`docs/WINDOWS_HANDOFF.md`](WINDOWS_HANDOFF.md); decisiones D-
 | `enforcement/winpipe.py` + `winhelper.py` (Named Pipe con DACL, SID re-comprobado, helper privilegiado) | Implementado; probado con dobles; sin validar en Windows |
 | `execution/winidentity.py` (identidad de ejecución: job + pid + instante + SID) | Implementado; sin validar en Windows |
 | `capture/winobs.py`, `wincapture.py`, `pcap2conn.py` (conexiones + ETW, Pktmon, PCAP→`conn.log`) | Implementado; `pcap2conn` probado en Linux; Pktmon/ETW sin validar |
-| `scripts/windows/*.ps1` (instalar, arrancar, helper, laboratorio, desinstalar, smoke) | Implementado; sin ejecutar en Windows |
+| `windows-launcher.ps1` (comando único: instala lo que falte y arranca) y `scripts/windows/*.ps1` (instalar, arrancar, helper, laboratorio, desinstalar, smoke) | Implementado; el launcher se ejercita en el CI de Windows con `-WhatIf`; los scripts de instalación solo se parsean |
 | Consola, persistencia y bloqueos adaptados (`services`, `operations`, `store`, `inference`) | Implementado; probado en Linux |
 | CI con runners Linux y Windows | Añadido; el job de Windows quedará demostrado en el primer push autorizado |
 

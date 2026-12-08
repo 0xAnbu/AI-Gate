@@ -41,7 +41,7 @@ contratos:
 | Procesamiento | Zeek | Zeek offline; alternativa PCAP→`conn.log` | `aigate.capture.pcap2conn` |
 | Enforcement | nftables | WFP (Fwpuclnt) | `WfpEngine` / `NftEngine` |
 | Operaciones privilegiadas | helper con `sudo` (stdin/stdout JSON) | helper por Named Pipe | `helper.Enforcer` común |
-| Instalación | bash | PowerShell | `scripts/windows/*.ps1` |
+| Instalación | `linux-launcher.sh` | `windows-launcher.ps1` (+ `scripts/windows/*.ps1`) |
 | Consola | Streamlit | Streamlit | misma |
 
 Criterio de diseño: **un solo núcleo de estado** (`aigate.enforcement.helper.Enforcer`: token
@@ -67,6 +67,7 @@ Linux contra nftables real.
 | `src/aigate/capture/winobs.py` | Observación de conexiones y correlación con procesos; importación de ETW. |
 | `src/aigate/capture/wincapture.py` | Captura Pktmon, conversión a PCAP y procesamiento Zeek offline. |
 | `src/aigate/capture/pcap2conn.py` | Alternativa PCAP→`conn.log` con la semántica de Zeek cuando Zeek no está. |
+| `windows-launcher.ps1` | Comando único en la raíz: instala lo que falte y arranca la consola (delega en `install.ps1`, `lab.ps1` y `run.ps1`). |
 | `scripts/windows/*.ps1` | Instalación, arranque, helper, laboratorio, desinstalación y smoke test. |
 
 ## 2. Decisiones técnicas
@@ -105,16 +106,22 @@ Linux contra nftables real.
 
 Requisitos: Windows 11 x86-64, Python 3.14 en `PATH`, PowerShell 5.1 o 7.
 
+Un solo comando, como usuario ordinario (equivalente a `linux-launcher.sh`): crea el
+entorno Python si falta o está incompleto, prepara el demostrador si el almacén no tiene
+revisiones y arranca la consola; si ya responde la de este checkout, no duplica.
+
 ```powershell
-# 1) entorno + dependencias (usuario ordinario)
-pwsh -File scripts\windows\install.ps1
+pwsh -File windows-launcher.ps1            # → http://127.0.0.1:8501
+pwsh -File windows-launcher.ps1 -Port 8502 -NoDemo
+pwsh -File windows-launcher.ps1 -WhatIf    # enseña lo que haría
+```
 
-# 2) laboratorio y datos de demo (usuario ordinario, sin credenciales de IA)
-pwsh -File scripts\windows\lab.ps1
+Los pasos, por separado:
 
-# 3) consola
-pwsh -File scripts\windows\run.ps1
-#    → http://127.0.0.1:8501
+```powershell
+pwsh -File scripts\windows\install.ps1   # entorno + dependencias
+pwsh -File scripts\windows\lab.ps1       # almacén de demo y fixtures
+pwsh -File scripts\windows\run.ps1       # consola
 ```
 
 Componentes de sistema (requieren Administrador; **no** se ejecutan durante el desarrollo):

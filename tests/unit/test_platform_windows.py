@@ -29,6 +29,8 @@ from aigate.dashboard import services
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts" / "windows"
+#: El launcher de un solo comando vive en la raíz del repositorio, como ``linux-launcher.sh``.
+LAUNCHER = ROOT / "windows-launcher.ps1"
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 
 #: Responsabilidades dependientes del sistema que ``capabilities()`` debe declarar.
@@ -53,6 +55,15 @@ SCRIPT_PARAMETERS = {
 }
 #: Scripts que exigen una consola elevada; el resto se ejecuta como usuario ordinario.
 ELEVATION_SCRIPTS = frozenset({"install-helper.ps1", "uninstall.ps1"})
+#: Nombre lógico del launcher de la raíz (su ruta no está en ``scripts/windows``).
+LAUNCHER_NAME = "windows-launcher.ps1"
+LAUNCHER_PARAMETERS = {"Port", "NoDemo", "ForceDemo", "PythonCommand"}
+#: Todos los scripts con su contrato de parámetros, por nombre lógico.
+ALL_SCRIPTS = {**SCRIPT_PARAMETERS, LAUNCHER_NAME: LAUNCHER_PARAMETERS}
+
+
+def _path(name: str) -> Path:
+    return LAUNCHER if name == LAUNCHER_NAME else SCRIPTS / name
 
 
 # --- confianza en un fichero (modelo y configuración) -----------------------------------------
@@ -379,32 +390,32 @@ def _report(path: Path, use_powershell: bool) -> dict[str, object]:
     return _structural_report(path.read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("name", sorted(SCRIPT_PARAMETERS))
+@pytest.mark.parametrize("name", sorted(ALL_SCRIPTS))
 def test_windows_script_declares_its_documented_parameters(name) -> None:
-    path = SCRIPTS / name
+    path = _path(name)
 
     report = _report(path, use_powershell=POWERSHELL is not None)
 
     assert report["errors"] == []
-    assert set(report["parameters"]) == SCRIPT_PARAMETERS[name]
+    assert set(report["parameters"]) == ALL_SCRIPTS[name]
     assert report["should_process"] is True
     assert report["unguarded_throws"] == []
 
 
-@pytest.mark.parametrize("name", sorted(SCRIPT_PARAMETERS))
+@pytest.mark.parametrize("name", sorted(ALL_SCRIPTS))
 def test_windows_script_structure_is_valid_without_powershell(name) -> None:
     """El chequeo estructural (sin ``pwsh``) debe coincidir con el del parser real."""
-    path = SCRIPTS / name
+    path = _path(name)
     structural = _structural_report(path.read_text(encoding="utf-8"))
 
     assert structural["errors"] == []
-    assert set(structural["parameters"]) == SCRIPT_PARAMETERS[name]
+    assert set(structural["parameters"]) == ALL_SCRIPTS[name]
     if POWERSHELL is not None:
         assert structural["parameters"] == _powershell_report(path)["parameters"]
 
 
-@pytest.mark.parametrize("name", sorted(SCRIPT_PARAMETERS))
+@pytest.mark.parametrize("name", sorted(ALL_SCRIPTS))
 def test_only_the_privileged_scripts_require_elevation(name) -> None:
-    report = _report(SCRIPTS / name, use_powershell=POWERSHELL is not None)
+    report = _report(_path(name), use_powershell=POWERSHELL is not None)
 
     assert report["requires_admin"] is (name in ELEVATION_SCRIPTS)

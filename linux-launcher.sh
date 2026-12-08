@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Instalación y arranque en un comando (E9.1): demo pública de AIGate, como usuario ordinario.
 #
-#   bash scripts/ai-gate-launcher.sh [--port N] [--no-demo] [--force-demo]
+#   bash linux-launcher.sh [--port N] [--no-demo] [--force-demo]
 #
 # Hace solo lo que falta, en este orden:
 #   1. detecta distribución y kernel, y busca un Python >= 3.14 (pyproject.toml);
@@ -27,7 +27,7 @@
 # de este checkout ya responde en el puerto, no arranca una segunda instancia.
 set -euo pipefail
 
-REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPO
 readonly VENV="$REPO/.venv"
 readonly PY="$VENV/bin/python"
@@ -40,9 +40,9 @@ PORT=8501
 NO_DEMO=0
 FORCE_DEMO=0
 
-die() { printf 'ai-gate-launcher: %s\n' "$*" >&2; exit 1; }
-log() { printf 'ai-gate-launcher: %s\n' "$*"; }
-warn() { printf 'ai-gate-launcher: AVISO: %s\n' "$*" >&2; }
+die() { printf 'linux-launcher: %s\n' "$*" >&2; exit 1; }
+log() { printf 'linux-launcher: %s\n' "$*"; }
+warn() { printf 'linux-launcher: AVISO: %s\n' "$*" >&2; }
 
 usage() {
     cat <<'EOF'
@@ -50,7 +50,7 @@ Instalación y arranque en un comando (E9.1): .venv, datos públicos de demo y c
 usuario ordinario y sin reglas de red.
 
 Uso:
-  bash scripts/ai-gate-launcher.sh [--port N] [--no-demo] [--force-demo]
+  bash linux-launcher.sh [--port N] [--no-demo] [--force-demo]
 
 Opciones:
   --port N        puerto de la consola en 127.0.0.1 (1024-65535, por defecto 8501)
@@ -59,8 +59,8 @@ Opciones:
   -h, --help      esta ayuda
 
 Ejemplos:
-  bash scripts/ai-gate-launcher.sh                  # instalación + demo + consola
-  bash scripts/ai-gate-launcher.sh --port 8502      # si 8501 está ocupado
+  bash linux-launcher.sh                  # instalación + demo + consola
+  bash linux-launcher.sh --port 8502      # si 8501 está ocupado
 EOF
 }
 
@@ -204,7 +204,7 @@ check_system_tools() {
        $(system_hint)
        Zeek 9.x procede del repositorio oficial de Zeek, no del paquete de Kali
        (docs/DECISIONS.md). Si solo quieres abrir la consola sin demo:
-       bash scripts/ai-gate-launcher.sh --no-demo"
+       bash linux-launcher.sh --no-demo"
     fi
 }
 
@@ -233,7 +233,7 @@ prepare_demo() {
     fi
     [[ -f $DEMO_SCRIPT ]] || die "no encuentro scripts/e9_demo.py en esta revisión: el demo
        público (E9.3) aún no está disponible aquí. Para abrir solo la consola:
-       bash scripts/ai-gate-launcher.sh --no-demo"
+       bash linux-launcher.sh --no-demo"
     local args=(prepare)
     if ((FORCE_DEMO)); then args+=(--force); fi
     log "preparando datos públicos de demo en var/demo/ (scripts/e9_demo.py ${args[*]})"
@@ -268,7 +268,7 @@ check_port() {
         if command -v curl >/dev/null 2>&1 &&
             curl -sS -m 2 -o /dev/null "http://127.0.0.1:$PORT$HEALTH_PATH" 2>/dev/null; then
             die "el puerto $PORT responde por HTTP pero no puedo identificar el proceso que
-       escucha. Elige otro puerto: bash scripts/ai-gate-launcher.sh --port 8502"
+       escucha. Elige otro puerto: bash linux-launcher.sh --port 8502"
         fi
         return 0
     fi
@@ -282,7 +282,7 @@ check_port() {
     name="$(cat "/proc/$pid/comm" 2>/dev/null || printf 'desconocido')"
     die "el puerto $PORT ya está ocupado por el proceso $pid ($name).
        Opciones:
-         · otro puerto:  bash scripts/ai-gate-launcher.sh --port 8502
+         · otro puerto:  bash linux-launcher.sh --port 8502
          · ver quién escucha:  ss -ltnp 'sport = :$PORT'"
 }
 

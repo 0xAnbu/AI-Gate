@@ -49,3 +49,10 @@ jobs:
       # omiten solas fuera de su plataforma; el resto del núcleo es el mismo en ambas.
       - name: Test
         run: python -m pytest
+
+      # El launcher de un solo comando se ejercita en Windows con -WhatIf: comprueba puerto,
+      # detección de Python y la delegación en install/lab/run sin crear ni modificar nada.
+      - name: Windows launcher (dry run)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./windows-launcher.ps1 -WhatIf

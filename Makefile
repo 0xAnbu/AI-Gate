@@ -36,7 +36,7 @@ train:
 # Instalación y arranque en un comando (E9.1): .venv, datos públicos de demo y consola.
 # Sin sudo y sin reglas de red; toda la lógica vive en el script publicado.
 up:
-	bash scripts/ai-gate-launcher.sh $(UP_ARGS)
+	bash linux-launcher.sh $(UP_ARGS)
 
 # Consola web E8 en 127.0.0.1:8501, como usuario ordinario (sin helper, modelo ni corpus: MONITOR/SIMULATE).
 dashboard:
