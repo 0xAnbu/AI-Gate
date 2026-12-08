@@ -1,0 +1,76 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--layout-gap);
+}
+
+.publish {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) max-content;
+  gap: var(--spacing-md);
+  align-items: end;
+  margin-bottom: var(--spacing-md);
+}
+
+.id {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-strong);
+}
+
+.states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2xs);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--spacing-2xs);
+}
+
+.diffControls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+}
+
+.diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.diffHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  margin: 0;
+}
+
+.diffTitle {
+  margin: 0 0 var(--spacing-2xs);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-weight-label);
+  letter-spacing: var(--letter-spacing-caps);
+  text-transform: uppercase;
+}
+
+.list {
+  margin: 0;
+  padding-left: var(--spacing-lg);
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-sm-plus);
+  line-height: var(--line-height-relaxed);
+}
+
+.text {
+  margin: 0 0 var(--spacing-md);
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-sm-plus);
+  line-height: var(--line-height-relaxed);
+}

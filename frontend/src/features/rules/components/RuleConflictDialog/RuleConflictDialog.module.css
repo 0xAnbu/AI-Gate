@@ -1,0 +1,12 @@
+.text {
+  margin: 0 0 var(--spacing-md);
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-sm-plus);
+  line-height: var(--line-height-relaxed);
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+}

@@ -1,0 +1,33 @@
+.id {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-strong);
+}
+
+.kind {
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm-plus);
+}
+
+.scope {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink);
+}
+
+.priority {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-strong);
+}
+
+.selectors {
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2xs);
+}

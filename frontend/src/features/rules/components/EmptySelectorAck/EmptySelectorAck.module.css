@@ -1,0 +1,42 @@
+.ack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.text {
+  margin: 0;
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-sm-plus);
+  line-height: var(--line-height-relaxed);
+}
+
+.backendError {
+  margin: var(--spacing-xs) 0 0;
+  color: var(--color-ink-note);
+  font-size: var(--font-size-sm);
+}
+
+.checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-field);
+  background-color: var(--color-surface-field);
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-sm-plus);
+  line-height: var(--line-height-relaxed);
+  cursor: pointer;
+}
+
+.checkbox:focus-within {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
+}
+
+.input {
+  margin: var(--spacing-3xs) 0 0;
+  accent-color: var(--color-primary);
+}
