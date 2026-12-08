@@ -12,6 +12,8 @@ export interface MultiSelectProps {
   /** Texto del campo vacío (`placeholder="Todos"` del baseline). */
   readonly placeholder?: string;
   readonly help?: string;
+  /** Error del contrato para esta dimensión de selectores (`error.fields`). */
+  readonly error?: string;
   readonly disabled?: boolean;
   readonly testId?: string;
 }
@@ -31,6 +33,7 @@ export function MultiSelect({
   onChange,
   placeholder = 'Todos',
   help,
+  error,
   disabled = false,
   testId,
 }: MultiSelectProps) {
@@ -54,7 +57,7 @@ export function MultiSelect({
   }
 
   return (
-    <Field labelId={`${fieldId}-label`} label={label} help={help}>
+    <Field labelId={`${fieldId}-label`} label={label} help={help} error={error}>
       <div className={styles.field} ref={root}>
         <div
           className={styles.multi}

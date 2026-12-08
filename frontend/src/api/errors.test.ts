@@ -30,9 +30,38 @@ describe('lecturas que el contrato no tipa', () => {
       status: 'VERIFIED',
       reason: 'ok',
       supported: true,
+      record: null,
+      observation: null,
     });
     expect(executionStatusOf({ status: 'INVENTADO' }).status).toBe('UNAVAILABLE');
     expect(executionStatusOf(null).supported).toBe(false);
+  });
+
+  it('lee el registro del lanzamiento y la última observación del contexto de ejecución', () => {
+    const view = executionStatusOf({
+      status: 'VERIFIED',
+      record: {
+        execution_id: 'e7-1',
+        agent: { name: 'lab-agent' },
+        cgroup: { path: '/user.slice/aigate-e7' },
+        network_namespace: { name: 'aigate-e7', identity: '4026532000' },
+        process: { pid: 4242, start_time_ticks: 999 },
+        verification: { status: 'VERIFIED', observed_at: '2026-01-02T03:04:05Z' },
+      },
+      observation: { processes: 2, observed_at: '2026-01-02T03:04:06Z' },
+    });
+    expect(view.record).toEqual({
+      agent: 'lab-agent',
+      executionId: 'e7-1',
+      cgroupPath: '/user.slice/aigate-e7',
+      namespaceName: 'aigate-e7',
+      namespaceIdentity: '4026532000',
+      pid: 4242,
+      startTimeTicks: 999,
+      recordedStatus: 'VERIFIED',
+      recordedAt: '2026-01-02T03:04:05Z',
+    });
+    expect(view.observation).toEqual({ processes: 2, observedAt: '2026-01-02T03:04:06Z' });
   });
 
   it('estrecha el estado del helper sin asumir el mejor caso', () => {

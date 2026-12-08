@@ -48,13 +48,34 @@ export const EXECUTION_NOT_RUNNING = {
   support_reason: '',
   status: 'NOT_RUNNING',
   reason: 'sin ejecución registrada',
+  record: null,
+  observation: null,
 };
 
 /** Nadie ha consultado al helper todavía: es el estado del baseline sin laboratorio. */
 export const HELPER_NOT_CONSULTED = {
   record: null,
-  checks: [],
-  correlation: { state: 'none' },
+  checks: [
+    { check: 'helper', ok: false, detail: 'sin consultar' },
+    { check: 'versión', ok: false, detail: 'helper None / checkout 943363e7e3eb56d8' },
+    { check: 'agente acreditado', ok: false, detail: 'proceso y namespace en vivo' },
+    { check: 'namespace', ok: false, detail: 'sin ámbito fijado' },
+    { check: 'recuperación', ok: true, detail: 'sin recuperación bloqueante' },
+    { check: 'pendiente', ok: true, detail: 'sin pendiente' },
+    { check: 'kernel coherente', ok: false, detail: 'sin consultar' },
+    { check: 'revisión efectiva', ok: false, detail: 'Desconocida: sin consulta al helper' },
+  ],
+  correlation: {
+    state: 'unknown',
+    label: 'Desconocida: sin consulta al helper',
+    epoch: null,
+    generation: null,
+    binding: null,
+    namespace: null,
+    agent: null,
+    effective: null,
+    store_digest: null,
+  },
   apply_ready: false,
   unresolved: [],
 };
@@ -68,16 +89,258 @@ export const SOURCES = [
   },
 ];
 
+/** Una decisión con la forma exacta que publica el motor (`engine.decide`). */
+function decision(index: number, overrides: Record<string, unknown> = {}) {
+  return {
+    event_id: `lab-agent-18080-${index}`,
+    origin: { kind: 'synthetic', source: 'fixtures/policy/events-lab-e7.json', historical: true },
+    ts: 1767225600 + index,
+    flow: {
+      orig_h: '10.203.7.2',
+      orig_p: 41000 + index,
+      resp_h: index % 2 === 0 ? '10.203.7.1' : '10.203.7.9',
+      resp_p: 18080,
+      proto: index % 2 === 0 ? 'tcp' : 'udp',
+      direction: 'outbound',
+      session_id: null,
+      flow_index: null,
+      uid: null,
+    },
+    observed: {
+      sni: null,
+      http_host: 'fixture',
+      domain: 'fixture',
+      domain_conflict: false,
+      service: ['http'],
+      category: 'TOOL_LOCAL',
+    },
+    scope: {
+      agent: 'lab-agent',
+      provenance: 'historical',
+      evidence: 'FIXTURE: agente de laboratorio en el netns aigate-e7',
+      credits_current_membership: false,
+    },
+    ml: {
+      status: 'disabled',
+      reason: 'clasificación ML no solicitada',
+      score: null,
+      predicted_class: null,
+      model_threshold: null,
+      model_version: null,
+      contract_id: null,
+    },
+    revision: 'r0002',
+    action: 'ALLOW',
+    basis: 'default',
+    rule_id: null,
+    rule_kind: null,
+    reason: 'sin regla coincidente: política por defecto ALLOW con registro',
+    would_be: null,
+    overridden: [],
+    missing_evidence: [],
+    ml_rules_skipped: [],
+    trace: [
+      {
+        rule_id: 'wl-demo-api',
+        kind: 'whitelist',
+        action: 'ALLOW',
+        result: 'no_match',
+        missing: [],
+        detail: "ámbito 'lab-agent'",
+      },
+    ],
+    enforcement: {
+      state: 'not_applied',
+      network_effect: false,
+      translatable: false,
+      meaning: 'sin traducción fiel al filtro de red',
+      conditions: null,
+      impediments: [
+        'E6 no aplica cambios de red: estado efectivo sin aplicar',
+        'sin regla ganadora: nada que aplicar',
+      ],
+    },
+    ...overrides,
+  };
+}
+
+export const DECISIONS = [0, 1, 2, 3, 4, 5].map((index) => decision(index));
+
 export const MONITOR = {
-  key: {},
-  decisions: [{}, {}, {}, {}, {}, {}],
-  counts: {},
-  facets: {},
+  key: { source: '41224daff84051db', ref: { ref: 'r0002', digest: 'd61cd88c652bd1a4' } },
+  decisions: DECISIONS,
+  counts: { TOOL_LOCAL: 6 },
+  facets: {
+    scope: ['lab-agent (historical)'],
+    category: ['TOOL_LOCAL'],
+    action: ['ALLOW'],
+    rule: ['por defecto'],
+    protocol: ['tcp', 'udp'],
+    direction: ['outbound'],
+  },
   notes: [],
   events: 6,
   actions: { ALLOW: 6 },
   revision: 'r0002',
+  unit: 'eventos (flujos completados)',
+  mode: 'MONITOR',
+  effective_state: 'not_applied',
+  ml: { states: { disabled: 6 }, reasons: [], model_versions: [] },
+  provenance: null,
+  session: null,
+  sources: ['synthetic:fixtures/policy/events-lab-e7.json'],
 };
+
+const RULE_BLOCKED = {
+  id: 'blk-demo-blocked',
+  kind: 'blacklist',
+  action: 'BLOCK',
+  scope: 'agent:lab-demo',
+  priority: 100,
+  enabled: true,
+  reason: 'endpoint de prueba bloqueado por nombre exacto',
+  match: { domain: ['demo-blocked.lab.invalid'] },
+};
+
+const RULE_ALLOWED = {
+  id: 'wl-demo-api',
+  kind: 'whitelist',
+  action: 'ALLOW',
+  scope: 'agent:lab-demo',
+  priority: 100,
+  enabled: true,
+  reason: 'API de demostración permitida',
+  match: { domain: ['demo-api.lab.invalid'] },
+};
+
+export const DRAFT = {
+  version: 4,
+  head: 'r0002',
+  base: 'r0002',
+  rules: [RULE_BLOCKED, RULE_ALLOWED],
+};
+
+export const RULES_SCHEMA = {
+  kinds: ['blacklist', 'deterministic', 'ml', 'whitelist'],
+  actions: ['ALLOW', 'ALERT', 'BLOCK', 'REVIEW'],
+  allowed_actions: {
+    whitelist: ['ALLOW'],
+    blacklist: ['BLOCK'],
+    deterministic: ['BLOCK', 'ALERT', 'REVIEW'],
+    ml: ['ALERT', 'REVIEW'],
+  },
+  protocols: ['tcp', 'udp', 'icmp'],
+  directions: ['outbound', 'inbound', 'internal', 'external'],
+  categories: ['PROVIDER_API', 'PROVIDER_AUX', 'TOOL_LOCAL', 'UNKNOWN_IN_SESSION'],
+  default_priority: 100,
+  selector_table: [
+    {
+      selector: 'scope agent:<nombre>',
+      decision: 'condición previa de cualquier regla de agente',
+      mechanism: 'E7 verifica en vivo namespace/cgroup del agente y descendientes',
+      limitation: 'historical/declared/external no acreditan pertenencia actual',
+    },
+  ],
+};
+
+export const REVISIONS = [
+  {
+    id: 'r0002',
+    parent: 'r0001',
+    created_at: '2026-12-08T18:14:46Z',
+    message: 'E9: bloqueo del endpoint de prueba',
+    restored_from: null,
+    rules: 2,
+    enabled: 2,
+    digest: 'd61cd88c652bd1a4',
+    is_head: true,
+    saved: true,
+    applied: false,
+  },
+  {
+    id: 'r0001',
+    parent: null,
+    created_at: '2026-12-08T17:00:00Z',
+    message: 'revisión inicial',
+    restored_from: null,
+    rules: 1,
+    enabled: 1,
+    digest: 'aaaa1111bbbb2222',
+    is_head: false,
+    saved: true,
+    applied: false,
+  },
+];
+
+export const NO_DIFF = {
+  from: 'head',
+  to: 'draft',
+  added: [],
+  removed: [],
+  changed: [],
+  unchanged: 2,
+};
+
+export const VALIDATION = { ok: true, errors: [], warnings: [], rules: [] };
+
+export const SIMULATION = {
+  at: '2026-12-08T21:40:41Z',
+  key: {
+    source: '41224daff84051db',
+    base: { ref: 'r0002', digest: 'd61cd88c652bd1a4' },
+    candidate: { ref: 'draft', version: 4, digest: 'd61cd88c652bd1a4' },
+    model: null,
+  },
+  impact: {
+    unit: 'eventos (flujos completados)',
+    totals: { events: 6, action_changed: 0, explanation_changed: 0, unchanged: 6 },
+    transitions: {},
+    responsible_rules: {},
+    examples: { action: [], explanation: [] },
+    limitations: ['eventos históricos: la simulación no prueba conectividad; E7 lo demostrará'],
+  },
+  plan: {
+    revision: 'draft',
+    effective_state: 'not_applied',
+    requires_live_scope_check: ['agent:lab-demo'],
+    rules: [
+      {
+        rule_id: 'wl-demo-api',
+        kind: 'whitelist',
+        action: 'ALLOW',
+        scope: 'agent:lab-demo',
+        status: 'not_required',
+        mechanism: 'ninguno: ALLOW coincide con la política por defecto',
+        conditions: null,
+        limitations: [],
+        conflicts: [],
+        exceptions: [],
+      },
+    ],
+    install_order: [],
+    excluded: [],
+    selector_table: [
+      {
+        selector: 'scope agent:<nombre>',
+        decision: 'condición previa de cualquier regla de agente',
+        mechanism: 'E7 verifica en vivo namespace/cgroup del agente',
+        limitation: 'historical/declared/external no acreditan pertenencia actual',
+      },
+    ],
+    summary: {
+      translatable: [],
+      monitor_only: [],
+      not_required: ['wl-demo-api'],
+      meaning:
+        'revisión traducible al filtro de red, pendiente de acreditar el ámbito en vivo; no autoriza a aplicar',
+    },
+  },
+  validation: { ref: 'draft', ok: true, errors: [], warnings: [] },
+};
+
+export const OPERATIONS = { operations: [], unresolved: [] };
+
+export const EVIDENCE = { evidences: [], status_at: null };
 
 export const CSRF_HEADER = 'x-aigate-csrf';
 export const CSRF_TOKEN = 'testigo-de-prueba';
@@ -91,6 +354,14 @@ const DEFAULT_TABLE: Record<string, Stub> = {
   '/api/v1/enforcement/status': { body: HELPER_NOT_CONSULTED },
   '/api/v1/sources': { body: SOURCES },
   '/api/v1/traffic/monitor': { body: MONITOR },
+  '/api/v1/rules/draft': { body: DRAFT },
+  '/api/v1/rules/schema': { body: RULES_SCHEMA },
+  '/api/v1/rules/validate': { body: VALIDATION },
+  '/api/v1/revisions': { body: REVISIONS },
+  '/api/v1/revisions/diff': { body: NO_DIFF },
+  '/api/v1/simulation': { body: SIMULATION },
+  '/api/v1/operations': { body: OPERATIONS },
+  '/api/v1/verification/evidence': { body: EVIDENCE },
 };
 
 /** Sustituye `fetch` por una tabla de rutas; las no declaradas contestan 404 del contrato. */
@@ -107,6 +378,11 @@ export function stubApi(overrides: Record<string, Stub> = {}): void {
       return 'respond' in entry ? entry.respond() : jsonResponse(entry.body);
     }),
   );
+}
+
+/** Rutas pedidas hasta ahora, para afirmar qué se consultó y qué no. */
+export function requestedPaths(): string[] {
+  return vi.mocked(fetch).mock.calls.map(([input]) => String(input));
 }
 
 /** Monta la consola completa en memoria; devuelve el router para inspeccionar la URL. */

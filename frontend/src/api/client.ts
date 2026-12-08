@@ -94,3 +94,23 @@ export async function postJson<T>(path: string, body: unknown): Promise<T> {
     throw error;
   }
 }
+
+/**
+ * `POST` de un formulario multipart con el mismo testigo CSRF.
+ *
+ * La carga de eventos viaja como `multipart/form-data` (el contrato la declara así), y el
+ * `content-type` lo pone el navegador con su `boundary`: fijarlo a mano rompería la petición.
+ */
+export async function postForm<T>(path: string, form: FormData): Promise<T> {
+  const session = await ensureSession();
+  try {
+    return await requestJson<T>(path, {
+      method: 'POST',
+      headers: { [session.header]: session.token },
+      body: form,
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'csrf_invalid') forgetSession();
+    throw error;
+  }
+}

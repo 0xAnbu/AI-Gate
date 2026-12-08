@@ -1,0 +1,195 @@
+import type { Decision } from '../../api/decisions';
+import { Badge } from '../../components/ui/Badge/Badge';
+import { DataTable } from '../../components/ui/DataTable/DataTable';
+import { Expander } from '../../components/ui/Expander/Expander';
+import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
+import { Panel } from '../../components/ui/Panel/Panel';
+import { SectionTitle } from '../../components/ui/SectionTitle/SectionTitle';
+import { actionTone, endpoint, evidenceClasses, when } from '../../presentation/traffic';
+import { revisionLabel } from '../../presentation/execution';
+import styles from './TraficoPage.module.css';
+
+export interface DetailPanelProps {
+  readonly decision: Decision;
+  /** Etiqueta de la sesión experimental de la fuente, si la trae. */
+  readonly session: { readonly label: string } | null;
+}
+
+/**
+ * Panel «Detalle del evento» (`traffic._detail`).
+ *
+ * Dos columnas: a la izquierda la evidencia determinista (evento, flujo, ámbito, ML, clases de
+ * evidencia) y a la derecha la decisión (base, regla ganadora, motivo, desplazadas, evidencia
+ * ausente, traducibilidad) y la traza completa en un desplegable. Nada de esto escribe en la red:
+ * un evento histórico nunca se asocia a un filtro instalado después.
+ */
+export function DetailPanel({ decision, session }: DetailPanelProps) {
+  const flow = decision.flow;
+  const observed = decision.observed;
+  const enforcement = decision.enforcement;
+  const sessionIds = [flow.sessionId, flow.flowIndex, flow.uid].filter(
+    (value): value is string | number => value !== null,
+  );
+
+  return (
+    <Panel
+      title="Detalle del evento"
+      subtitle="Evidencia, regla, revisión y motivo"
+      testId="panel-events-detail"
+    >
+      <div className={styles.detailGrid}>
+        <div className={styles.detailColumn}>
+          <SectionTitle>Evidencia determinista</SectionTitle>
+          <KeyValue
+            rows={[
+              { label: 'Evento', value: <code className={styles.code}>{decision.eventId}</code> },
+              {
+                label: 'Fuente',
+                value: `${decision.origin.kind}: ${decision.origin.source}`,
+              },
+              { label: 'Momento', value: when(decision.ts) },
+              { label: 'Origen', value: endpoint(flow.origHost, flow.origPort) ?? '—' },
+              { label: 'Destino', value: endpoint(flow.respHost, flow.respPort) ?? '—' },
+              { label: 'Transporte', value: flow.proto ?? '—' },
+              { label: 'Dirección', value: flow.direction ?? '—' },
+              {
+                label: 'SNI / Host',
+                value: `${observed.sni ?? '—'} / ${observed.httpHost ?? '—'}`,
+              },
+              { label: 'Servicio Zeek', value: observed.service.join(', ') || '—' },
+              { label: 'Categoría', value: observed.category ?? 'sin evidencia' },
+              {
+                label: 'Ámbito',
+                value: `${decision.scope.agent ?? 'sin agente'} · ${decision.scope.provenance}`,
+              },
+              { label: 'Evidencia de ámbito', value: decision.scope.evidence || '—' },
+              {
+                label: 'Sesión / flujo / uid',
+                value: sessionIds.length === 0 ? '—' : sessionIds.join(' · '),
+              },
+            ]}
+          />
+          <SectionTitle>Evidencia ML</SectionTitle>
+          <KeyValue
+            rows={[
+              { label: 'Estado', value: decision.ml.status },
+              {
+                label: 'Score',
+                value: decision.ml.score === null ? '—' : decision.ml.score.toFixed(4),
+              },
+              {
+                label: 'Clase / umbral',
+                value:
+                  decision.ml.predictedClass === null
+                    ? '—'
+                    : `${decision.ml.predictedClass} / ${(decision.ml.modelThreshold ?? 0).toFixed(3)}`,
+              },
+              { label: 'Modelo', value: decision.ml.modelVersion ?? '—' },
+              { label: 'Motivo', value: decision.ml.reason ?? '—' },
+            ]}
+          />
+          <SectionTitle>Clasificación de la evidencia</SectionTitle>
+          <DataTable
+            label="Clasificación de la evidencia"
+            columns={['Distinción', 'Procedencia']}
+            rows={evidenceClasses(decision, session).map((item) => [item.class, item.basis])}
+            wrap
+            maxHeight="none"
+          />
+        </div>
+        <div className={styles.detailColumn}>
+          <SectionTitle>Decisión</SectionTitle>
+          <KeyValue
+            rows={[
+              {
+                label: 'Decisión',
+                value: <Badge tone={actionTone(decision.action)}>{decision.action}</Badge>,
+              },
+              { label: 'Base', value: decision.basis },
+              { label: 'Regla ganadora', value: decision.ruleId ?? '—' },
+              { label: 'Revisión', value: revisionLabel(decision.revision) },
+              { label: 'Motivo', value: decision.reason },
+              {
+                label: 'Sería sin la duda',
+                value:
+                  decision.wouldBe === null
+                    ? '—'
+                    : `${decision.wouldBe.action} (${decision.wouldBe.ruleId ?? 'por defecto'})`,
+              },
+            ]}
+          />
+          {decision.overridden.length === 0 ? null : (
+            <>
+              <SectionTitle>Desplazadas por precedencia</SectionTitle>
+              <DataTable
+                label="Desplazadas por precedencia"
+                columns={['Regla', 'Tipo', 'Acción', 'Prioridad', 'Perdió frente a']}
+                rows={decision.overridden.map((entry) => [
+                  entry.ruleId,
+                  entry.kind,
+                  <Badge key={entry.ruleId} tone={actionTone(entry.action)}>
+                    {entry.action}
+                  </Badge>,
+                  `${entry.priority ?? '—'}`,
+                  entry.lostTo,
+                ])}
+                maxHeight="none"
+              />
+            </>
+          )}
+          {decision.missingEvidence.length === 0 ? null : (
+            <>
+              <SectionTitle>Evidencia ausente</SectionTitle>
+              <DataTable
+                label="Evidencia ausente"
+                columns={['Regla', 'Campos', 'Cambia la acción', 'Exige REVIEW']}
+                rows={decision.missingEvidence.map((entry) => [
+                  entry.ruleId,
+                  entry.fields.join(', '),
+                  entry.changesAction ? 'sí' : 'no',
+                  entry.requiresReview ? 'sí' : 'no',
+                ])}
+                maxHeight="none"
+              />
+            </>
+          )}
+          <SectionTitle>Traducibilidad y aplicación</SectionTitle>
+          <KeyValue
+            rows={[
+              {
+                label: 'Traducible',
+                value: (
+                  <Badge tone={enforcement.translatable ? 'info' : 'warn'} dot={false}>
+                    {enforcement.translatable ? 'sí' : 'no'}
+                  </Badge>
+                ),
+              },
+              { label: 'Significado', value: enforcement.meaning || '—' },
+              { label: 'Estado', value: `${enforcement.state} (sin efecto de red)` },
+              {
+                label: 'Resultado de aplicación',
+                value:
+                  'no correlacionable: evento histórico observado antes de cualquier filtro; la aplicación solo afecta a conexiones nuevas posteriores',
+              },
+            ]}
+          />
+          {enforcement.impediments.length === 0 ? null : (
+            <DataTable
+              label="Impedimentos y limitaciones"
+              columns={['Impedimentos y limitaciones']}
+              rows={enforcement.impediments.map((item) => [item])}
+              wrap
+              maxHeight="none"
+            />
+          )}
+        </div>
+      </div>
+      <Expander
+        summary="Traza de evaluación (resultado por regla hasta la ganadora)"
+        testId="trace"
+      >
+        <pre className={styles.json}>{JSON.stringify(decision.trace, null, 2)}</pre>
+      </Expander>
+    </Panel>
+  );
+}

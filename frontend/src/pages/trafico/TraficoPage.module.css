@@ -1,0 +1,137 @@
+/* Ritmo vertical y dos columnas de la vista: `st.columns([1.9, 1])` del baseline. */
+.grid {
+  display: grid;
+  grid-template-columns: 1.9fr 1fr;
+  gap: var(--layout-gap);
+  align-items: start;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--layout-gap);
+  min-width: 0;
+}
+
+/* Filtros por faceta: `st.columns(3)` con los seis multiselects. */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-md);
+}
+
+.timeFilter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 520px;
+}
+
+/* Paginador e inspector en la misma fila (`st.columns([1, 3])`). */
+.inspector {
+  display: grid;
+  grid-template-columns: 1fr 3fr;
+  gap: var(--spacing-md);
+  align-items: end;
+}
+
+.inspectorWide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-md);
+}
+
+/* Dos columnas internas del panel de detalle (`st.columns(2)`). */
+.detailGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-lg);
+}
+
+.detailColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  min-width: 0;
+}
+
+.sub {
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-2xs);
+  margin-top: 3px;
+}
+
+.name {
+  color: var(--color-ink-strong);
+  font-weight: var(--font-weight-label);
+}
+
+.absent {
+  color: var(--color-ink-faint);
+  font-style: italic;
+}
+
+.code {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs-plus);
+  color: var(--color-code-ink);
+}
+
+.json {
+  max-height: 360px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-callout);
+  background: var(--color-code-surface);
+  color: var(--color-code-ink);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+}
+
+/* Controles del replay en una fila con la base alineada (`st.container(horizontal=True)`). */
+.replayRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  align-items: flex-end;
+}
+
+.replaySpeed {
+  flex: 1 1 180px;
+  min-width: 160px;
+  max-width: 260px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+  align-items: flex-start;
+}
+
+.upload {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-xs-plus);
+}
+
+@media (max-width: 1180px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .detailGrid,
+  .inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

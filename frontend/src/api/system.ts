@@ -1,6 +1,6 @@
 import { getJson } from './client';
 import type { components } from './generated/schema';
-import { isRecord, flag, text } from './narrow';
+import { flag, isRecord, numberOf, text } from './narrow';
 
 export type CapabilitiesResponse = components['schemas']['CapabilitiesResponse'];
 export type CapabilityItem = components['schemas']['CapabilityItem'];
@@ -28,6 +28,47 @@ export interface ExecutionStatusView {
   status: ExecutionState;
   reason: string;
   supported: boolean;
+  /** Registro del lanzamiento y última observación; `null` cuando no hay ejecución. */
+  record: {
+    readonly agent: string | null;
+    readonly executionId: string | null;
+    readonly cgroupPath: string | null;
+    readonly namespaceName: string | null;
+    readonly namespaceIdentity: string | null;
+    readonly pid: number | null;
+    readonly startTimeTicks: number | null;
+    readonly recordedStatus: string | null;
+    readonly recordedAt: string | null;
+  } | null;
+  observation: {
+    readonly processes: number | null;
+    readonly observedAt: string | null;
+  } | null;
+}
+
+function executionRecordOf(value: unknown): ExecutionStatusView['record'] {
+  if (!isRecord(value)) return null;
+  const process = isRecord(value.process) ? value.process : {};
+  const cgroup = isRecord(value.cgroup) ? value.cgroup : {};
+  const namespace = isRecord(value.network_namespace) ? value.network_namespace : {};
+  const verification = isRecord(value.verification) ? value.verification : {};
+  const agent = isRecord(value.agent) ? value.agent : {};
+  return {
+    agent: text(agent.name) || null,
+    executionId: text(value.execution_id) || null,
+    cgroupPath: text(cgroup.path) || null,
+    namespaceName: text(namespace.name) || null,
+    namespaceIdentity: text(namespace.identity) || null,
+    pid: numberOf(process.pid),
+    startTimeTicks: numberOf(process.start_time_ticks),
+    recordedStatus: text(verification.status) || null,
+    recordedAt: text(verification.observed_at) || null,
+  };
+}
+
+function executionObservationOf(value: unknown): ExecutionStatusView['observation'] {
+  if (!isRecord(value)) return null;
+  return { processes: numberOf(value.processes), observedAt: text(value.observed_at) || null };
 }
 
 /**
@@ -64,6 +105,8 @@ export function executionStatusOf(raw: unknown): ExecutionStatusView {
       : 'UNAVAILABLE',
     reason: text(view.reason),
     supported: flag(view.supported),
+    record: executionRecordOf(view.record),
+    observation: executionObservationOf(view.observation),
   };
 }
 

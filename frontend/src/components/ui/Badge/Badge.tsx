@@ -9,7 +9,7 @@ import styles from './Badge.module.css';
  * `allow`/`block` se reservan para la decisión de política (ALLOW/BLOCK) y no se mezclan con el
  * tono de estado (`ok`/`fail`), igual que en `aigate.css`.
  */
-export type BadgeTone = Tone | 'info' | 'neutral' | 'allow' | 'block';
+export type BadgeTone = Tone | 'info' | 'neutral' | 'allow' | 'block' | 'alert' | 'review';
 
 /** Tonos de tipo de regla (`badge.kind-*` de `aigate.css`). */
 export type BadgeKind = 'whitelist' | 'blacklist' | 'deterministic' | 'ml';
