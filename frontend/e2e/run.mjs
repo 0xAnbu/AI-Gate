@@ -97,6 +97,7 @@ async function checkStructure(page, state, requests) {
   const aligned = spec.aligned ?? [];
   const icons = spec.icons ?? [];
   const inputs = spec.inputs ?? [];
+  const sizes = spec.sizes ?? [];
   const network = spec.network ?? [];
   const viewportWidth = page.viewportSize()?.width ?? 0;
 
@@ -116,6 +117,7 @@ async function checkStructure(page, state, requests) {
       aligned,
       icons,
       inputs,
+      sizes,
       viewportWidth,
     }) => {
       const body = document.body.textContent ?? '';
@@ -277,6 +279,61 @@ async function checkStructure(page, state, requests) {
         };
       });
 
+      // Tamaño del control: que un botón conserve el alto del baseline y que su etiqueta no se
+      // parta. Un `flex` mal puesto en una columna estira el botón 100 px y esto lo delata.
+      const sizeFacts = sizes
+        .filter(
+          (entry) =>
+            (entry.viewport?.min === undefined || viewportWidth >= entry.viewport.min) &&
+            (entry.viewport?.max === undefined || viewportWidth <= entry.viewport.max),
+        )
+        .map((entry) => {
+          const measured = entry.selectors.map((selector) => {
+            const node = document.querySelector(selector);
+            if (node === null) return { selector, found: false };
+            const style = getComputedStyle(node);
+            const rect = node.getBoundingClientRect();
+            const lineHeight = Number.parseFloat(style.lineHeight) || 0;
+            const inner =
+              rect.height -
+              (Number.parseFloat(style.paddingTop) || 0) -
+              (Number.parseFloat(style.paddingBottom) || 0) -
+              (Number.parseFloat(style.borderTopWidth) || 0) -
+              (Number.parseFloat(style.borderBottomWidth) || 0);
+            return {
+              selector,
+              found: true,
+              height: Math.round(rect.height * 100) / 100,
+              width: Math.round(rect.width * 100) / 100,
+              // Una sola línea de texto: el interior del control no pasa de línea y media.
+              singleLine: lineHeight === 0 ? true : inner <= lineHeight * 1.5,
+            };
+          });
+          const heights = measured.filter((item) => item.found).map((item) => item.height);
+          const spread = heights.length === 0 ? 0 : Math.max(...heights) - Math.min(...heights);
+          const longest = heights.length === 0 ? 0 : Math.max(...heights);
+          const tolerance = entry.tolerance ?? 2;
+          const singleLine = entry.singleLine === true;
+          const missing = measured.filter((item) => !item.found).map((item) => item.selector);
+          const tooTall =
+            entry.maxHeight === undefined || longest === 0
+              ? false
+              : longest > entry.maxHeight + tolerance;
+          const unequal = entry.equal === true && heights.length > 1 && spread > tolerance;
+          const wrapped = singleLine && measured.some((item) => item.found && !item.singleLine);
+          return {
+            ...entry,
+            measured,
+            spread,
+            longest,
+            missing,
+            tooTall,
+            unequal,
+            wrapped,
+            matches: missing.length === 0 && !tooTall && !unequal && !wrapped,
+          };
+        });
+
       let fieldFacts = null;
       if (fieldOrder !== null) {
         const scope = document.querySelector(fieldOrder.scope);
@@ -312,6 +369,7 @@ async function checkStructure(page, state, requests) {
         alignmentFacts,
         iconFacts,
         inputFacts,
+        sizeFacts,
         fieldFacts,
       };
     },
@@ -330,6 +388,7 @@ async function checkStructure(page, state, requests) {
       aligned,
       icons,
       inputs,
+      sizes,
       viewportWidth,
     },
   );
@@ -395,6 +454,30 @@ async function checkStructure(page, state, requests) {
     ...facts.inputFacts
       .filter((entry) => !entry.matches)
       .map((entry) => `${entry.selector}: ${entry.detail ?? 'no encontrado'}`),
+    ...facts.sizeFacts
+      .filter((entry) => !entry.matches)
+      .map((entry) => {
+        const detail = entry.measured
+          .map((item) =>
+            item.found
+              ? `${item.selector} ${item.height} px${
+                  entry.singleLine === true && !item.singleLine ? ' (etiqueta partida)' : ''
+                }`
+              : `${item.selector} ausente`,
+          )
+          .join(' · ');
+        const why = [
+          entry.missing.length > 0 ? 'falta un control' : '',
+          entry.tooTall
+            ? `alto ${entry.longest} px > ${entry.maxHeight}+${entry.tolerance ?? 2}`
+            : '',
+          entry.unequal ? `altos desiguales (${entry.spread} px)` : '',
+          entry.wrapped ? 'etiqueta en dos líneas' : '',
+        ]
+          .filter((item) => item !== '')
+          .join(', ');
+        return `tamaño de ${entry.selectors.join(' · ')}: ${detail} → ${why}`;
+      }),
     ...networkFacts
       .filter((entry) => !entry.matches)
       .map(
@@ -424,6 +507,7 @@ async function checkStructure(page, state, requests) {
     aligned.length +
     icons.length +
     inputs.length +
+    sizes.length +
     network.length +
     (fieldOrder === null ? 0 : 1);
 
@@ -433,6 +517,16 @@ async function checkStructure(page, state, requests) {
     checks,
     viewport: viewportWidth,
     failures,
+    sizes: facts.sizeFacts.map((entry) => ({
+      selectors: entry.selectors,
+      limits: {
+        maxHeight: entry.maxHeight ?? null,
+        tolerance: entry.tolerance ?? 2,
+        singleLine: entry.singleLine === true,
+      },
+      measured: entry.measured,
+      matches: entry.matches,
+    })),
   });
   return failures;
 }
@@ -805,6 +899,30 @@ function reportMarkdown({ shots, diffs, noise, geometry, browser, structural, ou
     lines.push(
       `- \`${gap.state}\` · ${gap.element} — ticket **${gap.owner}**. ${gap.reason} Se exige que el shell lo declare («${gap.declared}»).`,
     );
+  }
+  lines.push('');
+  lines.push('## Tamaño de los controles portados');
+  lines.push('');
+  lines.push(
+    'Alto medido de cada control cuyo tamaño fija el baseline (≤44 px, alturas iguales dentro del ' +
+      'grupo y etiqueta en una línea). Es la medida que impide que un `flex` mal puesto estire un ' +
+      'botón o lo comprima hasta partir su etiqueta.',
+  );
+  lines.push('');
+  lines.push('| Estado | Viewport | Control | Alto | Una línea | Límite |');
+  lines.push('| --- | --- | --- | ---: | --- | --- |');
+  for (const entry of structural) {
+    for (const group of entry.sizes ?? []) {
+      for (const item of group.measured) {
+        lines.push(
+          `| ${entry.state} | ${entry.viewport} px | ${item.selector} | ${
+            item.found ? `${item.height ?? '—'}` : '—'
+          } | ${
+            group.limits.singleLine !== true || !item.found ? '—' : item.singleLine ? 'sí' : 'no'
+          } | ${group.limits.maxHeight === null ? '—' : `≤ ${group.limits.maxHeight} ± ${group.limits.tolerance}`} |`,
+        );
+      }
+    }
   }
   lines.push('');
   lines.push('## Comprobaciones de geometría');

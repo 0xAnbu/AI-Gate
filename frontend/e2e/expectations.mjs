@@ -60,6 +60,23 @@ export const REVISION_COLUMNS = [
   'Estado',
 ];
 
+/**
+ * Tamaño de un control portado.
+ *
+ * Un `flex` mal puesto en un contenedor en columna estira el botón en vertical (148 px medidos
+ * frente a 38-40 px del baseline) y una fila mal dimensionada lo comprime hasta partir la etiqueta.
+ * El control tiene que conservar el tamaño del baseline en **cada** viewport, así que se mide:
+ * alto máximo, alturas iguales dentro del grupo y una sola línea de texto.
+ */
+const BUTTON_SIZE = (selectors, extra = {}) => ({
+  selectors,
+  maxHeight: 44,
+  tolerance: 2,
+  equal: true,
+  singleLine: true,
+  ...extra,
+});
+
 /** Campos del diálogo «Regla del borrador», en el orden del DOM de `rules.rule_editor`. */
 export const EDITOR_FIELDS = [
   'Tipo (nivel de precedencia)',
@@ -201,6 +218,22 @@ const RULES_PAGE = {
   icons: [
     { selector: '[data-testid="new-rule"]', icon: 'add' },
     { selector: '[data-testid="save-rev"]', icon: 'save' },
+  ],
+  sizes: [
+    BUTTON_SIZE(['[data-testid="new-rule"]', '[data-testid="save-rev"]']),
+    // El contenedor mide una fila de botones (≈40 px) o dos apiladas (≈88 px), nunca 300.
+    { selectors: ['[data-testid="hero-actions"]'], maxHeight: 92 },
+    // Tarjeta del hero: ~170 px en el baseline; con los botones estirados llegaba a ~325 px.
+    {
+      selectors: ['main section'],
+      maxHeight: 200,
+      viewport: { max: 1180 },
+    },
+    {
+      selectors: ['main section'],
+      maxHeight: 220,
+      viewport: { min: 1281 },
+    },
   ],
 };
 
@@ -359,6 +392,7 @@ export const EXPECTATIONS = {
     absentNode: [],
     columns: [],
     icons: [{ selector: '[data-testid="sim-run"]', icon: 'science' }],
+    sizes: [BUTTON_SIZE(['[data-testid="sim-run"]'])],
     geometry: { table: null, hero: true, metrics: true },
   },
   'reglas-simulacion-impacto': {
@@ -393,6 +427,7 @@ export const EXPECTATIONS = {
     absentText: ['Pulsa «Simular borrador» para comparar el borrador con la revisión base.'],
     absentNode: [],
     columns: [],
+    sizes: [BUTTON_SIZE(['[data-testid="sim-run"]'])],
     sequences: [
       {
         scope: '[data-testid="sim-summary"]',
@@ -440,6 +475,11 @@ export const EXPECTATIONS = {
     absentText: [],
     absentNode: [],
     columns: [],
+    sizes: [
+      BUTTON_SIZE(['[data-testid="ap-preview"]']),
+      BUTTON_SIZE(['[data-testid="ap-rollback"]', '[data-testid="ap-cleanup"]']),
+      BUTTON_SIZE(['[data-testid="vf-run"]']),
+    ],
     icons: [
       { selector: '[data-testid="ap-preview"]', icon: 'eye' },
       { selector: '[data-testid="ap-rollback"]', icon: 'undo' },
@@ -529,6 +569,7 @@ export const EXPECTATIONS = {
     // El campo Tipo vive fuera de la caja del formulario (como en `rule_editor`), así que el
     // recorrido de campos abarca el diálogo entero.
     fieldOrder: { scope: '[data-testid="rule-editor"] [role="dialog"]', expected: EDITOR_FIELDS },
+    sizes: [BUTTON_SIZE(['[data-testid="ed-submit"]'])],
     columns: [],
     geometry: null,
   },
