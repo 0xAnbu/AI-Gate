@@ -74,7 +74,7 @@ Decisiones por commit según los tres lotes. «Atómico» = ¿puede aplicarse co
 | 14 | `aedf3f3` | refactor(scripts): los scripts consumen la capa de aplicación | 16 (+3114/−10) | frontend:12, scripts:4 | REUSE_WITH_CORRECTIONS | No (mensaje ajeno al 75 % del diff) | `38a9b56` | Tomar solo los 4 hunks de scripts; los 12 ficheros de frontend (MSW/E2E) pertenecen a otros commits |
 | 15 | `67d3685` | feat(frontend): modo simulado con MSW y desarrollo sin backend (#25) | 18 (+1528/−210) | frontend:18 | REUSE_WITH_CORRECTIONS | No | `681eeb5`, `aedf3f3` (mocks creados ahí) | Añadir aserción anti-MSW en el bundle antes de aceptarlo |
 | 16 | `08a9697` | refactor!: retirar Streamlit y dejar el servidor único (#28) | 45 (+329/−9722) | `src/aigate/dashboard`:19, tests:8, scripts:6, docs:4, api:1, `.streamlit`:1, configs:4 | **REJECT** como commit (hunks: ver §6) | No | todo lo anterior | Borra consola operativa, `.streamlit`, 3 módulos de test y 4 scripts; los hunks de launcher/`pyproject`/`gitignore`/renombres de test sí son rescatables |
-| 17 | `886a982` | test(e2e): recorrido real en Chromium contra el servidor único | 2 (+34/−5) | frontend:2 | REUSE_WITH_CORRECTIONS | No | `0828edb`, `9fca40c`, `08a9697` | Debilita dos aserciones (`[201,422]`) y su `webServer` no arranca en CI |
+| 17 | `886a982` | test(e2e): recorrido real en Chromium contra el servidor único | 2 (+34/−5) | frontend:2 | REUSE_WITH_CORRECTIONS | No | `0828edb` (servidor y `/api/v1/system/health`) + `08a9697` (`-m aigate.api`); **nada de `9fca40c`**: el spec solo necesita el DOM de las 7 vistas, que se rehace según §6.4 y no se importa | Debilita dos aserciones (`[201,422]`) y su `webServer` no arranca en CI |
 | 18 | `fd27e10` | docs+ci: informe final y job de end-to-end | 2 (+111/−55) | docs:1, CI:1 | REIMPLEMENT (job `e2e`) / **REJECT** (`FINAL_REPORT.md`) | No | `886a982` | El job es rescatable con correcciones; el informe afirma resultados falsos |
 | 19 | `53dcbc5` | docs: alinear arquitectura y desarrollo con la retirada de Streamlit | 2 (+3/−3) | docs:2 | REUSE_WITH_CORRECTIONS | Sí (2 ficheros, 3 líneas) | `08a9697` | Ambas frases son ciertas en su SHA; invertir la coletilla de compatibilidad |
 | 20 | `9fca40c` | feat(frontend): navegación completa con las siete vistas | 2 (+11/−1) | frontend:2 | REIMPLEMENT | No | `681eeb5`, `325c976` | 10 líneas que son exactamente la decisión de IA que REG04 cuestiona; solo cambia `built_at` del manifiesto |
@@ -453,12 +453,12 @@ según el lote B, con la traza por fichero que sigue.
 | `tests/unit/test_api_operations.py` | A | F25 | REUSE_APPROVED | CSRF en las 3 mutaciones privilegiadas, 404 estable, `GET /status` sin trabajo privilegiado; **no cubre** `/resolve` y usa aserciones vacuas (`{200,404}`, `{404,409,422}`) | A §2 #45, §5.6 |
 | `tests/unit/test_api_rules.py` | A | F11 | REUSE_APPROVED | Ack obligatorio, 409 `revision_conflict`, `id`≠ruta → 422, save idempotente | A §2 #44 |
 | `tests/unit/test_api_system.py` | A | S02 | REUSE_APPROVED | Host/Origin/CSRF/loopback y `/docs`,`/redoc` → 404 | A §2 #42 |
-| `tests/unit/test_application_behavior.py` | R | Q07 | REUSE_WITH_CORRECTIONS | R061: 12/13 aserciones idénticas; `test_html_from_data_is_escaped` quedó neutralizado (LOST) | C §3.4 |
+| `tests/unit/test_application_behavior.py` | R | Q07 | REUSE_WITH_CORRECTIONS | R061: 12 de 13 ítems idénticos; `test_html_from_data_is_escaped` quedó neutralizado (LOST) | C §3.4 |
 | `tests/unit/test_application_services.py` | A | Q02 | REUSE_APPROVED | Prohíbe frameworks web en `application/` en proceso limpio | A §2 #46 |
 | `tests/unit/test_architecture_boundaries.py` | A | Q02 | REUSE_APPROVED | Impone por AST una sola lógica, frontera de `api/routes` y ausencia de ciclos | A §2 #47 |
-| `tests/unit/test_dashboard_execution.py` | D | Q07 | REJECT | 10 pruebas de mapeo de estado de ejecución y procedencia `LAB_DEMO` (REG10/S05); restaurar | C §3.3 |
-| `tests/unit/test_dashboard_tour.py` | D | Q07 | REJECT | 12 ítems de coherencia/cobertura/`SAFE_CLICKS`; 11 propiedades quedan LOST; restaurar | C §3.2 |
-| `tests/unit/test_dashboard_ui.py` | D | Q07 | REJECT | Único smoke AppTest de la app real (9 aserciones); borrarlo es REG10; restaurar | C §3.1 |
+| `tests/unit/test_dashboard_execution.py` | D | Q07 | REJECT | **9 pruebas** (`grep -c '^def test_'` sobre `1f8e06b`): 8 PARTIAL + 1 LOST (mapeo de estado de ejecución y procedencia `LAB_DEMO`, REG10/S05); restaurar | C §3.3 |
+| `tests/unit/test_dashboard_tour.py` | D | Q07 | REJECT | 12 defs (14 ítems con la parametrización `[1|2|3]`): 1 EQUIVALENT + 3 PARTIAL + **8 LOST**; restaurar | C §3.2 |
+| `tests/unit/test_dashboard_ui.py` | D | Q07 | REJECT | Único smoke AppTest de la app real (3 pruebas/9 aserciones): 2 PARTIAL + 1 LOST (hashes de textura); borrarlo es REG10; restaurar | C §3.1 |
 | `tests/unit/test_operations_behavior.py` | R | Q07 | REUSE_APPROVED | R098: 8/8 aserciones idénticas (solo cambia la ruta de import, también en el subproceso) | C §3.4 |
 | `tests/unit/test_platform_windows.py` | M | F40 | REUSE_WITH_CORRECTIONS | Puerto/loopback reescritos; `test_console_accepts_a_port_outside_the_allowed_range` está mal nombrada (afirma rechazo del puerto 80, exit 2) | C §2 |
 
@@ -856,9 +856,10 @@ dependiente) · **ALTO** (bloquea fase/cierre) · **MEDIO** · **BAJO**.
 
 Resumen: **22/22** códigos evaluados — CONFIRMADO **16**, POTENCIAL **3** (REG18, REG21 y REG03
 en su parte de composición), DESCARTADO **2** (REG07, y la formulación «paleta en vez de diseño»
-de REG03), y REG14 clasificado como riesgo (no vulnerabilidad). **13 hallazgos bloqueantes**
-(2 CRÍTICOS: REG01, REG16; 11 ALTOS: REG02, REG04, REG05, REG06, REG09, REG10, REG11, REG12,
-REG15, REG20, REG22).
+de REG03), y REG14 clasificado como riesgo (no vulnerabilidad). REG15 va partido: síntoma y causa
+de bytes CONFIRMADOS por reproducción, ajuste `core.autocrlf` POTENCIAL (§REG15). **13 hallazgos
+bloqueantes** (2 CRÍTICOS: REG01, REG16; 11 ALTOS: REG02, REG04, REG05, REG06, REG09, REG10,
+REG11, REG12, REG15, REG20, REG22).
 
 ### REG01 — Retirada prematura de Streamlit
 - **Gravedad / estado:** CRÍTICO · CONFIRMADO
@@ -998,16 +999,16 @@ REG15, REG20, REG22).
 ### REG10 — Pérdida de AppTest (consola real)
 - **Gravedad / estado:** ALTO · CONFIRMADO
 - **SHA:** `08a9697`
-- **Original:** `tests/unit/test_dashboard_ui.py` (3 pruebas/9 aserciones), `test_dashboard_execution.py` (10 pruebas), `test_dashboard_tour.py` (12 ítems).
+- **Original:** `tests/unit/test_dashboard_ui.py` (3 pruebas/9 aserciones), `test_dashboard_execution.py` (9 pruebas), `test_dashboard_tour.py` (12 defs / 14 ítems con la parametrización).
 - **Candidato:** `frontend/tests/*` (19 ficheros, nivel MSW, `jsdom`, `css:false`) + el e2e que no se ejecuta.
-- **Evidencia:** `batch-c-infra.md` §3 y §3.4: veredictos por aserción; **15 ítems LOST**.
+- **Evidencia:** `batch-c-infra.md` §3.1–§3.4, reconciliado por módulo en §8.1: **11 ítems LOST** y 13 PARTIAL sobre 45 ítems del baseline inventariados.
 - **Comportamiento original:** la app real se renderizaba en cada prueba (`AppTest`). **Actual:** sólo mocks o un e2e no ejecutado; INVARIANTS prohíbe declarar comportamiento real desde mocks.
 - **Causa:** borrar los módulos junto con Streamlit en lugar de portarlos.
 - **Impacto:** se pierde la medición de la consola real, del escapado de texto y de la procedencia `LAB_DEMO`.
 - **Corrección:** restaurar los módulos y reimplementarlos contra la nueva pila antes de retirar Streamlit.
 - **Dependencias:** REG01.
 - **Ticket:** `por asignar` (ticket de pruebas).
-- **Prueba/criterio:** las 15 propiedades LOST vuelven a tener una aserción que falla si se rompen.
+- **Prueba/criterio:** los **11** ítems LOST de §8.1 vuelven a tener una aserción que falla si se rompen (los 13 PARTIAL, además, una aserción con la fuerza del original).
 - **Cierre:** abierto.
 
 ### REG11 — Helper real no revalidado
@@ -1071,18 +1072,28 @@ REG15, REG20, REG22).
 - **Cierre:** abierto.
 
 ### REG15 — Hashes de Windows (LF/CRLF)
-- **Gravedad / estado:** ALTO · CONFIRMADO (ya no hipótesis)
+- **Gravedad / estado:** ALTO · **síntoma CONFIRMADO** · **causa de bytes CONFIRMADA por reproducción** · **ajuste `core.autocrlf` POTENCIAL** (ningún log del runner lo muestra)
 - **SHA:** `681eeb5`, `a9ccec5`, `6cd5047`, `67d3685`, `9fca40c`, `08a9697` (`.gitignore`)
 - **Original:** n/a.
 - **Candidato:** `frontend/dist/{index.html,assets/index-Cqill_qr.css,assets/index-DnZBjbpf.js}` vs `frontend/dist/aigate-build.json`; ausencia de `.gitattributes`.
-- **Evidencia:** `batch-c-infra.md` §4 (job `Arranque real (windows-latest)`: `3 problema(s) … sha256 distinto` en los tres ficheros **de texto**, los tres `.webp` coinciden); T01: `ls -a | grep -c gitattributes` → **0**.
-- **Comportamiento original:** n/a. **Actual:** en un checkout Windows el artefacto versionado no satisface su propio manifiesto.
-- **Causa:** `core.autocrlf` sobre ficheros de texto sin `.gitattributes` que fije EOL.
+- **Evidencia del síntoma:** `batch-c-infra.md` §4 — job `Arranque real (windows-latest)`, paso `Compiled artifact is present and coherent`: `3 problema(s) … sha256 distinto` en los tres ficheros **de texto**, con el valor «real» de cada uno, mientras los tres `.webp` coinciden. T01: `ls -a | grep -c gitattributes` → **0**.
+- **Evidencia de la causa (reproducción, T01):** recalculando el sha256 del contenido del `dist` commiteado **con finales de línea convertidos LF→CRLF** se obtienen exactamente los tres hashes que el runner declaró «reales»:
+
+  | Fichero | Manifiesto | Recomendado por T01 con LF (real en Linux) | Recomendado por T01 con CRLF | «Real» del runner Windows |
+  |---|---|---|---|---|
+  | `assets/index-Cqill_qr.css` | `fe1fbe99…` | `fe1fbe99…` (coincide) | `e09dcf05…` | `e09dcf05…` |
+  | `assets/index-DnZBjbpf.js` | `346a10bd…` | `346a10bd…` (coincide) | `86fe890f…` | `86fe890f…` |
+  | `index.html` | `97729aa9…` | `97729aa9…` (coincide) | `679b9be4…` | `679b9be4…` |
+
+  Comando: `python3 -c` sobre `frontend/dist/**` en el worktree candidato, `hashlib.sha256(raw)` y `hashlib.sha256(raw.replace(b'\r\n',b'\n').replace(b'\n',b'\r\n'))` comparados con `frontend/dist/aigate-build.json` y con los hashes del log. Tres coincidencias de 8 hex son prueba de la transformación.
+- **Comportamiento original:** n/a. **Actual:** en un checkout Windows el artefacto versionado no satisface su propio manifiesto; los binarios sí.
+- **Causa:** los ficheros de texto del artefacto llegan al checkout Windows con finales CRLF (conversión de EOL en checkout) y no hay `.gitattributes` que la impida. El **ajuste concreto** que la produce (`core.autocrlf=true` global del runner, o un `eol` heredado) no está en ningún log disponible: queda **POTENCIAL**.
+- **Qué probaría el ajuste:** un log del job Windows con `git config --get core.autocrlf`, `git config --get core.eol` y `git ls-files --eol frontend/dist/index.html` (mostraría `w/crlf`), o el `od -c` del fichero del workspace. Con eso el ajuste pasaría de POTENCIAL a CONFIRMADO; **la causa de bytes ya está probada** y no depende de esos logs.
 - **Impacto:** el launcher Windows no puede arrancar en un clon limpio (junto con REG16).
 - **Corrección:** añadir `.gitattributes` (`frontend/dist/** -text` o `eol=lf` para `*.js`, `*.css`, `*.html`) y reconstruir `dist`.
 - **Dependencias:** REG12.
 - **Ticket:** `por asignar` (ticket de artefacto).
-- **Prueba/criterio:** `check:bundle` verde en `windows-latest` con el mismo commit.
+- **Prueba/criterio:** `check:bundle` verde en `windows-latest` con el mismo commit, y `git ls-files --eol` sin `w/crlf` en `frontend/dist/**`.
 - **Cierre:** abierto.
 
 ### REG16 — Launcher Linux fallido
@@ -1269,8 +1280,8 @@ Tomar de `15cad9d`: `engine.ts`, `storage.ts`, `content.ts`, `types.ts`, `regist
 
 ### 6.6 tests — restaurar antes de sustituir
 
-- **No importar** el borrado de `tests/unit/test_dashboard_{ui,tour,execution}.py`: son las 15
-  propiedades LOST (§8.1) y la referencia para reimplementarlas.
+- **No importar** el borrado de `tests/unit/test_dashboard_{ui,tour,execution}.py`: son los **11
+  ítems LOST** y 13 PARTIAL de §8.1 y la referencia para reimplementarlos.
 - Tomar los renombres con corrección: `test_dashboard_operations.py → test_operations_behavior.py`
   (R098, limpio) y `test_dashboard_services.py → test_application_behavior.py` (R061) restaurando
   la semántica de `test_html_from_data_is_escaped` (alimentar datos hostiles por el renderizador
@@ -1305,7 +1316,7 @@ exclusivamente este documento (una escritura por worktree, un solo fichero).
 | C-03 | `MIGRATION_MATRIX.md` filas V05/V07/V11/V13/V15 | Estado indefinido | Deben declarar explícitamente lo ausente en el candidato: tira de 3 métricas (V07), chips de cabecera y pie (V05/V06), geometría 58/32 px (V11), `?tab=` (V13), anclaje del tutorial (V15) | B §4, §5, §8 | `por asignar` (paridad visual) |
 | C-04 | `MIGRATION_MATRIX.md`/`BASELINE.md` | No mencionan que `.streamlit/config.toml` es evidencia de S02 | Añadir que el candidato **borra** esa superficie y que la sustitución (`api/security.py`) es una superficie distinta sin mapeo directiva a directiva | C §1.1; A §3.c; §5 REG14 | `por asignar` (seguridad) |
 | C-05 | `docs/refactor/BASELINE.md` §6.5 | «10 tutoriales / 88 pasos / 87 ítems / 92 objetivos» | Correcto y verificado, pero debe añadirse que **82 pasos declaran `target`** y que en el candidato **81 no resuelven**; el número de objetivos no mide paridad | B §8; T01 `json.load(tours.json)` | `por asignar` (tours) |
-| C-06 | `TEST_COVERAGE_MAPPING.md` (si lista módulos de test) | Inventario de pruebas | Debe reflejar los 3 módulos borrados y los 15 ítems LOST, y que `frontend/tests/**` es nivel MOCK (no sustituye AppTest) | C §3 | `por asignar` (pruebas) |
+| C-06 | `TEST_COVERAGE_MAPPING.md` (si lista módulos de test) | Inventario de pruebas | Debe reflejar los 3 módulos borrados y los **11 ítems LOST / 13 PARTIAL** de §8.1 (cifra computada, no los «15» del resumen del lote C), y que `frontend/tests/**` es nivel MOCK (no sustituye AppTest) | C §3; §8.1 | `por asignar` (pruebas) |
 | C-07 | `VISUAL_PROTOCOL.md` | Protocolo visual | Debe incorporar la exigencia de `.gitattributes` y de artefacto reproducible antes de cualquier comparación visual, y la regla «ninguna captura en modo simulado para F27–F33» | B §6, §7; C §4 | `por asignar` (protocolo visual) |
 | C-08 | `DECISIONS.md` | Registro de decisiones | Debe registrar: (a) se rechaza `docs/refactor/**` del PR como baseline competidora; (b) `dist` versionado sí, copiado no; (c) React frontend = capacidad nueva (Q03/Q04), no migración | §1, §6; A §3.a | `por asignar` (coordinación) |
 
@@ -1313,24 +1324,58 @@ exclusivamente este documento (una escritura por worktree, un solo fichero).
 
 ### 8.1 Pérdida de aserciones del baseline
 
-Recuento del lote C sobre los módulos borrados (3) y renombrados (2), verificado por T01 en su
-metodología (aserción por aserción contra `git show 1f8e06b:<path>` y búsqueda de sustituto):
+Reconciliación módulo a módulo contra `batch-c-infra.md` §3.1–§3.4 (una fila por ítem del
+baseline con su veredicto) y, donde el lote es ambiguo, contra el propio baseline:
 
-| Módulo del baseline | Ítems | EQUIVALENT | PARTIAL | LOST |
-|---|---|---|---|---|
-| `tests/unit/test_dashboard_ui.py` (D, 93 líneas, 3 pruebas/9 aserciones) | 3 | 0 | 2 | 1 (propiedad de hashes registrados) |
-| `tests/unit/test_dashboard_tour.py` (D, 136 líneas, 12 ítems) | 12 | 1 | 0 | 11 |
-| `tests/unit/test_dashboard_execution.py` (D, 247 líneas, 10 pruebas) | 10 | 0 | 8 | 2 |
-| `test_dashboard_services.py → test_application_behavior.py` (R061) | 13 | 12 | 0 | 1 |
-| `test_dashboard_operations.py → test_operations_behavior.py` (R098) | 8 | 8 | 0 | 0 |
-| **Total** | **46** | **21** | **10** | **15** |
+```
+git -C /home/kali/Development/wt/aigate-candidate show 1f8e06b:tests/unit/test_dashboard_ui.py        | grep -c '^def test_'   # 3
+git -C … show 1f8e06b:tests/unit/test_dashboard_tour.py      | grep -n '^def test_|parametrize'      # 12 defs + 1 parametrize(3)
+git -C … show 1f8e06b:tests/unit/test_dashboard_execution.py | grep -c '^def test_'                   # 9  (el lote C decía «10»)
+git -C … show 1f8e06b:tests/unit/test_dashboard_services.py  | grep -c '^def test_'                   # 12
+git -C … show 1f8e06b:tests/unit/test_dashboard_operations.py| grep -c '^def test_'                   # 8
+```
 
-**LOST: 15 ítems** — 11 propiedades de contenido/cobertura/seguridad del tutorial, 2 ítems del
-mapeo de estado de ejecución y de la procedencia `LAB_DEMO`, y `test_html_from_data_is_escaped`
-(escapado de HTML, V12/S02) — el ítem 15 es la **propiedad** de hashes registrados dentro de
-`test_dashboard_ui.py`, hoy sustituida por `frontend/tests/bundle.test.ts`, que recomputa el
-manifiesto que el propio build acaba de escribir (tautológico). Detalle por aserción:
-`batch-c-infra.md` §3.1–§3.4.
+| Módulo del baseline | Ítems | EQUIVALENT | PARTIAL | LOST | Filas en `batch-c-infra.md` |
+|---|---|---|---|---|---|
+| `tests/unit/test_dashboard_ui.py` (D, 3 defs / 9 aserciones) | 3 | 0 | 2 | **1** (hashes de textura registrados) | §3.1, 3 filas |
+| `tests/unit/test_dashboard_tour.py` (D, 12 defs; 14 ítems con `[1|2|3]`) | 12 | 1 (`ids` únicos) | 3 (`no_problems`, `inventory_covered`, `console_renders`) | **8** | §3.2, 12 filas |
+| `tests/unit/test_dashboard_execution.py` (D, 9 defs) | 9 | 0 | 8 | **1** (`demo_source_renders_with_lab_chip`) | §3.3, 9 filas |
+| `test_dashboard_services.py → test_application_behavior.py` (R061) | 13 | 12 | 0 | **1** (`test_html_from_data_is_escaped`) | §3.4 |
+| `test_dashboard_operations.py → test_operations_behavior.py` (R098) | 8 | 8 | 0 | 0 | §3.4 |
+| **Total computado** | **45** | **21** | **13** | **11** | 24 + 21 filas |
+
+**Totales computados: 11 LOST · 13 PARTIAL · 21 EQUIVALENT sobre 45 ítems** (24 de módulos
+borrados + 21 de renombrados).
+
+Cómo se obtiene: 3+12+9+13+8 = 45 filas; 0+1+0+12+8 = 21 EQUIVALENT; 2+3+8+0+0 = 13 PARTIAL;
+1+8+1+1+0 = **11 LOST**. Los **11 LOST** son: 8 propiedades del tutorial (niveles/secciones,
+`MAX_STEPS`, `SAFE_CLICKS` seguros, serialización, validación de `covers`, validación de clic
+inseguro, frescura de `TOUR_COVERAGE.md`, `section`/`summary` por tour), 1 propiedad de texturas
+registradas, 1 de procedencia `LAB_DEMO` en consola y 1 de escapado de HTML (V12/S02).
+
+Notas de reconciliación, porque el lote C no cuadra consigo mismo:
+
+1. El lote C resume «EQUIVALENT 1 · PARTIAL 10 · LOST 14» sobre 25 ítems borrados y «Total LOST:
+   15»; su **matriz por aserción** da 3+12+9 = **24** filas para los módulos borrados, con
+   **1 EQUIVALENT · 13 PARTIAL · 10 LOST**. Se usa la matriz (evidencia primaria), no el resumen.
+2. `test_dashboard_execution.py` tiene **9** `def test_`, no 10 (verificado con `git show`). El
+   lote C decía «10 tests» en la cabecera y lista 9 filas.
+3. `test_dashboard_tour.py` tiene 12 defs; la última es `parametrize("level", [1,2,3])`, es decir
+   14 ítems ejecutables. El lote C la cuenta como una fila (`[1|2|3]`): se contabiliza **una vez**
+   (12 filas) para no inflar el total, y se anota aquí la diferencia.
+4. `test_dashboard_execution.py::test_record_without_support_is_stale_not_verified` aparece como
+   «PARTIAL / LOST» en el lote C: se cuenta **PARTIAL** (la aserción de `STALE` sobrevive en el
+   dominio; se pierde el mensaje específico de consola).
+5. `test_dashboard_tour.py::test_configuration_published_to_the_browser_is_serialisable` aparece
+   como «LOST (mecanismo obsoleto) / EQUIVALENT (persistencia)»: se cuenta **LOST** (el mecanismo
+   `st.iframe` desaparece y la persistencia la cubre `storage.test.ts`, que no mide esa
+   propiedad).
+6. `R061`: el lote C habla de «12 de 13 test functions»; el fichero del baseline tiene 12
+   `def test_`. Se mantiene el marco del lote (13 ítems, 1 LOST) porque cuenta además el bloque de
+   escapado sustituido; con 12 defs el total bajaría a 44 y LOST seguiría siendo 11.
+
+Detalle por aserción y sustituto: `batch-c-infra.md` §3.1–§3.4. Las cifras de este apartado son
+las que usan REG10, C-06 y §6.6.
 
 ### 8.2 Veredicto de CI en el head auditado (`run 48105943322`, 6 jobs)
 
