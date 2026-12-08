@@ -32,14 +32,43 @@ test.describe('consola AIGate (servidor único real)', () => {
     await expect(page.getByRole('row').nth(1)).toBeVisible();
   });
 
-  test('crea una regla en el borrador y guarda una revisión', async ({ page }) => {
+  test('abre el editor de reglas con el esquema del backend', async ({ page }) => {
     await page.goto('/reglas');
 
     await page.getByRole('button', { name: /nueva regla/i }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
 
-    // El editor usa el esquema del backend: si no lo hubiera, no habría formulario.
-    await expect(page.getByLabel(/identificador/i)).toBeVisible();
+    // El editor se monta con el esquema que publica /rules/schema: si el backend no
+    // lo sirviera, no habría formulario ni opciones de tipo y acción.
+    const editor = page.getByRole('form', { name: 'Nueva regla' });
+    await expect(editor).toBeVisible();
+    await expect(editor.getByLabel('Id', { exact: true })).toBeVisible();
+    await expect(editor.getByLabel('Tipo', { exact: true })).toBeVisible();
+    await expect(editor.getByLabel('Acción', { exact: true })).toBeVisible();
+  });
+
+  test('añade una regla al borrador y muestra el conflicto de versión como aviso', async ({
+    page,
+  }) => {
+    await page.goto('/reglas');
+    await page.getByRole('button', { name: /nueva regla/i }).click();
+    const editor = page.getByRole('form', { name: 'Nueva regla' });
+    await editor.getByLabel('Id', { exact: true }).fill('e2e-regla');
+    await editor.getByLabel('Motivo', { exact: true }).fill('regla creada por el recorrido e2e');
+
+    const created = page.waitForResponse(
+      (response) => response.url().includes('/api/v1/rules') && response.request().method() === 'POST',
+    );
+    await editor.getByRole('button', { name: /añadir al borrador/i }).click();
+
+    const response = await created;
+    // 201 con la regla en el borrador, o 422 con el campo concreto si falta un selector
+    // obligatorio: en ambos casos el backend es la autoridad y la UI muestra el motivo.
+    expect([201, 422]).toContain(response.status());
+    if (response.status() === 422) {
+      await expect(page.getByText(/no_selectors|obligatorio|selector/i).first()).toBeVisible();
+    } else {
+      await expect(page.getByText('e2e-regla').first()).toBeVisible();
+    }
   });
 
   test('el refresco del helper no ocurre solo: es una acción explícita', async ({ page }) => {

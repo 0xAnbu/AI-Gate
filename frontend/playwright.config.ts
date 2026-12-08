@@ -29,7 +29,7 @@ export default defineConfig({
   webServer: process.env.AIGATE_E2E_BASE_URL
     ? undefined
     : {
-        command: '../.venv/bin/python -m aigate.api --port 8507',
+        command: '.venv/bin/python -m aigate.api --port 8507',
         cwd: '..',
         url: 'http://127.0.0.1:8507/api/v1/system/health',
         reuseExistingServer: !process.env.CI,
