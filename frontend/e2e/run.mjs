@@ -47,8 +47,7 @@ import {
 } from './stack.mjs';
 import { MASKS, STATES } from './states.mjs';
 
-const EVIDENCE = '/home/kali/Development/.aigate-evidence/T04';
-const OUT = path.join(EVIDENCE, 'react');
+const DEFAULT_EVIDENCE = '/home/kali/Development/.aigate-evidence/T04';
 const BASELINE = '/home/kali/Development/.aigate-evidence/T00/visual';
 const STATE_DIR = '/tmp/aigate-t04-e2e';
 
@@ -56,11 +55,16 @@ const problems = [];
 const structural = [];
 
 function parseArgs(argv) {
-  const args = { viewports: null, only: null };
+  const args = {
+    viewports: null,
+    only: null,
+    evidence: process.env.AIGATE_EVIDENCE_DIR ?? DEFAULT_EVIDENCE,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--viewports') args.viewports = argv[++i].split(',');
     else if (arg === '--only') args.only = argv[++i].split(',');
+    else if (arg === '--evidence-dir') args.evidence = argv[++i];
     else problems.push(`argumento desconocido: ${arg}`);
   }
   return args;
@@ -71,8 +75,13 @@ function parseArgs(argv) {
  *
  * Todo se resuelve en una sola visita al DOM (barato) y devuelve la lista de incumplimientos; el
  * recuento de comprobaciones se publica para que el informe distinga «no comprobado» de «correcto».
+ * Además del DOM, dos familias de comprobaciones miran lo que el DOM no dice:
+ *  - `styles`/`aligned`/`inputs` leen estilo y cajas calculadas (una zona de arrastre sin borde
+ *    discontinuo, un control oculto de verdad, dos selectores desalineados);
+ *  - `network` mira las peticiones que el navegador hizo durante el estado (que la página hable de
+ *    verdad con `/traffic/replay`, no que su código lo mencione).
  */
-async function checkStructure(page, state) {
+async function checkStructure(page, state, requests) {
   const spec = EXPECTATIONS[state.id];
   const present = spec.present ?? [];
   const absent = spec.absent ?? [];
@@ -84,6 +93,12 @@ async function checkStructure(page, state) {
   const columns = spec.columns ?? [];
   const attributes = spec.attributes ?? [];
   const fieldOrder = spec.fieldOrder ?? null;
+  const styles = spec.styles ?? [];
+  const aligned = spec.aligned ?? [];
+  const icons = spec.icons ?? [];
+  const inputs = spec.inputs ?? [];
+  const network = spec.network ?? [];
+  const viewportWidth = page.viewportSize()?.width ?? 0;
 
   const facts = await page.evaluate(
     ({
@@ -97,6 +112,11 @@ async function checkStructure(page, state) {
       columns,
       attributes,
       fieldOrder,
+      styles,
+      aligned,
+      icons,
+      inputs,
+      viewportWidth,
     }) => {
       const body = document.body.textContent ?? '';
 
@@ -110,6 +130,13 @@ async function checkStructure(page, state) {
         if (node.id) {
           const labelled = document.querySelector(`label[for="${CSS.escape(node.id)}"]`);
           if (labelled !== null) return labelled.textContent.trim();
+        }
+        // Un grupo de opciones excluyentes es un campo: se nombra por su `radiogroup`.
+        const group = node.closest('[role="radiogroup"]');
+        if (group !== null) {
+          const groupLabel = group.getAttribute('aria-labelledby');
+          const target = groupLabel === null ? null : document.getElementById(groupLabel);
+          if (target !== null) return target.textContent.trim();
         }
         const fieldset = node.closest('fieldset');
         if (fieldset !== null) {
@@ -185,6 +212,71 @@ async function checkStructure(page, state) {
         return { ...entry, value, matches };
       });
 
+      // Estilo calculado, con ventana de viewport opcional: así se comprueba lo que cambia en un
+      // punto de corte (a 1024 px las acciones del hero van en columna; a 1280, en fila).
+      const styleFacts = styles
+        .filter(
+          (entry) =>
+            (entry.viewport?.min === undefined || viewportWidth >= entry.viewport.min) &&
+            (entry.viewport?.max === undefined || viewportWidth <= entry.viewport.max),
+        )
+        .map((entry) => {
+          const node = document.querySelector(entry.selector);
+          const value =
+            node === null ? null : getComputedStyle(node).getPropertyValue(entry.property);
+          return { ...entry, value, matches: value !== null && value.trim() === entry.equals };
+        });
+
+      // Alineación dentro de una fila: las cajas deben coincidir en el borde superior y/o el alto.
+      const alignmentFacts = aligned.map((entry) => {
+        const boxes = entry.selectors.map((selector) => {
+          const node = document.querySelector(selector);
+          if (node === null) return null;
+          const rect = node.getBoundingClientRect();
+          return { top: rect.top, height: rect.height };
+        });
+        const missing = boxes.some((box) => box === null);
+        const tops = boxes.map((box) => box?.top ?? 0);
+        const heights = boxes.map((box) => box?.height ?? 0);
+        const spread = Math.max(...tops) - Math.min(...tops);
+        const heightSpread = Math.max(...heights) - Math.min(...heights);
+        const matches =
+          !missing &&
+          (entry.property === 'height'
+            ? heightSpread <= entry.tolerance
+            : spread <= entry.tolerance &&
+              (entry.property === 'top' || heightSpread <= entry.tolerance));
+        return { ...entry, missing, tops, heights, spread, heightSpread, matches };
+      });
+
+      const iconFacts = icons.map((entry) => {
+        const node = document.querySelector(entry.selector);
+        const icon = node === null ? null : node.querySelector('[data-icon]');
+        const value = icon === null ? null : icon.getAttribute('data-icon');
+        return { ...entry, value, matches: value === entry.icon };
+      });
+
+      // El control de fichero sigue siendo el control: existe, es `input[type=file]` y está
+      // oculto a la vista sin desaparecer del árbol de accesibilidad ni del teclado.
+      const inputFacts = inputs.map((entry) => {
+        const node = document.querySelector(entry.selector);
+        if (!(node instanceof HTMLInputElement)) {
+          return { ...entry, found: node !== null, matches: false, detail: 'no es un input' };
+        }
+        const style = getComputedStyle(node);
+        const hidden = Number(style.opacity) === 0 || node.getBoundingClientRect().height === 0;
+        const matches =
+          node.type === entry.type &&
+          (entry.hidden === undefined || hidden === entry.hidden) &&
+          !node.disabled;
+        return {
+          ...entry,
+          found: true,
+          matches,
+          detail: `type=${node.type} opacity=${style.opacity} alto=${node.getBoundingClientRect().height} disabled=${node.disabled}`,
+        };
+      });
+
       let fieldFacts = null;
       if (fieldOrder !== null) {
         const scope = document.querySelector(fieldOrder.scope);
@@ -216,6 +308,10 @@ async function checkStructure(page, state) {
         sequenceFacts,
         columnFacts,
         attributeFacts,
+        styleFacts,
+        alignmentFacts,
+        iconFacts,
+        inputFacts,
         fieldFacts,
       };
     },
@@ -230,8 +326,18 @@ async function checkStructure(page, state) {
       columns,
       attributes,
       fieldOrder,
+      styles,
+      aligned,
+      icons,
+      inputs,
+      viewportWidth,
     },
   );
+
+  const networkFacts = network.map((entry) => {
+    const hits = requests.filter((url) => url.includes(entry.pathContains)).length;
+    return { ...entry, hits, matches: hits >= (entry.min ?? 1) };
+  });
 
   const failures = [
     ...facts.missing.map((selector) => `falta ${selector}`),
@@ -264,6 +370,37 @@ async function checkStructure(page, state) {
             entry.equals ?? `que contenga «${entry.contains}»`
           })`,
       ),
+    ...facts.styleFacts
+      .filter((entry) => !entry.matches)
+      .map(
+        (entry) =>
+          `${entry.selector} { ${entry.property} } = ${JSON.stringify(entry.value)} ≠ ${JSON.stringify(
+            entry.equals,
+          )} a ${viewportWidth} px`,
+      ),
+    ...facts.alignmentFacts
+      .filter((entry) => !entry.matches)
+      .map(
+        (entry) =>
+          `alineación de ${entry.selectors.join(' · ')}: diferencias de ${entry.spread.toFixed(
+            2,
+          )} px (top) y ${entry.heightSpread.toFixed(2)} px (alto) > ${entry.tolerance} px`,
+      ),
+    ...facts.iconFacts
+      .filter((entry) => !entry.matches)
+      .map(
+        (entry) =>
+          `icono de ${entry.selector} = ${JSON.stringify(entry.value)} (esperado «${entry.icon}»)`,
+      ),
+    ...facts.inputFacts
+      .filter((entry) => !entry.matches)
+      .map((entry) => `${entry.selector}: ${entry.detail ?? 'no encontrado'}`),
+    ...networkFacts
+      .filter((entry) => !entry.matches)
+      .map(
+        (entry) =>
+          `sin petición a ${entry.pathContains}: ${entry.hits} < ${entry.min ?? 1} durante el estado`,
+      ),
     ...(facts.fieldFacts !== null && !facts.fieldFacts.matches
       ? [
           `orden de campos en ${facts.fieldFacts.scope}: ${JSON.stringify(
@@ -283,13 +420,18 @@ async function checkStructure(page, state) {
     sequences.length +
     columns.length +
     attributes.length +
+    facts.styleFacts.length +
+    aligned.length +
+    icons.length +
+    inputs.length +
+    network.length +
     (fieldOrder === null ? 0 : 1);
 
   structural.push({
     state: state.id,
     status: spec.status,
     checks,
-    viewport: page.viewportSize()?.width,
+    viewport: viewportWidth,
     failures,
   });
   return failures;
@@ -455,7 +597,7 @@ async function checkGeometry(page, viewport) {
 }
 
 /** Una captura con sus invariantes de protocolo (dimensiones, peso, colores, DPR, zoom, movimiento). */
-async function captureState(page, viewport, state, dir) {
+async function captureState(page, viewport, state, dir, outDir) {
   const maskSelectors = (state.masks ?? [])
     .map((name) => MASKS[name]?.selector)
     .filter((selector) => selector !== undefined);
@@ -503,7 +645,7 @@ async function captureState(page, viewport, state, dir) {
     file,
     png,
     record: {
-      file: path.relative(OUT, file),
+      file: path.relative(outDir, file),
       state: state.id,
       label: state.label,
       view: state.view,
@@ -523,11 +665,11 @@ async function captureState(page, viewport, state, dir) {
 
 const percent = (share) => (share === undefined ? '—' : (share * 100).toFixed(2));
 
-function reportMarkdown({ shots, diffs, noise, geometry, browser, structural }) {
+function reportMarkdown({ shots, diffs, noise, geometry, browser, structural, out }) {
   const lines = [];
   lines.push('# T04 · slice 2 — diff visual de la consola React frente al baseline (T00)');
   lines.push('');
-  lines.push(`Chromium ${browser} headless · 11 estados × 4 viewports · capturas en \`${OUT}\`.`);
+  lines.push(`Chromium ${browser} headless · 11 estados × 4 viewports · capturas en \`${out}\`.`);
   lines.push('');
   lines.push(
     'El porcentaje de píxeles es **informativo**: la aceptación la decide la estructura y la ' +
@@ -686,14 +828,15 @@ async function main() {
     (viewport) => args.viewports === null || args.viewports.includes(viewport.name),
   );
   const states = STATES.filter((state) => args.only === null || args.only.includes(state.id));
+  const out = path.join(args.evidence, 'react');
 
   buildIfNeeded();
   const storeDigest = prepareState(STATE_DIR);
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const api = startApi({ port, stateDir: STATE_DIR });
-  rmSync(OUT, { recursive: true, force: true });
-  mkdirSync(OUT, { recursive: true });
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
 
   const shots = [];
   const diffs = [];
@@ -710,7 +853,7 @@ async function main() {
     browserVersion = browser.version();
     log(`Chromium ${browserVersion}`);
     for (const viewport of viewports) {
-      const dir = path.join(OUT, viewport.name);
+      const dir = path.join(out, viewport.name);
       mkdirSync(dir, { recursive: true });
       const context = await browser.newContext({
         viewport: { width: viewport.width, height: viewport.height },
@@ -721,6 +864,8 @@ async function main() {
         reducedMotion: 'reduce',
       });
       const page = await context.newPage();
+      const requests = [];
+      page.on('request', (request) => requests.push(request.url()));
       const pageErrors = [];
       page.on('pageerror', (error) => pageErrors.push(String(error)));
       for (const state of states) {
@@ -730,8 +875,9 @@ async function main() {
           continue;
         }
         log(`${viewport.name} · ${state.id}`);
+        requests.length = 0;
         await state.run(page, base);
-        const structureFailures = await checkStructure(page, state);
+        const structureFailures = await checkStructure(page, state, requests);
         for (const failure of structureFailures) {
           problems.push(`${viewport.name}/${state.id} (estructura): ${failure}`);
         }
@@ -740,7 +886,7 @@ async function main() {
         for (const failure of geometryFailures) {
           problems.push(`${viewport.name}/${state.id} (geometría): ${failure}`);
         }
-        const captured = await captureState(page, viewport, state, dir);
+        const captured = await captureState(page, viewport, state, dir, out);
         for (const failure of captured.failures) {
           problems.push(`${viewport.name}/${state.id} (captura): ${failure}`);
         }
@@ -831,13 +977,13 @@ async function main() {
     geometry: geometryReport,
     problems,
   };
-  writeFileSync(path.join(OUT, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   writeFileSync(
-    path.join(OUT, 'diff-report.json'),
+    path.join(out, 'diff-report.json'),
     `${JSON.stringify({ diffs, noise, structural, geometry: geometryReport, problems }, null, 2)}\n`,
   );
   writeFileSync(
-    path.join(OUT, 'diff-report.md'),
+    path.join(out, 'diff-report.md'),
     reportMarkdown({
       shots,
       diffs,
@@ -845,6 +991,7 @@ async function main() {
       geometry: geometryReport,
       browser: browserVersion,
       structural,
+      out,
     }),
   );
 
@@ -872,7 +1019,7 @@ async function main() {
           2,
         )} % con velo modal (${QUANTISATION} niveles de cuantización)`,
   );
-  log(`informe: ${path.join(OUT, 'diff-report.md')}`);
+  log(`informe: ${path.join(out, 'diff-report.md')}`);
   if (problems.length > 0) {
     for (const problem of problems) log(`  - ${problem}`);
     process.exitCode = 1;

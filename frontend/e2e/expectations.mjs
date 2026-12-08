@@ -93,8 +93,50 @@ export const REVISIONS_KEYS = [
   'Consultado',
 ];
 
-const TRAFICO_BASE = {
+/**
+ * Controles portados que el arnés vigila en toda la vista Tráfico.
+ *
+ * `styles`, `inputs`, `icons` y `network` existen justamente para que estos defectos no vuelvan:
+ * - la zona de arrastre del baseline es un control con **borde discontinuo** y acción «Examinar»,
+ *   no un `<input type=file>` nativo con los textos en inglés del navegador;
+ * - el `input` real sigue ahí, oculto a la vista pero con tipo `file` y sin deshabilitar;
+ * - el replay pide el fotograma al servidor: se comprueba con la petición observada;
+ * - los botones del replay llevan los iconos del baseline (`play_arrow`, `pause`, `replay`).
+ */
+const TRAFICO_CONTROLS = {
   present: [
+    '[data-testid="upload-dropzone"]',
+    '[data-testid="upload-dropzone"] [data-testid="upload-events"]',
+    '[data-testid="upload-dropzone"] [data-icon="upload"]',
+  ],
+  text: [
+    'Cargar eventos E6 (JSON, JSONL o YAML, máx. 5 MiB)',
+    'Arrastra el fichero aquí o pulsa «Examinar»',
+    'Examinar',
+  ],
+  styles: [
+    {
+      selector: '[data-testid="upload-dropzone"]',
+      property: 'border-top-style',
+      equals: 'dashed',
+    },
+    // `aigate.css:82,84`: 0,6 rem de cabecera + 14 px de contenido = 22 px arriba; 15 px abajo.
+    { selector: 'aside', property: 'padding-top', equals: '22px' },
+    { selector: 'aside', property: 'padding-bottom', equals: '15px' },
+  ],
+  inputs: [{ selector: '[data-testid="upload-events"]', type: 'file', hidden: true }],
+  icons: [
+    { selector: '[data-testid="rp-start"]', icon: 'play' },
+    { selector: '[data-testid="rp-pause"]', icon: 'pause' },
+    { selector: '[data-testid="rp-reset"]', icon: 'replay' },
+  ],
+  network: [{ pathContains: '/api/v1/traffic/replay', min: 1 }],
+};
+
+const TRAFICO_BASE = {
+  ...TRAFICO_CONTROLS,
+  present: [
+    ...TRAFICO_CONTROLS.present,
     'nav[aria-label="Operaciones"]',
     '[data-panel="panel-traffic"]',
     '[data-panel="panel-side-source"]',
@@ -106,6 +148,7 @@ const TRAFICO_BASE = {
     '[data-testid="tour-help"]',
   ],
   text: [
+    ...TRAFICO_CONTROLS.text,
     'MODO MONITOR',
     'FIXTURE SINTÉTICO',
     'CONTEXTO NOT_RUNNING',
@@ -138,6 +181,27 @@ const REGLAS_HERO = [
 const RULES_PAGE = {
   present: ['nav[aria-label="Operaciones"]', '[data-testid="tour-help"]'],
   text: [...REGLAS_CHIPS, ...REGLAS_HERO],
+  styles: [
+    { selector: 'aside', property: 'padding-top', equals: '22px' },
+    // `aigate.css:534-535`: a ≤1180 px las acciones del hero se apilan; por encima van en fila.
+    {
+      selector: '[data-testid="hero-actions"]',
+      property: 'flex-direction',
+      equals: 'column',
+      viewport: { max: 1180 },
+    },
+    {
+      selector: '[data-testid="hero-actions"]',
+      property: 'flex-direction',
+      equals: 'row',
+      viewport: { min: 1281 },
+    },
+  ],
+  // `rules.py:1772,1780`: «Nueva regla» es `:material/add:` y «Guardar revisión» `:material/save:`.
+  icons: [
+    { selector: '[data-testid="new-rule"]', icon: 'add' },
+    { selector: '[data-testid="save-rev"]', icon: 'save' },
+  ],
 };
 
 export const EXPECTATIONS = {
@@ -165,9 +229,16 @@ export const EXPECTATIONS = {
   'trafico-detalle': {
     status: 'implemented',
     baseline: 'traffic · panel «Detalle del evento»',
-    present: ['[data-panel="panel-events-detail"]', '[data-testid="trace"]'],
+    ...TRAFICO_CONTROLS,
+    present: [
+      ...TRAFICO_CONTROLS.present,
+      '[data-panel="panel-events-detail"]',
+      '[data-testid="trace"]',
+    ],
     absent: [],
     text: [
+      ...TRAFICO_CONTROLS.text,
+
       'Detalle del evento',
       'Evidencia determinista',
       'Evidencia ML',
@@ -185,9 +256,14 @@ export const EXPECTATIONS = {
   'trafico-detalle-traza': {
     status: 'implemented',
     baseline: 'traffic · detalle con la traza de evaluación desplegada',
-    present: ['[data-panel="panel-events-detail"]', '[data-testid="trace"][open]'],
+    ...TRAFICO_CONTROLS,
+    present: [
+      ...TRAFICO_CONTROLS.present,
+      '[data-panel="panel-events-detail"]',
+      '[data-testid="trace"][open]',
+    ],
     absent: [],
-    text: ['Traza de evaluación', 'wl-demo-api', 'resultado'],
+    text: [...TRAFICO_CONTROLS.text, 'Traza de evaluación', 'wl-demo-api', 'resultado'],
     absentText: [],
     absentNode: [],
     columns: [],
@@ -203,9 +279,10 @@ export const EXPECTATIONS = {
     gapReason:
       'La superposición «Centro de ayuda» la dibuja el motor de tutoriales (`aigate.css` §Tutoriales), que este ticket no migra: no se replica una superficie cuyo comportamiento no existe.',
     baseline: 'aigate.css §Tutoriales · `.tour-help` → centro de ayuda',
-    present: ['[data-testid="tour-help"]'],
+    ...TRAFICO_CONTROLS,
+    present: [...TRAFICO_CONTROLS.present, '[data-testid="tour-help"]'],
     absent: ['.tour-dialog', '[data-testid="tour-center"]'],
-    text: [],
+    text: [...TRAFICO_CONTROLS.text],
     absentText: [],
     absentNode: [],
     attributes: [
@@ -257,6 +334,11 @@ export const EXPECTATIONS = {
     sequences: [
       { scope: '[data-panel="panel-side-revisions"]', selector: 'dt', expected: REVISIONS_KEYS },
     ],
+    // `rules.py:797,815`: `:material/edit:` y `:material/delete:`.
+    icons: [
+      { selector: '[data-testid="r-edit"]', icon: 'edit' },
+      { selector: '[data-testid="r-delete"]', icon: 'delete' },
+    ],
     geometry: { table: null, hero: true, metrics: true },
   },
   'reglas-simulacion': {
@@ -276,6 +358,7 @@ export const EXPECTATIONS = {
     absentText: ['Impacto observado sobre los datos'],
     absentNode: [],
     columns: [],
+    icons: [{ selector: '[data-testid="sim-run"]', icon: 'science' }],
     geometry: { table: null, hero: true, metrics: true },
   },
   'reglas-simulacion-impacto': {
@@ -357,6 +440,13 @@ export const EXPECTATIONS = {
     absentText: [],
     absentNode: [],
     columns: [],
+    icons: [
+      { selector: '[data-testid="ap-preview"]', icon: 'eye' },
+      { selector: '[data-testid="ap-rollback"]', icon: 'undo' },
+      { selector: '[data-testid="ap-cleanup"]', icon: 'delete' },
+      { selector: '[data-testid="ap-status"]', icon: 'sync' },
+      { selector: '[data-testid="vf-run"]', icon: 'networkCheck' },
+    ],
     gaps: [
       {
         element: 'Verificación de conectividad · Destino, Excepción, Bloqueado, Procesos',
@@ -390,6 +480,15 @@ export const EXPECTATIONS = {
     absentText: [],
     absentNode: ['Digest del HEAD'],
     columns: [{ selector: '[data-testid="history-table"]', expected: REVISION_COLUMNS }],
+    icons: [{ selector: '[data-testid="rs-open"]', icon: 'history' }],
+    // `st.columns(3)` del baseline: las tres columnas comparten borde superior y alto (≤1 px).
+    aligned: [
+      {
+        selectors: ['[data-testid="d-old"]', '[data-testid="d-new"]', '[data-testid="rs-rev"]'],
+        property: 'top+height',
+        tolerance: 1,
+      },
+    ],
     geometry: { table: null, hero: true, metrics: true },
   },
   'reglas-editor': {
@@ -413,6 +512,7 @@ export const EXPECTATIONS = {
       '[data-testid="ed-category"]',
       '[data-testid="ed-ack"]',
       '[data-testid="ed-submit"]',
+      '[data-testid="rule-form"] button[aria-label="Ayuda: Ámbito"]',
     ],
     absent: [],
     text: [

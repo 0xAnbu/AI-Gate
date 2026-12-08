@@ -62,6 +62,20 @@ async function openRoute(page, base, route) {
   await settle(page);
 }
 
+/** Espera a que un texto desaparezca: no se fotografía un estado de carga. */
+async function goneText(page, needle, timeout = 45000) {
+  await page.waitForFunction((text) => !(document.body.textContent ?? '').includes(text), needle, {
+    timeout,
+  });
+  await settle(page);
+}
+
+/** El fotograma del replay lo publica el servidor: se espera a tenerlo antes de capturar. */
+async function settledReplay(page) {
+  await page.waitForSelector('[data-testid="replay-summary"]', { timeout: 30000 });
+  await goneText(page, 'Consultando el fotograma del replay');
+}
+
 /** Espera a que una consulta en vuelo deje de mostrarse: no se fotografía un «Consultando…». */
 async function settledText(page, needle, timeout = 45000) {
   await page.waitForFunction((text) => (document.body.textContent ?? '').includes(text), needle, {
@@ -95,6 +109,7 @@ export const STATES = [
     async run(page, base) {
       await openRoute(page, base, '/');
       await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
+      await settledReplay(page);
       await scrollTop(page);
     },
   },
@@ -106,6 +121,7 @@ export const STATES = [
     async run(page, base) {
       await openRoute(page, base, '/');
       await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
+      await settledReplay(page);
       await pickFilter(page, 'protocol', 'udp');
       await scrollTop(page);
     },
@@ -118,6 +134,7 @@ export const STATES = [
     async run(page, base) {
       await openRoute(page, base, '/');
       await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
+      await settledReplay(page);
       await inspectFirstEvent(page);
     },
   },
@@ -129,6 +146,7 @@ export const STATES = [
     async run(page, base) {
       await openRoute(page, base, '/');
       await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
+      await settledReplay(page);
       await inspectFirstEvent(page);
       await page.locator('[data-testid="trace"] summary').click();
       await settle(page);
@@ -148,6 +166,7 @@ export const STATES = [
       await openRoute(page, base, '/');
       await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
       await page.waitForSelector('[data-testid="tour-help"]', { timeout: 30000 });
+      await settledReplay(page);
       await scrollTop(page);
     },
   },
