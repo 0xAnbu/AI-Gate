@@ -1,0 +1,304 @@
+/**
+ * Proveedor del tutorial: pega la máquina de estados con el navegador.
+ *
+ * Responsabilidades, en orden de ejecución por paso:
+ * 1. navegar a la vista y la pestaña que el paso necesita (una ruta, no una mutación);
+ * 2. esperar el anclaje con plazo (`awaitTourTarget`), llevarlo a la vista y medirlo;
+ * 3. sostener el estado del recorrido y persistir el progreso (solo `paused`/`finished`);
+ * 4. traducir teclado (`Esc`, flechas) y pintar la interfaz del paso.
+ *
+ * Un objetivo que no aparece deja el paso en `missing`: la interfaz lo dice y ofrece reintentar o
+ * salir. Nunca se omite un paso en silencio.
+ */
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+
+import { paramForTab, tabFromParam } from '../../app/navigation';
+import { TOUR_CATALOG } from './content';
+import {
+  INITIAL_SESSION,
+  commandForKey,
+  reduceSession,
+  type TourCommand,
+  type TourPhase,
+  type TourSession,
+} from './machine';
+import {
+  emptyProgress,
+  pruneProgress,
+  readProgress,
+  withEntry,
+  writeProgress,
+  type ProgressStorage,
+  type TourProgress,
+} from './storage';
+import { routeForView, buildRegistry } from './registry';
+import { TourOverlay } from './TourOverlay';
+import { awaitTourTarget, scrollTargetIntoView, type TourTargetFailure } from './targets';
+import { useTourGeometry } from './useTourGeometry';
+import type { Tour, TourCatalog, TourStatus, TourStep } from './types';
+
+export interface TourContextValue {
+  readonly status: TourStatus;
+  readonly phase: TourPhase;
+  /** Recorrido en curso (o el último abierto, si está pausado o terminado). */
+  readonly tour: Tour | null;
+  readonly step: TourStep | null;
+  /** Índice y total, en base 1 para la interfaz. */
+  readonly stepNumber: number;
+  readonly stepCount: number;
+  /** Motivo del error de objetivo, si lo hay. */
+  readonly failure: TourTargetFailure | null;
+  /** Recorridos disponibles, en el orden del catálogo. */
+  readonly tours: readonly Tour[];
+  readonly progress: TourProgress;
+  start: (tourId: string) => void;
+  /** Reanuda donde se quedó, incluso después de recargar (progreso del navegador). */
+  resume: () => void;
+  next: () => void;
+  previous: () => void;
+  close: () => void;
+}
+
+const TourContext = createContext<TourContextValue | null>(null);
+
+export interface TourProviderProps {
+  readonly children: ReactNode;
+  /** Catálogo propio en pruebas; en la aplicación, el publicado por el motor. */
+  readonly catalog?: TourCatalog;
+  /** Almacén propio en pruebas; en la aplicación, `localStorage`. */
+  readonly storage?: ProgressStorage;
+  /** Plazo para que aparezca el objetivo de un paso; por defecto `TARGET_TIMEOUT_MS`. */
+  readonly targetTimeoutMs?: number;
+}
+
+function browserStorage(): ProgressStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    // Navegación privada sin almacén: el tutorial funciona, el progreso no sobrevive.
+    return null;
+  }
+}
+
+function reducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+export function TourProvider({
+  children,
+  catalog = TOUR_CATALOG,
+  storage,
+  targetTimeoutMs,
+}: TourProviderProps) {
+  const registry = useMemo(() => buildRegistry(catalog), [catalog]);
+  const store = useMemo(() => storage ?? browserStorage(), [storage]);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+
+  const [progress, setProgress] = useState<TourProgress>(() =>
+    store === null
+      ? emptyProgress(registry.version)
+      : pruneProgress(readProgress(store, registry.version), registry),
+  );
+  const progressRef = useRef(progress);
+  useEffect(() => {
+    progressRef.current = progress;
+  }, [progress]);
+
+  const [session, dispatch] = useReducer(
+    (state: TourSession, command: TourCommand) => reduceSession(state, command, registry.tours),
+    INITIAL_SESSION,
+  );
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  const [failure, setFailure] = useState<TourTargetFailure | null>(null);
+  const { rect, viewport } = useTourGeometry(target);
+
+  const tour = session.tourId === null ? null : (registry.tours.get(session.tourId) ?? null);
+  const step = tour === null ? null : (tour.steps[session.step] ?? null);
+  const wantedTab = step?.tab === undefined ? null : paramForTab(step.tab);
+  const currentTab = paramForTab(tabFromParam(params.get('tab')));
+
+  // 1 y 2: navegar y resolver el objetivo del paso.
+  useEffect(() => {
+    if (session.status !== 'running' || session.phase !== 'locating' || step === null) {
+      if (session.status !== 'running') {
+        setTarget(null);
+        setFailure(null);
+      }
+      return;
+    }
+
+    const route = routeForView(step.view);
+    setFailure(null);
+    setTarget(null);
+    if (route !== undefined && location.pathname !== route) {
+      navigate(route);
+      return;
+    }
+    if (wantedTab !== null && currentTab !== wantedTab) {
+      setParams({ tab: wantedTab });
+      return;
+    }
+
+    if (step.target === null) {
+      dispatch({ kind: 'located' });
+      return;
+    }
+
+    const controller = new AbortController();
+    void awaitTourTarget(step.target, { signal: controller.signal, timeout: targetTimeoutMs }).then(
+      (result) => {
+        if (controller.signal.aborted) return;
+        if (result.ok) {
+          scrollTargetIntoView(result.element, reducedMotion());
+          setTarget(result.element);
+          dispatch({ kind: 'located' });
+          return;
+        }
+        setTarget(null);
+        setFailure(result.failure);
+        dispatch({ kind: 'missing' });
+      },
+    );
+    return () => controller.abort();
+  }, [
+    session.status,
+    session.phase,
+    session.step,
+    step,
+    location.pathname,
+    wantedTab,
+    currentTab,
+    targetTimeoutMs,
+    navigate,
+    setParams,
+  ]);
+
+  // La ubicación cambió (otra vista, otra pestaña): lo resuelto ya no vale y hay que volver a
+  // medir. Se compara con la última ubicación vista para no re-disparar el ciclo en cada render.
+  const lastLocation = useRef(`${location.pathname}${location.search}`);
+  useEffect(() => {
+    const key = `${location.pathname}${location.search}`;
+    if (key === lastLocation.current) return;
+    lastLocation.current = key;
+    if (session.status === 'running') dispatch({ kind: 'locate' });
+  }, [location.pathname, location.search, session.status]);
+
+  // 3: persistir. `running` no se guarda nunca: recargar no reabre el tutorial solo.
+  useEffect(() => {
+    if (store === null || session.tourId === null) return;
+    if (session.status !== 'paused' && session.status !== 'finished') return;
+    const entry = { status: session.status, step: session.status === 'paused' ? session.step : 0 };
+    const next = withEntry(progressRef.current, session.tourId, entry);
+    progressRef.current = next;
+    writeProgress(store, next);
+    setProgress(next);
+  }, [store, session.status, session.step, session.tourId]);
+
+  // 4: teclado. `Esc` siempre sale; las flechas solo con el foco dentro de la tarjeta.
+  useEffect(() => {
+    if (session.status !== 'running') return;
+    function onKeyDown(event: KeyboardEvent): void {
+      const node = event.target;
+      const insideCard = node instanceof Element && node.closest('[data-tour-card]') !== null;
+      const typing =
+        node instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName);
+      const command = commandForKey(event.key, { insideCard, typing });
+      if (command === null) return;
+      event.preventDefault();
+      dispatch(command);
+    }
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [session.status]);
+
+  const start = useCallback((tourId: string) => dispatch({ kind: 'start', tourId }), []);
+  const next = useCallback(() => dispatch({ kind: 'next' }), []);
+  const previous = useCallback(() => dispatch({ kind: 'previous' }), []);
+  const close = useCallback(() => dispatch({ kind: 'close' }), []);
+
+  const resume = useCallback(() => {
+    if (session.status === 'paused') {
+      dispatch({ kind: 'resume' });
+      return;
+    }
+    const paused = Object.entries(progressRef.current.tours).find(
+      ([, entry]) => entry.status === 'paused',
+    );
+    if (paused !== undefined) dispatch({ kind: 'start', tourId: paused[0], step: paused[1].step });
+  }, [session.status]);
+
+  const value = useMemo<TourContextValue>(
+    () => ({
+      status: session.status,
+      phase: session.phase,
+      tour,
+      step,
+      stepNumber: session.step + 1,
+      stepCount: tour?.steps.length ?? 0,
+      failure,
+      tours: [...registry.tours.values()],
+      progress,
+      start,
+      resume,
+      next,
+      previous,
+      close,
+    }),
+    [
+      session.status,
+      session.step,
+      session.phase,
+      tour,
+      step,
+      failure,
+      registry,
+      progress,
+      start,
+      resume,
+      next,
+      previous,
+      close,
+    ],
+  );
+
+  return (
+    <TourContext.Provider value={value}>
+      {children}
+      {session.status === 'running' && step !== null && session.phase !== 'locating' ? (
+        <TourOverlay
+          step={step}
+          stepNumber={session.step + 1}
+          stepCount={tour?.steps.length ?? 0}
+          targetRect={rect}
+          viewport={viewport}
+          failure={failure}
+          onNext={next}
+          onPrevious={previous}
+          onClose={close}
+          onRetry={() => dispatch({ kind: 'locate' })}
+        />
+      ) : null}
+    </TourContext.Provider>
+  );
+}
+
+/** Estado y controles del tutorial. Falla si se usa fuera del proveedor: no hay motor implícito. */
+export function useTour(): TourContextValue {
+  const value = useContext(TourContext);
+  if (value === null) throw new Error('useTour() necesita <TourProvider> por encima');
+  return value;
+}

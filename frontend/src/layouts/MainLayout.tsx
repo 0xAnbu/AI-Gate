@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom';
 
+import { TourProvider } from '../features/tours/TourProvider';
 import { Sidebar } from './Sidebar';
 import styles from './MainLayout.module.css';
 
@@ -8,14 +9,19 @@ import styles from './MainLayout.module.css';
  *
  * El layout no conoce ninguna vista: cada página compone su cabecera con chips (`PageFrame`) y
  * su contenido. Así la navegación declara solo destinos que existen de verdad.
+ *
+ * El proveedor de tutoriales envuelve la consola entera porque un recorrido cruza vistas: navega,
+ * resalta y mide por encima de la página, sin que las páginas sepan que hay un tutorial en curso.
  */
 export function MainLayout() {
   return (
-    <div className={styles.shell}>
-      <Sidebar />
-      <main className={styles.main}>
-        <Outlet />
-      </main>
-    </div>
+    <TourProvider>
+      <div className={styles.shell}>
+        <Sidebar />
+        <main className={styles.main}>
+          <Outlet />
+        </main>
+      </div>
+    </TourProvider>
   );
 }
