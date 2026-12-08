@@ -17,61 +17,100 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
-import tempfile
 import time
 from collections import Counter
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
-from aigate import platform
+from aigate.application import config
+from aigate.application.config import (
+    AGENT,
+    CONSOLE_ENV,
+    EXECUTION_RECORD_ENV,
+    LAB_CONFIG_ENV,
+    PIPE_CONFIG,
+    PIPE_NAME,
+    ROOT,
+    RUN_DIR_ENV,
+    SCOPE_LABELS,
+    TRANSPORT_ENV,
+    TRANSPORT_ENV_SHORT,
+    TRANSPORTS,
+    ConsoleConfig,
+    ConsoleError,
+    build_transport,
+    capabilities,
+    default_transport,
+    helper_config,
+    helper_pipe_name,
+    scope_label,
+)
+from aigate.application.services import sources
 from aigate.application.services.operations import now_iso
 from aigate.application.services.revisions import ref_identity
+from aigate.application.services.sources import (
+    UPLOAD_MAX_BYTES,
+    UPLOAD_SUFFIXES,
+    LoadedSource,
+    Source,
+    available_sources,
+    inventory_rows,
+    store_upload,
+)
 from aigate.enforcement import demo
 from aigate.enforcement.client import (
     EnforcementClient,
     EnforcementUnavailable,
-    LocalTransport,
     SudoTransport,
     Transport,
     agent_process,
-    build_default_transport,
     expected_effective,
 )
-from aigate.enforcement.engine import select as select_engine
-from aigate.enforcement.helper import CONFIG_PATH, HELPER_VERSION, Enforcer, Rejected, load_config
+from aigate.enforcement.helper import HELPER_VERSION
 from aigate.enforcement.nft import PlanError
 from aigate.execution import IdentityError, backend_support, identity_backend
-from aigate.features.dataset import DatasetError, load_inventory
+from aigate.features.dataset import DatasetError
 from aigate.policy import api
-from aigate.policy.events import Event, EvidenceError, load_events
+from aigate.policy.events import Event, EvidenceError
 from aigate.policy.store import PolicyStore, StoreError
 
+from ._compat import install_forwarding
 from .operations import Journal
 
-ROOT: Final = Path(__file__).resolve().parents[3]
-AGENT: Final = demo.AGENT
-CONSOLE_ENV: Final = "AIGATE_CONSOLE_DIR"
-TRANSPORT_ENV: Final = "AIGATE_ENFORCER_TRANSPORT"
-#: Alias corto del transporte: lo usan los scripts de Windows (``run.ps1``).
-TRANSPORT_ENV_SHORT: Final = "AIGATE_TRANSPORT"
-LAB_CONFIG_ENV: Final = "AIGATE_ENFORCER_LAB_CONFIG"
-RUN_DIR_ENV: Final = "AIGATE_LAB_RUN_DIR"
-EXECUTION_RECORD_ENV: Final = "AIGATE_EXECUTION_RECORD"
-TRANSPORTS: Final = ("sudo", "userns-lab", "pipe")
-#: Nombre del named pipe del helper en Windows si su configuración no lo indica.
-PIPE_NAME: Final = "aigate-enforcer"
-#: Configuración del helper en Windows: la misma ruta que deja ``install-helper.ps1``.
-PIPE_CONFIG: Final = Path("C:/ProgramData/AIGate/enforcer.json")
-#: Nombre del ámbito acreditado según el tipo de identidad del backend.
-SCOPE_LABELS: Final[dict[str, str]] = {"netns": "Namespace", "sid": "Identidad (SID)"}
-UPLOAD_MAX_BYTES: Final = 5 * 1024 * 1024
-UPLOAD_SUFFIXES: Final = (".json", ".jsonl", ".yaml", ".yml")
-_FIXTURE_RE: Final = re.compile(r"^events-[a-z0-9-]+\.json$")
-_UPLOAD_RE: Final = re.compile(r"^[0-9a-f]{16}\.(json|jsonl|yaml|yml)$")
-_SESSION_RE: Final = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[a-z0-9-]+$")
+__all__ = [
+    "AGENT",
+    "CONSOLE_ENV",
+    "EXECUTION_RECORD_ENV",
+    "LAB_CONFIG_ENV",
+    "PIPE_CONFIG",
+    "PIPE_NAME",
+    "ROOT",
+    "RUN_DIR_ENV",
+    "SCOPE_LABELS",
+    "TRANSPORTS",
+    "TRANSPORT_ENV",
+    "TRANSPORT_ENV_SHORT",
+    "UPLOAD_MAX_BYTES",
+    "UPLOAD_SUFFIXES",
+    "ConsoleConfig",
+    "ConsoleError",
+    "LoadedSource",
+    "Source",
+    "SudoTransport",
+    "available_sources",
+    "build_transport",
+    "capabilities",
+    "default_transport",
+    "helper_config",
+    "helper_pipe_name",
+    "inventory_rows",
+    "now_iso",
+    "ref_identity",
+    "scope_label",
+    "store_upload",
+]
+
 #: Estado efectivo correlacionado con el almacén (C05).
 CORRELATION_LABELS: Final[dict[str, str]] = {
     "none": "Sin revisión de AIGate instalada",
@@ -83,217 +122,12 @@ CORRELATION_LABELS: Final[dict[str, str]] = {
 }
 
 
-class ConsoleError(RuntimeError):
-    """Error accionable para el operador (configuración, entrada o precondición)."""
-
-
 #: Backend de ejecución de la plataforma (``aigate.execution.backend_support``). Las pruebas
 #: lo sustituyen por un ``Support`` sintético para fijar cada estado de la vista.
 execution_support = backend_support
 
 
-# --- configuración del servidor ---------------------------------------------------------------
-
-
-def _absolute(env: dict[str, str], name: str) -> Path | None:
-    value = env.get(name)
-    if not value:
-        return None
-    path = Path(value).expanduser()
-    if not path.is_absolute():
-        raise ConsoleError(f"{name} debe ser una ruta absoluta, no {value!r}")
-    return path
-
-
-@dataclass(frozen=True)
-class ConsoleConfig:
-    root: Path
-    store_dir: Path | None
-    console_dir: Path
-    run_dir: Path
-    transport: str = "sudo"
-    lab_config: Path | None = None
-    agent: str = AGENT
-    execution_record: Path | None = None
-
-    @property
-    def processed_root(self) -> Path:
-        return self.root / "data" / "processed"
-
-    @property
-    def inventory(self) -> Path:
-        return self.processed_root / "dataset_sessions.tsv"
-
-    @property
-    def manifests_dir(self) -> Path:
-        return self.root / "data" / "manifests" / "v2"
-
-    @property
-    def model_dir(self) -> Path:
-        return self.root / "models" / "flow-classifier"
-
-    @property
-    def fixtures_dir(self) -> Path:
-        return self.root / "fixtures" / "policy"
-
-    @property
-    def uploads_dir(self) -> Path:
-        return self.console_dir / "uploads"
-
-    @property
-    def execution(self) -> Path:
-        """Registro de identidad de la ejecución del agente (solo lectura desde la consola)."""
-        return self.execution_record or self.console_dir / "execution.json"
-
-    def lab(self) -> demo.LabConfig:
-        """Destino y sondas del laboratorio E7: fijos en el servidor (no los elige la web)."""
-        return demo.LabConfig(
-            agent_socket=self.run_dir / "agent.sock",
-            agent_info=self.run_dir / "agent.json",
-            fixture_server=self.root / "fixtures" / "fixture_server.py",
-        )
-
-    @classmethod
-    def from_env(cls, env: dict[str, str] | None = None) -> ConsoleConfig:
-        env = dict(os.environ if env is None else env)
-        transport = env.get(TRANSPORT_ENV) or env.get(TRANSPORT_ENV_SHORT) or default_transport()
-        if transport not in TRANSPORTS:
-            raise ConsoleError(f"{TRANSPORT_ENV} debe ser uno de {TRANSPORTS}")
-        lab_config = _absolute(env, LAB_CONFIG_ENV)
-        if transport == "userns-lab" and lab_config is None:
-            raise ConsoleError(f"{TRANSPORT_ENV}=userns-lab exige {LAB_CONFIG_ENV}")
-        console_dir = _absolute(env, CONSOLE_ENV) or ROOT / "var" / "console"
-        return cls(
-            root=ROOT,
-            store_dir=None,  # PolicyStore: $AIGATE_POLICY_STORE o var/policy del checkout
-            console_dir=console_dir,
-            run_dir=_absolute(env, RUN_DIR_ENV) or platform.run_dir(console_dir),
-            transport=transport,
-            lab_config=lab_config,
-            execution_record=_absolute(env, EXECUTION_RECORD_ENV),
-        )
-
-
-def default_transport() -> str:
-    """Transporte por defecto: named pipe del helper en Windows, ``sudo`` en Linux."""
-    return "pipe" if platform.WINDOWS else "sudo"
-
-
-def capabilities(cfg: ConsoleConfig) -> dict[str, str]:
-    """Backend activo por responsabilidad del sistema, con plataforma y transporte elegido."""
-    return platform.capabilities() | {"platform": platform.name(), "transport": cfg.transport}
-
-
-def scope_label(evidence: dict[str, Any] | None) -> str:
-    """Nombre del ámbito acreditado: namespace de red en Linux, SID en Windows."""
-    return SCOPE_LABELS.get(str((evidence or {}).get("scope_kind")), "Ámbito")
-
-
-def build_transport(cfg: ConsoleConfig) -> Transport:
-    """Transporte del helper que fija la configuración del servidor.
-
-    * ``pipe`` (Windows): helper privilegiado por named pipe local;
-    * ``sudo`` (Linux): la regla fija ``sudo -n /usr/local/libexec/aigate-enforcer``;
-    * ``userns-lab`` (Linux): núcleo en proceso, solo dentro de un namespace de usuario.
-
-    ``pipe`` lo resuelve ``build_default_transport`` con el nombre que declara la
-    configuración del helper; ``sudo`` es la regla fija de Linux.
-    """
-    if cfg.transport == "pipe":
-        return build_default_transport(pipe_name=helper_pipe_name(cfg))
-    if cfg.transport == "sudo":
-        return SudoTransport()
-    if not platform.sandboxed():
-        raise ConsoleError("userns-lab solo se admite dentro de un namespace de usuario (unshare)")
-    config = load_config(cfg.lab_config, require_root=False)
-    return LocalTransport(Enforcer(config, select_engine(config)), platform.current_uid())
-
-
-def helper_config(cfg: ConsoleConfig) -> Path:
-    """Configuración del helper que puede leer la consola: la del laboratorio o la instalada."""
-    if cfg.lab_config is not None:
-        return cfg.lab_config
-    return PIPE_CONFIG if platform.WINDOWS else Path(CONFIG_PATH)
-
-
-def helper_pipe_name(cfg: ConsoleConfig) -> str:
-    """Nombre del named pipe declarado por el helper; el valor por defecto fuera de Windows."""
-    if not platform.WINDOWS:  # pragma: no cover - el pipe solo existe en Windows
-        return PIPE_NAME
-    source = helper_config(cfg)
-    if not source.is_file():
-        return PIPE_NAME
-    try:
-        return load_config(source, require_root=False).get("pipe_name") or PIPE_NAME
-    except (OSError, ValueError, Rejected) as error:
-        raise ConsoleError(f"configuración del helper ilegible ({source}): {error}") from error
-
-
-# --- fuentes de tráfico -----------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Source:
-    kind: str  # fixture | upload | replay
-    key: str
-    label: str
-    detail: str = ""
-
-    @property
-    def id(self) -> str:
-        return f"{self.kind}:{self.key}"
-
-
-@dataclass
-class LoadedSource:
-    source: Source
-    events: list[Event]
-    loaded_at: str
-    fingerprint: str
-    notes: list[str] = field(default_factory=list)
-    session: dict[str, str] | None = None
-    #: ``provenance`` declarada por el fichero de eventos (``LAB_DEMO``, ``FIXTURE``…), si la hay.
-    provenance: dict[str, Any] | None = None
-
-    @property
-    def interval(self) -> tuple[float, float] | None:
-        stamps = [e.ts for e in self.events if e.ts is not None]
-        return (min(stamps), max(stamps)) if stamps else None
-
-
-def inventory_rows(cfg: ConsoleConfig) -> list[dict[str, str]]:
-    """Sesiones del inventario (D-029: único punto de entrada; nunca se globea processed/)."""
-    if not cfg.inventory.is_file():
-        return []
-    try:
-        return load_inventory(cfg.inventory)
-    except DatasetError:
-        return []
-
-
-def available_sources(cfg: ConsoleConfig) -> list[Source]:
-    sources = [
-        Source("fixture", p.name, f"Fixture sintético · {p.name}", "FIXTURE público, no captura")
-        for p in sorted(cfg.fixtures_dir.glob("events-*.json"))
-        if _FIXTURE_RE.match(p.name)
-    ]
-    if cfg.uploads_dir.is_dir():
-        sources += [
-            Source("upload", p.name, f"Fichero cargado · {p.name}", "eventos E6 subidos")
-            for p in sorted(cfg.uploads_dir.iterdir())
-            if _UPLOAD_RE.match(p.name)
-        ]
-    sources += [
-        Source(
-            "replay",
-            row["session_id"],
-            f"Replay · {row['session_id']}",
-            f"sesión histórica privada · {row['label']} · {row['provider']} · {row['route']}",
-        )
-        for row in inventory_rows(cfg)
-        if _SESSION_RE.match(row["session_id"])
-    ]
-    return sources
+# --- tráfico (fuentes) ------------------------------------------------------------------------
 
 
 def _fingerprint(events: list[Event]) -> str:
@@ -349,35 +183,6 @@ def _document_provenance(path: Path) -> dict[str, Any] | None:
         return None
     provenance = document.get("provenance")
     return provenance if isinstance(provenance, dict) else None
-
-
-def store_upload(cfg: ConsoleConfig, filename: str, data: bytes) -> Source:
-    """Validate an uploaded E6 events file and keep it in the controlled uploads directory.
-
-    Solo JSON/JSONL/YAML de eventos (nunca artefactos Joblib ni código); tamaño máximo
-    :data:`UPLOAD_MAX_BYTES`; nombre por contenido, no el del navegador.
-    """
-    suffix = Path(filename).suffix.lower()
-    if suffix not in UPLOAD_SUFFIXES:
-        raise ConsoleError(f"formato no admitido {suffix or '(sin extensión)'}: {UPLOAD_SUFFIXES}")
-    if len(data) > UPLOAD_MAX_BYTES:
-        raise ConsoleError(f"el fichero supera {UPLOAD_MAX_BYTES // (1024 * 1024)} MiB")
-    cfg.uploads_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    name = f"{hashlib.sha256(data).hexdigest()[:16]}{suffix}"
-    fd, tmp = tempfile.mkstemp(prefix=".upload.", suffix=suffix, dir=cfg.uploads_dir)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(data)
-        try:
-            events = load_events(tmp)
-        except (EvidenceError, ValueError, UnicodeDecodeError) as error:
-            raise ConsoleError(f"contenido no válido como eventos E6: {error}") from error
-        if not events:
-            raise ConsoleError("el fichero no contiene eventos")
-        os.replace(tmp, cfg.uploads_dir / name)
-    finally:
-        Path(tmp).unlink(missing_ok=True)
-    return Source("upload", name, f"Fichero cargado · {name}", "eventos E6 subidos")
 
 
 # --- MONITOR / SIMULATE ------------------------------------------------------------------------
@@ -950,3 +755,8 @@ def replay_position(started: float | None, offset: float, speed: float) -> float
     if started is None:
         return offset
     return offset + max(0.0, time.monotonic() - started) * speed
+
+
+# Los nombres re-exportados se leen aquí pero se definen en la capa de aplicación: reenvía las
+# escrituras para que sustituirlos en este módulo siga cambiando el comportamiento real.
+install_forwarding(__name__, (config, sources))
