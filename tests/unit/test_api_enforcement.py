@@ -18,9 +18,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from aigate.api.app import create_app
+from aigate.api.routes.enforcement import STATUS_REASONS, _operation_reason
+from aigate.api.security import ApiSettings
+from aigate.application.config import ConsoleConfig
 from aigate.application.facade import Console
 from aigate.application.services import verification as verification_service
-from tests.unit.conftest import FakeHelper
+from tests.unit.conftest import LOCAL, FakeHelper
 
 
 def _refresh(client: TestClient, headers: dict[str, str]) -> dict:
@@ -445,3 +449,85 @@ def test_privileged_actions_require_the_local_session(helper_client: TestClient)
         response = getattr(helper_client, method)(path, json={})
         assert response.status_code == 403, path
         assert response.json()["error"]["code"] == "origin_not_allowed"
+
+
+# --- la causa publicada de una operación coincide con su desenlace (LOW) ---------------
+
+
+class _RejectingHelper(FakeHelper):
+    """Doble que rechaza la mutación como lo haría el helper real (``result: rejected``)."""
+
+    def call(self, request: dict) -> dict:
+        if request["op"] == "status":
+            return super().call(request)
+        self.requests.append(request)
+        return {
+            "ok": False,
+            "result": "rejected",
+            "op_id": "h-rejected",
+            "error": {"code": "rejected", "message": "no se puede aplicar en este namespace"},
+        }
+
+
+@pytest.fixture()
+def rejecting_client(api_settings: ApiSettings, helper_config: ConsoleConfig) -> TestClient:
+    """Cliente con el mismo laboratorio observable, pero con un helper que rechaza."""
+    console = Console(helper_config, transport=_RejectingHelper())
+    return TestClient(create_app(api_settings, console=console), base_url=LOCAL)
+
+
+def _session_headers(client: TestClient) -> dict[str, str]:
+    body = client.get("/api/v1/session").json()
+    cookie = body["session_cookie"]
+    return {
+        "origin": LOCAL,
+        "x-aigate-csrf": body["csrf_token"],
+        "cookie": f"{cookie}={client.cookies.get(cookie)}",
+    }
+
+
+def test_a_timed_out_operation_publishes_transport_timeout(
+    helper_client: TestClient, helper_headers: dict[str, str], helper: FakeHelper
+) -> None:
+    """LOW: un timeout se publica como ``transport_timeout``, nunca como un rechazo.
+
+    El desenlace no se conoce (``state=unknown``), así que el mensaje tiene que decir eso
+    y no que el helper rechazó nada. Antes se publicaba ``helper_rejected`` y
+    «rechazó la consulta» con el resultado aún desconocido.
+    """
+    _refresh(helper_client, helper_headers)
+    confirmation = _prepare(helper_client, helper_headers)
+    helper.lost = True
+
+    operation = _confirm(helper_client, helper_headers, confirmation["id"]).json()["operation"]
+
+    assert operation["state"] == "unknown"
+    assert operation["error"]["code"] == "transport_timeout"
+    assert operation["error"]["message"] == STATUS_REASONS["transport_timeout"]
+    assert "desconocido" in operation["error"]["message"].lower()
+    assert "rechaz" not in operation["error"]["message"].lower()
+
+
+def test_a_rejected_operation_publishes_helper_rejected(rejecting_client: TestClient) -> None:
+    """LOW: un rechazo real del helper se publica como ``helper_rejected``."""
+    headers = _session_headers(rejecting_client)
+    _refresh(rejecting_client, headers)
+    confirmation = _prepare(rejecting_client, headers)
+
+    operation = _confirm(rejecting_client, headers, confirmation["id"]).json()["operation"]
+
+    assert operation["state"] == "rejected"
+    assert operation["error"]["code"] == "helper_rejected"
+    assert operation["error"]["message"] == STATUS_REASONS["helper_rejected"]
+
+
+@pytest.mark.parametrize("state", ["unknown", "sending"])
+def test_an_unknown_outcome_never_claims_a_rejection(state: str) -> None:
+    """LOW: con el desenlace desconocido, ningún código del error afirma un rechazo."""
+    reason = _operation_reason(
+        {"state": state, "error": {"code": "rejected", "message": "rechazado por el helper"}}
+    )
+
+    assert reason is not None
+    assert reason["code"] == "transport_timeout"
+    assert "rechaz" not in reason["message"].lower()

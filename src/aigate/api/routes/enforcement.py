@@ -88,6 +88,16 @@ _HELPER_ERRORS = {
     "namespace_missing": "namespace_unavailable",
 }
 
+#: Estados en los que el desenlace de la operación **no se conoce**. Publicar ahí que el
+#: helper «rechazó» algo sería mentir: el mensaje tiene que decir que no se sabe.
+UNKNOWN_STATES = frozenset({"sending", "unknown"})
+
+#: Códigos con los que el journal registra un fallo de transporte (``transport_error``).
+#: Comparten vocabulario con ``STATUS_REASONS``; un código ajeno cae en ``helper_rejected``.
+TRANSPORT_CODES = frozenset(
+    {"helper_missing", "sudo_denied", "transport_timeout", "invalid_response"}
+)
+
 #: Sustituto de un detalle de comprobación que no se puede publicar.
 HIDDEN_DETAIL = "detalle reservado al registro del servidor"
 
@@ -214,11 +224,32 @@ def _payload(value: Any) -> Any:
     return value if publishable(dumped) else None
 
 
+def _operation_reason(operation: Mapping[str, Any]) -> dict[str, str] | None:
+    """Causa publicable del error de la operación, coherente con su desenlace.
+
+    El journal guarda dos formas del error, ambas con ``code``: el del helper
+    (``response.error``) y el del transporte (``transport_error``). Se publica el código
+    correspondiente del vocabulario —``transport_timeout`` para un timeout real,
+    ``helper_rejected`` para un rechazo— y, si el desenlace aún no se conoce, el mensaje
+    dice eso y nunca que el helper rechazó la operación.
+    """
+    error = operation.get("error")
+    if not error:
+        return None
+    code = error.get("code") if isinstance(error, Mapping) else None
+    if operation.get("state") in UNKNOWN_STATES:
+        return _reason("transport_timeout")
+    known = _HELPER_ERRORS.get(code or "") or (
+        code if code in TRANSPORT_CODES or code in STATUS_REASONS else "helper_rejected"
+    )
+    return _reason(known)
+
+
 def _operation(operation: Mapping[str, Any]) -> dict[str, Any]:
     """Operación publicable: el error del helper llega como código, nunca como texto."""
     return {
         **operation,
-        "error": _reason("helper_rejected") if operation.get("error") else None,
+        "error": _operation_reason(operation),
         "result": _payload(operation.get("result")),
     }
 
