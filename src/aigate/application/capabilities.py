@@ -25,6 +25,7 @@ precondiciones al ejecutar cada operación.
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
