@@ -1,4 +1,5 @@
 import type { Simulation } from '../../api/simulation';
+import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
 import { Callout } from '../../components/ui/Callout/Callout';
@@ -169,17 +170,15 @@ export function SimulationTab({
                       { label: 'Sin cambios', value: `${simulation.impact.totals.unchanged}` },
                       {
                         label: 'Transiciones',
-                        value:
-                          Object.entries(simulation.impact.transitions)
-                            .map(([key, amount]) => `${key}: ${amount}`)
-                            .join(', ') || '—',
+                        value: Object.entries(simulation.impact.transitions)
+                          .map(([key, amount]) => `${key}: ${amount}`)
+                          .join(', ') || <Absent />,
                       },
                       {
                         label: 'Reglas responsables',
-                        value:
-                          Object.entries(simulation.impact.responsibleRules)
-                            .map(([key, amount]) => `${key}: ${amount}`)
-                            .join(', ') || '—',
+                        value: Object.entries(simulation.impact.responsibleRules)
+                          .map(([key, amount]) => `${key}: ${amount}`)
+                          .join(', ') || <Absent />,
                       },
                     ]}
                   />

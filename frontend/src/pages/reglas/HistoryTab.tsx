@@ -8,7 +8,6 @@ import { DataTable } from '../../components/ui/DataTable/DataTable';
 import { rowCells } from '../../components/ui/DataTable/rowCells';
 import { Select } from '../../components/ui/Form/Select';
 import { Panel } from '../../components/ui/Panel/Panel';
-import { SectionTitle } from '../../components/ui/SectionTitle/SectionTitle';
 import { EmptyState } from '../../components/ui/States/States';
 import styles from './ReglasPage.module.css';
 
@@ -52,6 +51,8 @@ export function HistoryTab({
   const ids = revisions.map((revision) => revision.id);
   const [restoreId, setRestoreId] = useState<string>('');
   const target = restoreId === '' ? (ids[0] ?? '') : restoreId;
+  // Sin elección explícita se compara desde la revisión publicada más reciente, como el baseline.
+  const compareFrom = oldRef === '' ? (ids[0] ?? 'empty') : oldRef;
 
   return (
     <>
@@ -97,7 +98,7 @@ export function HistoryTab({
               <Select
                 label="Comparar desde"
                 testId="d-old"
-                value={oldRef}
+                value={compareFrom}
                 onChange={(value) => onCompare(value, newRef)}
                 options={[
                   { value: 'empty', label: 'empty' },
@@ -108,21 +109,31 @@ export function HistoryTab({
                 label="hasta"
                 testId="d-new"
                 value={newRef}
-                onChange={(value) => onCompare(oldRef, value)}
+                onChange={(value) => onCompare(compareFrom, value)}
                 options={[
                   { value: 'draft', label: 'draft' },
                   ...ids.map((id) => ({ value: id, label: id })),
                 ]}
               />
-              <Select
-                label="Restaurar reglas de"
-                testId="rs-rev"
-                value={target}
-                onChange={setRestoreId}
-                options={ids.map((id) => ({ value: id, label: id }))}
-              />
+              <div className={styles.cellStack}>
+                <Select
+                  label="Restaurar reglas de"
+                  testId="rs-rev"
+                  value={target}
+                  onChange={setRestoreId}
+                  options={ids.map((id) => ({ value: id, label: id }))}
+                />
+                <Button
+                  icon="refresh"
+                  onClick={() => onRestore(target)}
+                  testId="rs-open"
+                  disabled={ids.length === 0}
+                  block
+                >
+                  Restaurar como revisión nueva
+                </Button>
+              </div>
             </div>
-            <SectionTitle>Diferencias</SectionTitle>
             {diff === null ? (
               <EmptyState title="Consultando la diferencia…" />
             ) : diff.added.length + diff.removed.length + diff.changed.length === 0 ? (
@@ -167,19 +178,9 @@ export function HistoryTab({
                 wrap
               />
             )}
-            <div className={styles.actions}>
-              <Button
-                icon="refresh"
-                onClick={() => onRestore(target)}
-                testId="rs-open"
-                disabled={ids.length === 0}
-              >
-                Restaurar como revisión nueva
-              </Button>
-              <span className={styles.muted}>
-                {`borrador v${draft.version} (base ${draft.base ?? 'vacía'})`}
-              </span>
-            </div>
+            <p className={styles.muted}>
+              {`borrador v${draft.version} (base ${draft.base ?? 'vacía'}) · restaurar publica una revisión nueva y sustituye el borrador; no aplica nada`}
+            </p>
           </>
         )}
       </Panel>

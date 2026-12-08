@@ -22,6 +22,9 @@
 
 .term {
   color: var(--color-ink-muted);
+  /* El baseline (a través de los estilos de lista de Streamlit) alinea los términos a la
+   * derecha de su columna y los valores empiezan a una distancia fija: se conserva. */
+  text-align: right;
 }
 
 .value {

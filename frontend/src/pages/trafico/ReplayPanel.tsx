@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { Decision } from '../../api/decisions';
+import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
@@ -31,17 +32,21 @@ export interface ReplayPanelProps {
 function cell(decision: Decision): ReactNode[] {
   return rowCells(
     when(decision.ts),
-    decision.flow.origHost ?? '—',
-    decision.flow.respHost ?? '—',
-    decision.flow.proto ?? '—',
+    decision.flow.origHost ?? <Absent />,
+    decision.flow.respHost ?? <Absent />,
+    decision.flow.proto ?? <Absent />,
     <Badge key={decision.eventId} tone={actionTone(decision.action)}>
       {decision.action}
     </Badge>,
     decision.ruleId ?? 'por defecto',
     decision.scope.agent ?? 'sin agente',
-    decision.observed.domain ?? '—',
+    decision.observed.domain ?? <Absent />,
     decision.observed.category ?? 'sin evidencia',
-    decision.ml.score === null ? decision.ml.status : decision.ml.score.toFixed(3),
+    decision.ml.score === null ? (
+      <Absent text={decision.ml.status} />
+    ) : (
+      decision.ml.score.toFixed(3)
+    ),
     decision.flow.direction ?? 'sin dato',
     revisionLabel(decision.revision),
   );

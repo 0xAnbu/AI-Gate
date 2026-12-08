@@ -123,14 +123,6 @@ export function ApplyTab({
             >
               Retirar filtro AIGate
             </Button>
-            <Button
-              icon="network"
-              block
-              disabled
-              title="Solo con recuperación netns_changed/legacy_unbound; no instala nada."
-            >
-              Vincular namespace recreado
-            </Button>
           </div>
           <DataTable
             label="Operaciones y su efecto"

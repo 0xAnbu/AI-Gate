@@ -5,12 +5,7 @@ import { ApiError } from '../../api/errors';
 import { categoryCounts, uploadSource } from '../../api/traffic';
 import { Button } from '../../components/ui/Button/Button';
 import { Chip } from '../../components/ui/Chip/Chip';
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  UnsupportedState,
-} from '../../components/ui/States/States';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States/States';
 import { MetricsStrip, type MetricCard } from '../../components/shell/MetricsStrip/MetricsStrip';
 import { PageFooter } from '../../components/shell/PageFooter/PageFooter';
 import { PageFrame } from '../../components/shell/PageFrame/PageFrame';
@@ -221,34 +216,6 @@ export function TraficoPage() {
             noSource={source === null}
             error={eventsError()}
           />
-          {selected === null ? null : (
-            <DetailPanel
-              decision={selected}
-              session={
-                monitor.data?.sessionLabel === null || monitor.data === undefined
-                  ? null
-                  : { label: monitor.data.sessionLabel }
-              }
-            />
-          )}
-          {source === null || decisions.length === 0 ? null : (
-            <ReplayPanel
-              sourceLabel={source.label}
-              sourceFingerprint={monitor.data?.sourceFingerprint ?? null}
-              decisions={decisions}
-            />
-          )}
-          {execution.data === undefined ? (
-            <LoadingState label="Consultando el contexto de ejecución…" />
-          ) : (
-            <ExecutionPanel execution={execution.data} />
-          )}
-          {monitor.data?.revisions.effectiveState === 'not_applied' ? (
-            <UnsupportedState
-              title="Aplicación al namespace"
-              detail="MONITOR no cambia el firewall: la revisión efectiva se consulta y se aplica desde Reglas → Aplicación."
-            />
-          ) : null}
         </div>
         <div className={styles.column}>
           <SourcePanel
@@ -285,6 +252,30 @@ export function TraficoPage() {
           )}
         </div>
       </div>
+      {/* Igual que el baseline: el detalle, el replay y el contexto ocupan la vista completa,
+          no la columna de eventos. */}
+      {selected === null ? null : (
+        <DetailPanel
+          decision={selected}
+          session={
+            monitor.data?.sessionLabel === null || monitor.data === undefined
+              ? null
+              : { label: monitor.data.sessionLabel }
+          }
+        />
+      )}
+      {source === null || decisions.length === 0 ? null : (
+        <ReplayPanel
+          sourceLabel={source.label}
+          sourceFingerprint={monitor.data?.sourceFingerprint ?? null}
+          decisions={decisions}
+        />
+      )}
+      {execution.data === undefined ? (
+        <LoadingState label="Consultando el contexto de ejecución…" />
+      ) : (
+        <ExecutionPanel execution={execution.data} />
+      )}
       <PageFooter
         left="AIGate · AI-aware Network Security Gateway"
         right={`Fuente ${source?.label ?? '—'}`}

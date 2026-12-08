@@ -85,3 +85,17 @@
   overflow-wrap: anywhere;
   vertical-align: top;
 }
+
+/* A ≤1180 px el baseline reduce el relleno de las celdas (9/8 px): la fila se estrecha con él
+ * (58 → ~54 px) y la cabecera pasa de 32 a ~30. Los valores medidos son los del V11. */
+@media (max-width: 1180px) {
+  .table th {
+    height: 30px;
+    padding: 9px 8px;
+  }
+
+  .table td {
+    height: 54px;
+    padding: 9px 8px;
+  }
+}

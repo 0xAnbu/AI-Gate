@@ -1,0 +1,84 @@
+{
+  "trafico-default": {
+    "verdict": "acceptable",
+    "reason": "Misma superficie y misma información: chips de cabecera, hero, tres tarjetas con las cifras del motor (6/0/0-0, «revisión r0002»), tabla de 12 columnas con las mismas seis filas y los mismos valores (mismos puertos, horas, insignias «historical»), pie «6 de 6 eventos · Página 1 de 1», panel de fuente y resumen de decisiones. Las diferencias visibles son de motor de pintado y de tres controles que el contrato no permite replicar literalmente: el desplegable de carga es un input de fichero nativo (no la zona de arrastre de Streamlit), no se pinta la fila «Cargada» ni «actualizado <ts>» porque la API no publica loaded_at, y la tarjeta lateral del laboratorio es la del shell (T04 slice 1), no el nodo de Streamlit.",
+    "differences": [
+      "misma geometría: sidebar 238/204 px, cabecera 62 px, fila 58 px, th 32 px (comprobado por el arnés en los cuatro viewports)",
+      "datos idénticos: mismos eventos, horas, extremos y decisiones del fixture events-lab-e7.json",
+      "carga de fichero: input nativo en lugar de la zona de arrastre (mismo efecto, otro control)",
+      "sin fila «Cargada» ni «actualizado» en el pie: el contrato no publica loaded_at (hueco ya registrado en la slice 1)"
+    ]
+  },
+  "trafico-filtro": {
+    "verdict": "acceptable",
+    "reason": "El filtro Protocolo=udp deja «1 de 6 eventos (filtrados / total)» y «1 filtrados», exactamente como el baseline: se filtra en el cliente sobre el resultado del motor, sin volver a pedir MONITOR. La etiqueta del filtro se ve dentro del campo, como el chip del multiselect del baseline.",
+    "differences": [
+      "el multiselect es un combobox propio (mismo rol y mismo estado) en lugar del widget de Streamlit",
+      "el intervalo de tiempo usa marcas «0.00 / 8.00» en lugar de los extremos arrastrables de Streamlit"
+    ]
+  },
+  "trafico-detalle": {
+    "verdict": "acceptable",
+    "reason": "Mismo panel «Detalle del evento» con las mismas dos columnas y las mismas secciones (Evidencia determinista, Evidencia ML, Clasificación de la evidencia, Decisión, Traducibilidad y aplicación, Impedimentos) y los mismos valores del evento lab-agent-18080-a. El panel ocupa ahora el ancho completo de la vista, como en el baseline. El encuadre se reprodujo colocando el panel a la misma altura que la captura del T00, para que el diff mida contenido y no desplazamiento.",
+    "differences": [
+      "valores ausentes escritos «sin dato» en cursiva, igual que theme.ABSENT del baseline",
+      "«Regla ganadora: sin dato» en lugar de la celda vacía de Streamlit (misma información)"
+    ]
+  },
+  "trafico-detalle-traza": {
+    "verdict": "acceptable",
+    "reason": "El desplegable «Traza de evaluación (resultado por regla hasta la ganadora)» abre y muestra la misma traza (wl-demo-api, resultado no_match) en JSON formateado, dentro del mismo panel y en la misma posición relativa.",
+    "differences": [
+      "la traza se pinta con <pre> y JSON indentado; el baseline usa st.json (misma estructura, distinto componente)"
+    ]
+  },
+  "trafico-ayuda": {
+    "verdict": "out-of-scope",
+    "reason": "El «Centro de ayuda» pertenece a los tutoriales interactivos (E10) y esta entrega no los implementa: no hay `.tour-help` ni superposición que capturar. La captura muestra el estado de Tráfico alcanzable y el 100 % de diferencia es la superposición ausente, no un defecto de una superficie migrada. Queda declarado, no simulado.",
+    "differences": ["superficie no migrada: centro de ayuda de tutoriales (ticket E10)"]
+  },
+  "reglas-borrador": {
+    "verdict": "acceptable",
+    "reason": "Mismos chips (BORRADOR v4 / HEAD r0002 / EFECTIVA —), mismas tres tarjetas con las mismas cifras (2/2, 1 whitelist · 1 blacklist, r0002 con digest d61cd88c, «?» y «helper sin consultar»), mismas cuatro pestañas con «Borrador y reglas» activa, misma tabla de reglas con las cinco columnas y las dos reglas del borrador con sus insignias, y mismo panel de revisiones (HEAD, base, versión 4, cambios pendientes, borrador obsoleto, correlación). A la derecha, el panel de validación declara que no hay errores ni avisos, como el baseline.",
+    "differences": [
+      "«Efectiva (helper)», «Kernel coherente» y «Consultado» muestran «sin dato» (el contrato no publica consulta al helper hasta pedirla)",
+      "las dos acciones del hero van en una fila de dos columnas, como st.columns(2); el botón «Guardar revisión» sale atenuado porque no hay cambios pendientes"
+    ]
+  },
+  "reglas-simulacion": {
+    "verdict": "acceptable",
+    "reason": "Estado sin simular: mismo panel con «Fuente de datos», «Revisión base» y «Simular borrador», y el mismo vacío declarado («Pulsa «Simular borrador» para comparar el borrador con la revisión base»). La diferencia medida es del 0,07 %: la superficie es prácticamente idéntica.",
+    "differences": []
+  },
+  "reglas-simulacion-impacto": {
+    "verdict": "acceptable",
+    "reason": "Tras pulsar «Simular borrador» aparece el mismo resumen (huella 41224daff84051db, base r0002 · d61cd88c, borrador v4, modelo desactivado, con el sello de tiempo enmascarado igual que el T00), el panel «Impacto observado sobre los datos» con los mismos totales (6 eventos, 0 cambios de decisión, 6 sin cambios), las mismas dos limitaciones y el «Plan de enforcement» con «Ninguna regla instalable» y las no traducibles con su motivo.",
+    "differences": [
+      "«Transiciones» y «Reglas responsables» muestran «sin dato» (el baseline: idem)",
+      "el diff de píxeles es alto porque el texto va 1-2 px desplazado respecto a la captura de Streamlit; el desfase vertical óptimo y las comprobaciones estructurales lo confirman"
+    ]
+  },
+  "reglas-aplicacion": {
+    "verdict": "acceptable",
+    "reason": "Sin helper, la pestaña no ofrece operaciones: mismo panel «Aplicación al namespace» con el selector de revisión, el botón «Previsualizar aplicación» deshabilitado y el aviso «APPLY no disponible: consulta el estado del helper», la misma tabla de operaciones y su efecto, y el panel «Helper y namespace» con «Sin consultas todavía…». La verificación de conectividad se declara no disponible porque el contrato no publica la configuración del laboratorio (destino, excepción, puerto bloqueado).",
+    "differences": [
+      "la verificación de conectividad muestra un aviso de hueco de contrato en lugar de los cuatro valores del laboratorio (destino, excepción, bloqueado, procesos)",
+      "«Vincular namespace recreado» no se pinta: el baseline solo lo ofrece con recuperación netns_changed/legacy_unbound y el contrato no publica las recuperaciones"
+    ]
+  },
+  "reglas-historial": {
+    "verdict": "acceptable",
+    "reason": "Misma tabla de revisiones (r0002 y r0001 con fecha, mensaje, habilitadas, digest, restaurada de, e insignia HEAD), mismos tres selectores (comparar desde la revisión más reciente, hasta draft, restaurar reglas de) y el mismo «Sin diferencias». Debajo, el historial de operaciones de red vacío y la lista de evidencias de conectividad, con su vacío declarado.",
+    "differences": [
+      "el panel de «Recuperaciones y errores» declara que el contrato no publica las recuperaciones (el baseline muestra su vacío propio)"
+    ]
+  },
+  "reglas-editor": {
+    "verdict": "acceptable",
+    "reason": "Mismo diálogo «Regla del borrador» con el mismo juego de campos y en el mismo orden (tipo, identificador, acción, ámbito, prioridad, habilitada, motivo, los siete selectores, reconocimiento de selectores vacíos), la misma ayuda por campo y el botón de alta. Ocupa el ancho de la vista, como el `st.dialog(width=\"large\")` del baseline.",
+    "differences": [
+      "la acción se elige con un selector de una sola opción en lugar de un campo deshabilitado con el valor fijo",
+      "sin la caja de formulario interna de Streamlit; el pie añade «Cancelar» y la versión del borrador"
+    ]
+  }
+}

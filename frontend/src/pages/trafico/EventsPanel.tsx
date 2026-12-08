@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import type { Decision } from '../../api/decisions';
+import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
 import { rowCells } from '../../components/ui/DataTable/rowCells';
@@ -51,7 +52,7 @@ export interface EventsPanelProps {
 
 /** Celda de extremo del flujo: host y puerto en dos líneas (`traffic._endpoint`). */
 function endpointCell(host: string | null, port: number | null): ReactNode {
-  if (host === null) return <span className={styles.absent}>—</span>;
+  if (host === null) return <Absent />;
   return (
     <>
       {host}
@@ -74,11 +75,11 @@ function decisionRowCells(decision: Decision): ReactNode[] {
     when(decision.ts),
     endpointCell(decision.flow.origHost, decision.flow.origPort),
     endpointCell(decision.flow.respHost, decision.flow.respPort),
-    decision.flow.proto ?? <span className={styles.absent}>—</span>,
+    decision.flow.proto ?? <Absent />,
     <Badge tone={actionTone(decision.action)}>{decision.action}</Badge>,
-    decision.ruleId ?? <span className={styles.absent}>por defecto</span>,
+    decision.ruleId ?? 'por defecto',
     <>
-      {decision.scope.agent ?? <span className={styles.absent}>sin agente</span>}
+      {decision.scope.agent ?? 'sin agente'}
       <div className={styles.sub}>
         <Badge tone={provenanceTone} dot={false}>
           {decision.scope.provenance}
@@ -92,9 +93,9 @@ function decisionRowCells(decision: Decision): ReactNode[] {
     ) : (
       name.text
     ),
-    decision.observed.category ?? <span className={styles.absent}>sin evidencia</span>,
-    score.absent ? <span className={styles.absent}>{score.text}</span> : score.text,
-    decision.flow.direction ?? <span className={styles.absent}>sin dato</span>,
+    decision.observed.category ?? 'sin evidencia',
+    score.absent ? <Absent text={score.text} /> : score.text,
+    decision.flow.direction ?? <Absent />,
     revisionLabel(decision.revision),
   );
 }
@@ -177,7 +178,7 @@ export function EventsPanel({
                       : [interval[0] + value[0], interval[0] + value[1]],
                   )
                 }
-                marks={[`0 s`, `${span} s${timeActive ? ' (filtrado)' : ''}`]}
+                marks={['0.00', `${span.toFixed(2)}${timeActive ? ' · filtrado' : ''}`]}
               />
             </div>
           ) : null}
@@ -207,8 +208,8 @@ export function EventsPanel({
                     { value: '', label: '— ninguno —' },
                     ...rows.map((decision) => ({
                       value: decision.eventId,
-                      label: `${when(decision.ts)} · ${decision.flow.respHost ?? '—'}:${
-                        decision.flow.respPort ?? '—'
+                      label: `${when(decision.ts)} · ${decision.flow.respHost ?? 'sin dato'}:${
+                        decision.flow.respPort ?? 'sin dato'
                       } · ${decision.action}`,
                     })),
                   ]}

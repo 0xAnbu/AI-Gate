@@ -55,6 +55,13 @@
   align-items: end;
 }
 
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  align-items: stretch;
+}
+
 .rowSim {
   display: grid;
   grid-template-columns: 1.4fr 1.4fr 1fr;
@@ -125,19 +132,30 @@
   align-items: center;
 }
 
+/* Las dos acciones del hero, en una fila de dos columnas como `st.columns(2)`. */
+.heroActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(150px, 1fr));
+  gap: var(--spacing-sm);
+  align-items: center;
+}
+
+/* Igual que en Tráfico: a ≤1180 px se compacta el ritmo, no se colapsan las columnas que el
+ * baseline mantiene (1024×768 es el ancho mínimo soportado). */
 @media (max-width: 1180px) {
   .grid,
   .gridWide,
   .gridHistory {
-    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-md);
   }
 
   .rowThree,
   .rowSim {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacing-sm);
   }
 }
 
+/* Rejilla de una columna solo donde el baseline también lo hace (≤700 px). */
 @media (max-width: 700px) {
   .row,
   .rowActions,

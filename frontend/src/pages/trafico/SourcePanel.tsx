@@ -56,7 +56,12 @@ export function SourcePanel({
     ...revisions.map((id) => ({ value: id, label: id })),
   ];
   return (
-    <Panel title="Fuente y modo" subtitle="Qué datos se evalúan y con qué revisión" variant="side">
+    <Panel
+      title="Fuente y modo"
+      subtitle="Qué datos se evalúan y con qué revisión"
+      variant="side"
+      testId="panel-side-source"
+    >
       {sources.length === 0 ? (
         <EmptyState title="No hay fuentes disponibles: ni fixtures ni inventario privado." />
       ) : (

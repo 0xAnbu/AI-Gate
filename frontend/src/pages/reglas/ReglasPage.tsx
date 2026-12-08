@@ -94,7 +94,8 @@ export function ReglasPage() {
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
   const [notice, setNotice] = useState<Notice | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
-  const [oldRef, setOldRef] = useState('empty');
+  // Como el baseline: se compara desde la revisión publicada más reciente (`index=min(1, len)`).
+  const [oldRef, setOldRef] = useState('');
   const [newRef, setNewRef] = useState('draft');
   const compare = useDiff(oldRef, newRef);
 
@@ -358,19 +359,17 @@ export function ReglasPage() {
         title="Reglas y revisiones"
         subtitle="Whitelist y blacklist del agente aislado. Guardar crea una revisión sin efecto de red; aplicarla al namespace exige previsualizar y confirmar."
         actions={
-          <div className={styles.actions}>
+          <div className={styles.heroActions}>
             <Button
               variant="primary"
               icon="rules"
               onClick={() => setDialog({ kind: 'add' })}
-              block
               testId="new-rule"
             >
               Nueva regla
             </Button>
             <Button
               icon="log"
-              block
               disabled={!pending || draft === null}
               onClick={() => setDialog({ kind: 'save' })}
               testId="save-rev"

@@ -1,4 +1,5 @@
 import type { Decision } from '../../api/decisions';
+import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
 import { Expander } from '../../components/ui/Expander/Expander';
@@ -48,24 +49,24 @@ export function DetailPanel({ decision, session }: DetailPanelProps) {
                 value: `${decision.origin.kind}: ${decision.origin.source}`,
               },
               { label: 'Momento', value: when(decision.ts) },
-              { label: 'Origen', value: endpoint(flow.origHost, flow.origPort) ?? '—' },
-              { label: 'Destino', value: endpoint(flow.respHost, flow.respPort) ?? '—' },
-              { label: 'Transporte', value: flow.proto ?? '—' },
-              { label: 'Dirección', value: flow.direction ?? '—' },
+              { label: 'Origen', value: endpoint(flow.origHost, flow.origPort) ?? <Absent /> },
+              { label: 'Destino', value: endpoint(flow.respHost, flow.respPort) ?? <Absent /> },
+              { label: 'Transporte', value: flow.proto ?? <Absent /> },
+              { label: 'Dirección', value: flow.direction ?? <Absent /> },
               {
                 label: 'SNI / Host',
-                value: `${observed.sni ?? '—'} / ${observed.httpHost ?? '—'}`,
+                value: `${observed.sni ?? 'sin dato'} / ${observed.httpHost ?? 'sin dato'}`,
               },
-              { label: 'Servicio Zeek', value: observed.service.join(', ') || '—' },
+              { label: 'Servicio Zeek', value: observed.service.join(', ') || <Absent /> },
               { label: 'Categoría', value: observed.category ?? 'sin evidencia' },
               {
                 label: 'Ámbito',
                 value: `${decision.scope.agent ?? 'sin agente'} · ${decision.scope.provenance}`,
               },
-              { label: 'Evidencia de ámbito', value: decision.scope.evidence || '—' },
+              { label: 'Evidencia de ámbito', value: decision.scope.evidence || <Absent /> },
               {
                 label: 'Sesión / flujo / uid',
-                value: sessionIds.length === 0 ? '—' : sessionIds.join(' · '),
+                value: sessionIds.length === 0 ? <Absent /> : sessionIds.join(' · '),
               },
             ]}
           />
@@ -75,17 +76,19 @@ export function DetailPanel({ decision, session }: DetailPanelProps) {
               { label: 'Estado', value: decision.ml.status },
               {
                 label: 'Score',
-                value: decision.ml.score === null ? '—' : decision.ml.score.toFixed(4),
+                value: decision.ml.score === null ? <Absent /> : decision.ml.score.toFixed(4),
               },
               {
                 label: 'Clase / umbral',
                 value:
-                  decision.ml.predictedClass === null
-                    ? '—'
-                    : `${decision.ml.predictedClass} / ${(decision.ml.modelThreshold ?? 0).toFixed(3)}`,
+                  decision.ml.predictedClass === null ? (
+                    <Absent />
+                  ) : (
+                    `${decision.ml.predictedClass} / ${(decision.ml.modelThreshold ?? 0).toFixed(3)}`
+                  ),
               },
-              { label: 'Modelo', value: decision.ml.modelVersion ?? '—' },
-              { label: 'Motivo', value: decision.ml.reason ?? '—' },
+              { label: 'Modelo', value: decision.ml.modelVersion ?? <Absent /> },
+              { label: 'Motivo', value: decision.ml.reason ?? <Absent /> },
             ]}
           />
           <SectionTitle>Clasificación de la evidencia</SectionTitle>
@@ -106,15 +109,17 @@ export function DetailPanel({ decision, session }: DetailPanelProps) {
                 value: <Badge tone={actionTone(decision.action)}>{decision.action}</Badge>,
               },
               { label: 'Base', value: decision.basis },
-              { label: 'Regla ganadora', value: decision.ruleId ?? '—' },
+              { label: 'Regla ganadora', value: decision.ruleId ?? <Absent /> },
               { label: 'Revisión', value: revisionLabel(decision.revision) },
               { label: 'Motivo', value: decision.reason },
               {
                 label: 'Sería sin la duda',
                 value:
-                  decision.wouldBe === null
-                    ? '—'
-                    : `${decision.wouldBe.action} (${decision.wouldBe.ruleId ?? 'por defecto'})`,
+                  decision.wouldBe === null ? (
+                    <Absent />
+                  ) : (
+                    `${decision.wouldBe.action} (${decision.wouldBe.ruleId ?? 'por defecto'})`
+                  ),
               },
             ]}
           />
@@ -130,7 +135,7 @@ export function DetailPanel({ decision, session }: DetailPanelProps) {
                   <Badge key={entry.ruleId} tone={actionTone(entry.action)}>
                     {entry.action}
                   </Badge>,
-                  `${entry.priority ?? '—'}`,
+                  entry.priority === null ? <Absent /> : `${entry.priority}`,
                   entry.lostTo,
                 ])}
                 maxHeight="none"
@@ -164,7 +169,7 @@ export function DetailPanel({ decision, session }: DetailPanelProps) {
                   </Badge>
                 ),
               },
-              { label: 'Significado', value: enforcement.meaning || '—' },
+              { label: 'Significado', value: enforcement.meaning || <Absent /> },
               { label: 'Estado', value: `${enforcement.state} (sin efecto de red)` },
               {
                 label: 'Resultado de aplicación',

@@ -197,13 +197,14 @@ describe('vista Tráfico · cabecera y tabla', () => {
     expect(requestedPaths()).toEqual(before);
   });
 
-  it('previsualizar y aplicar no son acciones de esta vista', async () => {
+  it('no ofrece controles de aplicación desde Tráfico: eso vive en Reglas', async () => {
     stubApi();
     renderApp(['/']);
 
-    expect(await screen.findByText('Aplicación al namespace')).toBeInTheDocument();
+    await screen.findByText('Replay histórico');
     expect(screen.queryByRole('button', { name: /Previsualizar aplicación/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Retirar filtro/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Recargar fuente' })).toBeInTheDocument();
   });
 });
 

@@ -1,4 +1,5 @@
 import type { MonitorResult } from '../../api/traffic';
+import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Callout } from '../../components/ui/Callout/Callout';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
@@ -23,7 +24,12 @@ export interface SummaryPanelProps {
  */
 export function SummaryPanel({ monitor, shown, categories }: SummaryPanelProps) {
   return (
-    <Panel title="Resumen de decisiones" subtitle="MONITOR: sin efecto de red" variant="policy">
+    <Panel
+      title="Resumen de decisiones"
+      subtitle="MONITOR: sin efecto de red"
+      variant="policy"
+      testId="panel-policy-summary"
+    >
       <DataTable
         label="Decisiones"
         columns={['Decisión', 'Eventos']}
@@ -49,10 +55,9 @@ export function SummaryPanel({ monitor, shown, categories }: SummaryPanelProps) 
           { label: 'Revisión', value: revisionLabel(monitor.revisions.revision) },
           {
             label: 'Estado ML',
-            value:
-              Object.entries(monitor.ml.states)
-                .map(([state, amount]) => `${state}: ${amount}`)
-                .join(', ') || '—',
+            value: Object.entries(monitor.ml.states)
+              .map(([state, amount]) => `${state}: ${amount}`)
+              .join(', ') || <Absent />,
           },
           { label: 'Efecto de red', value: 'ninguno (not_applied)' },
         ]}

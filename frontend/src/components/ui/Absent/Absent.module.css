@@ -1,0 +1,5 @@
+/* `.tablewrap .absent` de `aigate.css`. */
+.absent {
+  color: var(--color-ink-faint);
+  font-style: italic;
+}

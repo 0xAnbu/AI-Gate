@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import type { Diff, Draft, Rule, Validation } from '../../api/rules';
+import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
 import { Callout } from '../../components/ui/Callout/Callout';
@@ -247,13 +248,13 @@ export function DraftTab({
                 ),
               },
               { label: 'Evaluada en Tráfico', value: monitorRef === 'head' ? 'head' : monitorRef },
-              { label: 'Efectiva (helper)', value: effectiveRevision ?? '—' },
+              { label: 'Efectiva (helper)', value: effectiveRevision ?? <Absent /> },
               { label: 'Correlación', value: correlation.label },
               {
                 label: 'Kernel coherente',
-                value: kernelConsistent === null ? '—' : kernelConsistent ? 'sí' : 'no',
+                value: kernelConsistent === null ? <Absent /> : kernelConsistent ? 'sí' : 'no',
               },
-              { label: 'Consultado', value: consultedAt ?? '—' },
+              { label: 'Consultado', value: consultedAt ?? <Absent /> },
             ]}
           />
           <SectionTitle>Digest del HEAD</SectionTitle>
