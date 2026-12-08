@@ -235,10 +235,32 @@ describe('Radio', () => {
       />,
     );
 
-    expect(screen.getByRole('group', { name: 'Ámbito' })).toBeVisible();
+    // `role="radiogroup"` y no un `fieldset`: el nombre del grupo no depende de un `legend` que
+    // tendría que alojar el botón de ayuda.
+    expect(screen.getByRole('radiogroup', { name: 'Ámbito' })).toBeVisible();
     expect(screen.getByRole('radio', { name: 'any' })).toBeChecked();
     await user.click(screen.getByRole('radio', { name: 'otro' }));
     expect(onChange).toHaveBeenCalledWith('otro');
+  });
+
+  it('la ayuda es el `?` compartido y no un `title` del legend', async () => {
+    const user = userEvent.setup();
+    render(
+      <Radio
+        legend="Ámbito"
+        name="scope"
+        options={['any']}
+        value="any"
+        onChange={() => undefined}
+        help="agent:<nombre> se aplica en el namespace acreditado de ese agente."
+      />,
+    );
+
+    expect(screen.getByText('Ámbito')).not.toHaveAttribute('title');
+    const help = screen.getByRole('button', { name: 'Ayuda: Ámbito' });
+    // El `?` abre el texto con foco además de con el ratón (lo hace el componente compartido).
+    await user.click(help);
+    expect(screen.getByRole('note')).toHaveTextContent('namespace acreditado');
   });
 });
 

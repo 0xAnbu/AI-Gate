@@ -112,7 +112,8 @@
   --layout-sidebar-width: 238px;
   --layout-sidebar-width-compact: 204px;
   --layout-sidebar-width-icons: 72px;
-  --layout-sidebar-padding-block: 14px;
+  /* `stSidebarHeader` 0,6 rem (9,6 px) + 14 px de `stSidebarUserContent` (`aigate.css:82,84`). */
+  --layout-sidebar-padding-block: 22px;
   --layout-sidebar-padding-inline: 15px;
   --layout-topbar-height: 62px;
   --layout-content-padding: 26px;
