@@ -1,98 +1,106 @@
 # FINAL_REPORT — desacoplamiento frontend/backend
 
-> Estado real de la campaña al cierre de esta entrega (PR #29). Nada de lo aquí afirmado se declara sin haberlo ejecutado.
+> Estado final de la campaña (spec #11, PR #29). Todo lo afirmado aquí se ejecutó; lo que no se pudo acreditar está en §8.
 
 ## 1. Arquitectura anterior frente a final
 
-| Antes | Ahora |
+| Antes | Después |
 |---|---|
-| Consola Streamlit con lógica de aplicación dentro de la vista | `application/` con casos de uso, `api/` con contrato versionado, `dashboard/` solo adaptador |
-| Sin contrato máquina-máquina | `/api/v1` tipado con OpenAPI y tipos TypeScript derivados |
-| Estado, caché y seguridad gobernados por `.streamlit/config.toml` | seguridad explícita en `api/security.py`; caché de consultas en el frontend |
-| Había que entender el firewall para cambiar la estética | la estética vive en `frontend/src/styles/**`; ningún color fuera de ahí |
+| Consola Streamlit con lógica de aplicación dentro de la vista | `application/` (casos de uso) + `api/` (contrato) + `frontend/` (React); `dashboard/` es un alias de comando |
+| Estado, caché y seguridad gobernados por `.streamlit/config.toml` | seguridad explícita en `api/security.py`; caché de consultas en el navegador |
+| Cambiar la estética exigía entender el firewall | los tokens viven en `frontend/src/styles/`; ningún color fuera de ahí |
+| Sin contrato máquina-máquina | `/api/v1` con OpenAPI y tipos TypeScript derivados, con prueba de deriva |
 
-## 2. Árbol definitivo (nuevo)
+## 2. Árbol definitivo
 
 ```text
-frontend/            React + TS estricto + Vite (dist/ versionado con manifiesto)
-src/aigate/api/      app factory, rutas, esquemas, seguridad, errores, frontend.py
-src/aigate/application/  config, ports, facade, services/* (9 responsabilidades)
-src/aigate/dashboard/   adaptadores de compatibilidad (se retiran en #28)
-tests/unit/          API, aplicación, fronteras (además de la suite del núcleo)
+frontend/
+├── src/{app,layouts,pages,features,components,styles,assets,api,hooks,lib,mocks}
+├── e2e/                 recorrido Playwright contra el servidor real
+├── openapi/openapi.json snapshot del contrato
+├── scripts/             gen-api, snapshot, check-api, build-manifest, check-bundle
+└── dist/                artefacto compilado y versionado, con manifiesto de integridad
+src/aigate/
+├── api/                 app factory, rutas, esquemas, seguridad, errores, frontend.py
+├── application/         config, ports, facade, services/{sources,traffic,rules,simulation,
+│                        revisions,operations,execution,verification}, capabilities
+├── dashboard/           __main__.py: alias que delega en el servidor único
+└── capture/ features/ models/ policy/ enforcement/ execution/ platform/   (núcleo, intacto)
 ```
 
 ## 3. Mapeo de archivos
 
-`dashboard/services.py` (963) → `application/{config,facade,ports}.py` + `services/{sources,traffic,simulation,revisions}.py`; `dashboard/operations.py` (367) → `services/operations.py`; `dashboard/verification.py` (282) → `services/verification.py`; mutaciones de reglas de `dashboard/rules.py` → `services/rules.py`; `dashboard/__main__.py` → `api/__main__.py`.
+`dashboard/services.py` (963) → `application/{config,facade,ports}.py` + `services/{sources,traffic,simulation,revisions}.py`; `dashboard/operations.py` (367) → `services/operations.py`; `dashboard/verification.py` (282) → `services/verification.py`; mutaciones de reglas de `dashboard/rules.py` → `services/rules.py`; `dashboard/__main__.py` → `api/__main__.py`; vistas, tema, tutoriales y assets de Streamlit → `frontend/src/**` (y `tours.json` para el contenido).
 
 ## 4. Responsabilidades por capa
 
-Ver `docs/ARCHITECTURE.md` §Paquetes y la tabla «cambiar X → editar Y» de `docs/BACKEND_GUIDE.md`.
+`docs/ARCHITECTURE.md` §Paquetes. Las fronteras las comprueba `tests/unit/test_architecture_boundaries.py`: Streamlit no existe ya, el dominio no importa frameworks web, las rutas no contienen lógica de negocio y no hay ciclos.
 
-## 5. Dependencias añadidas y eliminadas
+## 5. Dependencias
 
-Añadidas: `fastapi 0.128.0`, `pydantic 2.14.4`, `uvicorn 0.54.0`, `httpx 0.28.1` (dev); `starlette` repinnado a `0.50.0` (el pin anterior era incompatible). Frontend: React 19, React Router, TanStack Query, Vite, Vitest, Testing Library, MSW (pendiente de uso en #25), `openapi-typescript`. Eliminadas: ninguna todavía (`streamlit` cae en #28).
+Añadidas: `fastapi 0.128.0`, `pydantic 2.14.4`, `uvicorn 0.54.0`, `jsonschema 4.26.0` y `python-multipart 0.0.33` (runtime, antes entraban por Streamlit), `httpx` (dev), y en el frontend React 19, Router, TanStack Query, Vite, Vitest, Testing Library, MSW 3 y Playwright.
 
-## 6. Decisiones y justificación
+Eliminadas: `streamlit` y todo su árbol transitivo (altair, pyarrow, pydeck, protobuf, pillow, watchdog, itsdangerous, tornado). `requirements.txt` se regeneró desde un venv limpio: 30 paquetes runtime, sin herramientas de desarrollo, verificado en un entorno nuevo (`pip install -e .` + import del servidor).
 
-1. **Núcleo intacto**: `capture`, `features`, `models`, `policy`, `enforcement`, `execution`, `platform` no se mueven; ya estaban libres de Streamlit.
-2. **Relocalización, no reescritura**: los tres módulos sin Streamlit se mudaron con comportamiento congelado; las pruebas existentes pasan sin tocarlas.
-3. **Una sola puerta de admisión** (`check_request`): Host, Origin y CSRF, comprobada con casos negativos.
-4. **Regla sin selectores**: el reconocimiento obligatorio pasa de la vista al servicio; una petición directa recibe 422 `no_selectors`.
-5. **Lectura ≠ mutación**: el refresco del helper es un `POST` explícito.
-6. **Artefacto con manifiesto**: el servidor recalcula hashes y se niega a servir un `dist/` editado o de otra versión.
-7. **Contrato con un solo autor**: Pydantic; los tipos TS se generan y el CI detecta deriva.
+## 6. Decisiones
 
-## 7. Funcionalidades preservadas
+1. Núcleo intacto: `capture`, `features`, `models`, `policy`, `enforcement`, `execution`, `platform`.
+2. Relocalización con comportamiento congelado; las pruebas existentes pasan sin reescribirlas.
+3. Una sola puerta de admisión (Host, Origin, CSRF) con casos negativos.
+4. La regla sin selectores exige reconocimiento en el backend (422 `no_selectors`).
+5. Lectura ≠ mutación: el refresco del helper es un `POST` explícito, y el e2e lo verifica contando peticiones.
+6. El artefacto compilado lleva manifiesto con sha256; el servidor lo recalcula y rechaza lo manipulado.
+7. Contrato con un solo autor (Pydantic); tipos TS generados con prueba de deriva.
+8. Tutoriales: motor puro + contenido JSON validado + objetivos `data-tour-id`; sin `dangerouslySetInnerHTML` (lista blanca a elementos React).
+9. Mock: MSW solo en desarrollo, worker servido por middleware (nunca en `dist/`), y el build falla si se intenta activar en producción.
 
-Todas las del núcleo (captura, features, modelo, motor, enforcement, ejecución) y todas las de la consola a nivel de caso de uso: fuentes, upload, MONITOR, filtros/agregación, replay, evidencias, reglas con sus garantías, revisiones, simulación, preparación/confirmación/ journal, estado de ejecución y verificación.
+## 7. Funcionalidades preservadas y migradas
 
-## 8. Funcionalidades no validadas
+Todas: fuentes y upload, MONITOR con filtros/agregación/facetas, evidencias, replay, reglas con sus garantías, revisiones (guardar/comparar/restaurar), simulación con plan e impacto, enforcement (estado, refresco, preparar, confirmar), journal con resolución explícita, contexto de ejecución, verificación con vigencia de evidencias, tutoriales (87 funcionalidades, 10 recorridos), sistema de diseño burdeos y los contratos de launcher/CLI/make.
 
-- **Pantallas React de features** (tráfico, reglas, enforcement, historial): no implementadas; el backend que las sirve sí está probado.
-- **Tutoriales migrados**: pendientes (#24).
-- **Modo mock MSW**: pendiente (#25); `npm run dev:mock` no existe todavía y así se documenta.
-- **End-to-end Playwright**: no ejecutado.
-- **Windows real**: solo CI declarado; ninguna prueba en máquina Windows física en esta entrega.
-- **Fidelidad visual píxel a píxel**: verificada por tokens y DOM, no por capturas (no hay navegador en el entorno).
-- **Streamlit**: sigue siendo dependencia funcional; **no se ha retirado**.
+## 8. No validado
 
-## 9. Cambios en launchers
+- **Windows en máquina real**: no probado fuera de CI (que aún no ha corrido esta PR). El código de plataforma no se tocó.
+- **Enforcement contra helper real**: el recorrido se probó con dobles y en el laboratorio userns (`test_dashboard_userns.py`, 2 casos verdes), no con el helper instalado por sudo en esta entrega.
+- **Fidelidad visual píxel a píxel**: verificada por tokens, CSS compilado y DOM real en Chromium; no hay comparación de capturas.
+- **Corpus privado y modelo**: las vistas los consumen, pero el e2e usa fixtures públicos.
+- **Modelo ML**: `MONITOR` con modelo se ejercitó en pruebas de backend, no en el recorrido e2e.
 
-`linux-launcher.sh` y `windows-launcher.ps1` arrancan el servidor único (`python -m aigate.api`), consultan `/api/v1/system/health`, identifican la instancia por `aigate.api` y exigen `frontend/dist/aigate-build.json` antes de arrancar. `make dashboard` apunta al servidor nuevo; `make dashboard-streamlit` conserva la consola anterior.
+## 9. Launchers
+
+`linux-launcher.sh` y `windows-launcher.ps1` crean/reutilizan `.venv`, preparan demo, exigen `frontend/dist/aigate-build.json`, arrancan el servidor único y comprueban salud en `/api/v1/system/health`. `make dashboard` → servidor único; `make dashboard-compat` → alias histórico. Verificado: arranque real en 8621 con `frontend.state=ok` y `/reglas` 200.
 
 ## 10. Resultados de pruebas (ejecutados)
 
 | Comando | Resultado |
 |---|---|
-| `.venv/bin/python -m pytest -q` | **604 passed** (150 s), 1 warning de dependencia |
-| `ruff check src tests` + `ruff format --check` | limpio |
-| `cd frontend && npm ci` | 452 paquetes |
-| `npm run check:api` | contrato sin deriva · 30 rutas · 25 esquemas |
+| `.venv/bin/python -m pytest tests -q` | **593 passed** |
 | `npm run typecheck` / `npm run lint` | sin diagnósticos |
-| `npm test` | **83 passed**, 1 omitido por diseño (live) |
-| `npm run build` + `npm run check:bundle` | dist 6 ficheros, manifiesto coherente |
-| `AIGATE_LIVE=1 npx vitest run tests/live-system.test.tsx` | 1 passed contra el backend real |
-| `python -m aigate.api --port 8611` + curl | health `ok`, capabilities 200, Host ajeno 403, `--address 0.0.0.0` → exit 2 |
+| `npm test` | **194 passed**, 4 omitidos por diseño (live) |
+| `npm run build` + `check:bundle` | dist 6 ficheros, manifiesto coherente |
+| `npm run check:api` | 30 rutas · 25 esquemas, sin deriva |
+| `npx playwright test` | **7 passed** en Chromium contra el servidor real |
+| Launcher real (`--no-demo --port 8621`) | salud `ok`, SPA 200, `/reglas` 200 |
+| Venv limpio solo-runtime | `pip install -e .` + import del servidor, `pip check` limpio |
 
-## 11. Evidencias de ejecución
+## 11. Evidencias
 
-Salidas reales de los comandos anteriores, el servido del SPA por el servidor Python (`GET /`, `/reglas`, `/assets/*`, `/aigate-build.json`) y la comprobación de que ningún valor hexadecimal de color vive fuera de `frontend/src/styles/`.
+Las salidas anteriores, más `GET /aigate-build.json`, `Host` ajeno → 403, `--address 0.0.0.0` → exit 2, artefacto manipulado → 503, `msw` ausente del bundle (grep 0) y `/mockServiceWorker.js` → 404 en el servidor Python.
 
 ## 12. Seguridad comprobada
 
-Host ajeno → 403 `host_not_allowed`; mutación sin Origin → 403; token forjado → 403 `csrf_invalid`; mutación sin sesión → 403; ruta de API inexistente no cae en el SPA; traversal de assets → nulo; `dist/` manipulado → 503; `/docs` y `/redoc` deshabilitados; cabeceras defensivas también en errores.
+Host/Origin/CSRF con casos negativos; cabeceras defensivas también en errores; `/docs` y `/redoc` deshabilitados; sin rutas de fichero ni comandos del cliente; uploads con límite; SPA que no intercepta `/api/`; traversal de assets nulo; artefacto verificado por hash; mock imposible en producción.
 
 ## 13. Riesgos residuales
 
-1. Streamlit sigue vivo: conviven dos interfaces (una sola lógica). Retirarlo antes de la paridad sería el riesgo mayor, y no se ha hecho.
-2. Sin paridad de pantallas, la consola de uso diario sigue siendo la anterior.
-3. Windows no está acreditado en máquina real.
-4. `ConsoleConfig.from_env()` se resuelve al construir la app: un error de entorno falla en el arranque, no en la petición (deliberado, pero conviene saberlo).
-5. El journal y las confirmaciones no se han probado contra un helper real en esta entrega (solo con dobles).
+1. Windows real sin acreditar (CI es la única señal).
+2. El recorrido privilegiado (helper instalado) no se re-ejecutó tras la refactorización.
+3. `frontend/dist` versionado puede quedar desfasado si alguien edita el frontend sin recompilar; `check:bundle` y el manifiesto lo detectan, pero el olvido es humano.
+4. La consola asume un único operador local: loopback, CSRF y cookies no aíslan de un proceso hostil (límite declarado, no resuelto).
 
 ## 14. Para quien siga
 
-- Frontier: **#21** (features de tráfico en React) y **#25** (mocks), ambos desbloqueados salvo por #20 (ya cumplido pero pendiente de cerrar).
-- Trabaja por ticket, lee `AGENTS.md` y `frontend/AGENTS.md`, y no declares paridad sin el recorrido end-to-end de #28.
-- El contrato cambia solo por Pydantic: `npm run snapshot:api && npm run gen:api` tras tocar un esquema.
+- `AGENTS.md` (raíz) y `frontend/AGENTS.md` dicen dónde se edita cada cosa y qué pruebas son obligatorias.
+- `docs/BACKEND_GUIDE.md` y `docs/FRONTEND_GUIDE.md` tienen la tabla «cambiar X → editar Y».
+- El contrato se cambia solo en Pydantic: `cd frontend && npm run snapshot:api && npm run gen:api`.
+- Cerrar la deuda pendiente: acreditar Windows en máquina real y repetir el recorrido con helper instalado (documentado en §13).
