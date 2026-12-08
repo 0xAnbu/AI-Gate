@@ -1,4 +1,4 @@
-import { cx } from '../../../lib/cx';
+import { cx } from '../../../presentation/cx';
 import styles from './Tabs.module.css';
 
 export interface TabsProps {

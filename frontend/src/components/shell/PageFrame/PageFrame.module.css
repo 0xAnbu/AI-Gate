@@ -1,0 +1,6 @@
+/* `[data-testid="stVerticalBlock"] { gap: 0.9rem }` de `aigate.css`. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--layout-stack-gap);
+}

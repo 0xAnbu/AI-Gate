@@ -1,4 +1,4 @@
-import { cx } from '../../../lib/cx';
+import { cx } from '../../../presentation/cx';
 import { Icon } from '../Icon/Icon';
 import styles from './States.module.css';
 

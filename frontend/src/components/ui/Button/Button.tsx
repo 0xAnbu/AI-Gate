@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { cx } from '../../../lib/cx';
+import { cx } from '../../../presentation/cx';
 import { Icon, type IconName } from '../Icon/Icon';
 import styles from './Button.module.css';
 

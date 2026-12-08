@@ -1,0 +1,161 @@
+/* `.metrics` / `.metric` / `.metric-top` / `.metric-bottom` / `.number` de `aigate.css`. */
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--layout-gap);
+}
+
+.metric {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  min-height: var(--layout-metric-min-height);
+  padding: 17px 18px 15px;
+  border: 1px solid var(--color-line-metric);
+  border-radius: var(--radius-metric);
+  box-shadow: var(--shadow-card);
+  background-color: var(--color-surface-metric);
+  --metric-scale: var(--texture-size-metric);
+  --metric-position: var(--texture-position-metric);
+}
+
+/* PNG original sin filtros; el recorte cambia por tarjeta y la segunda va espejada. */
+.metric::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image: var(--texture-metric);
+  background-size: var(--metric-scale);
+  background-position: var(--metric-position);
+  background-repeat: no-repeat;
+}
+
+.metric:nth-child(2) {
+  --metric-scale: 850px auto;
+  --metric-position: var(--texture-position-metric-second);
+  transform: none;
+}
+
+.metric:nth-child(2)::before {
+  transform: scaleX(-1);
+}
+
+.metric:nth-child(3) {
+  --metric-scale: 900px auto;
+  --metric-position: var(--texture-position-metric-third);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-ink-on-texture);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-label);
+  text-shadow: var(--shadow-text-strong);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: var(--layout-metric-icon);
+  height: var(--layout-metric-icon);
+  border: 1px solid var(--color-line-badge);
+  border-radius: var(--radius-callout);
+  color: var(--color-ink-on-texture);
+  background-image: var(--overlay-card), var(--texture-card);
+  background-size: 100%, 270px;
+  background-position:
+    center,
+    14% 75%;
+  background-repeat: no-repeat;
+}
+
+.metric:nth-child(2) .icon {
+  background-position:
+    center,
+    72% 12%;
+}
+
+.metric:nth-child(3) .icon {
+  background-position:
+    center,
+    90% 55%;
+}
+
+.bottom {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 7px;
+  margin-top: var(--spacing-2xs);
+}
+
+.number {
+  font-size: var(--font-size-number);
+  font-weight: var(--font-weight-heavy);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-number);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  filter: drop-shadow(0 1px 1px #150309c0);
+  /* `aigate.css` anula el recorte de texto en la cifra: el degradado casi blanco del prototipo
+   * se fija como tono sólido porque Firefox recorta la tinta fuera de la caja del degradado. */
+  background-image: none;
+  color: var(--color-text-clip-solid);
+  -webkit-text-fill-color: var(--color-text-clip-solid);
+}
+
+.note,
+.trend {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: var(--radius-badge);
+  color: var(--color-ink-note);
+  font-size: var(--font-size-xs);
+  line-height: 1.3;
+  text-shadow: var(--shadow-text);
+  background: var(--overlay-metric-note);
+}
+
+.note {
+  margin-top: 7px;
+}
+
+.trend {
+  margin-top: 0;
+  white-space: nowrap;
+  text-align: right;
+}
+
+@media (max-width: 1180px) {
+  .metric {
+    padding: 15px 13px;
+  }
+
+  .number {
+    font-size: 33px;
+  }
+}
+
+@media (max-width: 970px) {
+  .metrics {
+    gap: 10px;
+  }
+
+  .number {
+    font-size: 28px;
+  }
+}
+
+@media (max-width: 700px) {
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,52 @@
+/* `.topbar` / `.crumb` / `.top-actions` de `aigate.css`: 62 px de alto, borde inferior tenue. */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  height: var(--layout-topbar-height);
+  min-height: var(--layout-topbar-height);
+  border-bottom: 1px solid var(--color-line-topbar);
+  margin-bottom: var(--spacing-lg);
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm-plus);
+}
+
+.crumb strong {
+  color: var(--color-ink-heading);
+  font-weight: var(--font-weight-semibold);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--spacing-xs);
+}
+
+/* El prototipo apila las acciones cuando no caben (≤1180 px): nunca recorta un chip. */
+@media (max-width: 1180px) {
+  .topbar {
+    height: auto;
+    padding: var(--spacing-sm) 0;
+    align-items: flex-start;
+  }
+
+  .actions {
+    gap: var(--spacing-2xs);
+  }
+}
+
+@media (max-width: 700px) {
+  .topbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

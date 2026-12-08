@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import type { Tone } from '../../../lib/tones';
+import type { Tone } from '../../../presentation/tones';
 import { Dot } from '../Dot/Dot';
 import styles from './Chip.module.css';
 

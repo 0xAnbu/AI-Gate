@@ -1,0 +1,90 @@
+/* `[class*="st-key-hero"]` y `.hero-title` / `.hero-sub` de `aigate.css`. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2xl);
+  min-height: var(--layout-hero-min-height);
+  padding: 22px 26px;
+  border: 1px solid var(--color-line-hero);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+/* Capa textil de la cabecera: oscurecido horizontal + fundido inferior + tejido. */
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--overlay-hero), var(--texture-card);
+  background-size:
+    100% 100%,
+    100% 100%,
+    var(--texture-size-hero);
+  background-position: center, center, var(--texture-position-hero);
+  background-repeat: no-repeat;
+}
+
+/* El prototipo remata la cabecera con un filete claro arriba y oscuro abajo. */
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: var(--shadow-inset-edge);
+}
+
+.text {
+  min-width: 0;
+}
+
+.eyebrow {
+  margin-bottom: 0;
+}
+
+.title {
+  margin: 10px 0 6px;
+  font-size: var(--font-size-hero);
+  font-weight: var(--font-weight-heavy);
+  line-height: 1.14;
+  letter-spacing: var(--letter-spacing-tight);
+  filter: drop-shadow(0 1px 1px #150309c0);
+}
+
+.subtitle {
+  max-width: 640px;
+  color: var(--color-ink-subtitle);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-relaxed);
+  text-shadow: var(--shadow-text);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  flex: none;
+}
+
+@media (max-width: 1180px) {
+  .hero {
+    gap: var(--spacing-lg);
+    padding: 20px 18px;
+  }
+
+  .title {
+    font-size: 30px;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
