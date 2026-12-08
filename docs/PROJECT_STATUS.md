@@ -350,3 +350,23 @@ declaran.
 | E9: instalación con un comando (E9.1), demo pública desde captura real, análisis de errores, identidad de ejecución y ausencia de regresiones | **Cumplido** en lo verificado: clon limpio con consola 200 en loopback, demo `events=4/flows=4/features/ml` idempotente, 98 manifiestos íntegros, recorrido E8 20/20, CG01–CG05/CG09/CG10 en kernel real |
 | E9: validación con cliente de IA real | **Pendiente** de decisión de egreso; no se declara `E9_DONE` sustituyéndolo por un fixture |
 | Tutoriales (E10): cobertura completa de la UI, tres niveles, ayuda contextual, persistencia y navegación entre vistas, pestañas y modales | **Cumplido**: 87/87 funcionalidades cubiertas, 14 pruebas de contenido y **24/24 comprobaciones en Chromium real** (`docs/evidence/tour/browser-check.json`), sin cambios en los datos del operador |
+
+---
+
+## Refactorización arquitectónica (spec #11, PR #29)
+
+| Criterio | Estado |
+|---|---|
+| Capa de aplicación independiente de Streamlit (`config`, `ports`, `facade`, 9 servicios) | **Cumplido**: `dashboard/{services,operations,verification}.py` son adaptadores de reexportación; 604 pruebas verdes |
+| API `/api/v1` versionada, tipada y documentada | **Cumplido**: 30 rutas, OpenAPI servido, tipos TypeScript derivados con prueba de deriva |
+| Garantías de reglas en el backend | **Cumplido**: `no_selectors` → 422, conflicto de versión → 409, confirmaciones obligatorias fuera de la vista |
+| Lectura ≠ mutación en enforcement | **Cumplido**: el refresco del helper es un `POST` explícito; consultar no reconcilia |
+| Servidor único con el frontend compilado | **Cumplido**: mismo origen, manifiesto de integridad verificado y SPA fallback que no intercepta `/api/` |
+| Fronteras de dependencia automatizadas | **Cumplido**: `tests/unit/test_architecture_boundaries.py` falla si el dominio importa frameworks web o una ruta contiene lógica de negocio |
+| Launchers y `make` sobre el servidor nuevo, sin Node.js ni privilegios | **Cumplido**: salud migrada a `/api/v1/system/health`; exigen `frontend/dist/aigate-build.json` |
+| CI (calidad, contrato, artefacto, arranque Linux y Windows) | **Declarado**; pendiente de su primera ejecución en GitHub |
+| Pantallas React de funcionalidades | **En curso** (#21 tráfico, #22 reglas/revisiones/simulación, #23 enforcement/verificación/historial) |
+| Modo mock MSW | **En curso** (#25) |
+| Tutoriales migrados a React | **Pendiente** (#24) |
+| Retirada de Streamlit | **No ejecutada**: exige paridad demostrada (#28); hoy `dashboard/` es adaptador |
+| Windows en máquina real | **No acreditado** en esta entrega: solo CI declarado |

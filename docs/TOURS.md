@@ -1,5 +1,11 @@
 # Tutoriales interactivos de la consola — E10
 
+
+> **Estado (refactor #11).** La consola React es la interfaz de referencia: tokens en
+> `frontend/src/styles/` y mapa en `docs/FRONTEND_GUIDE.md`. Este documento describe la
+> capa Streamlit, que se conserva como adaptador de compatibilidad mientras dure la
+> transición. Los valores de diseño son los mismos: si cambias un token aquí y no allí,
+> las dos interfaces divergen y el ticket #28 no podrá cerrarse.
 Sistema de onboarding **contextual, opcional y modular** para la consola de AIGate: spotlight
 sobre elementos reales, tarjetas junto al elemento, progreso persistido en el navegador y centro
 de ayuda. Este documento es la referencia para añadir, modificar o borrar tutoriales.

@@ -201,7 +201,7 @@ lo que falte:
 6. prepara los datos públicos de demo con `python scripts/e9_demo.py prepare` en `var/demo/`
    (captura local real → Zeek → manifiesto e inventario → features → eventos E6);
 7. arranca la consola en bucle local y anuncia la URL: <http://127.0.0.1:8501>
-   (salud: <http://127.0.0.1:8501/_stcore/health>).
+   (salud: <http://127.0.0.1:8501/api/v1/system/health>).
 
 Requisitos: Python 3.14 con el módulo `venv`, red hacia PyPI la primera vez (solo para las
 dependencias fijadas), y `zeek` 9.x, `tcpdump` e `iproute2` para preparar el demo desde tráfico real.
@@ -245,7 +245,7 @@ Un solo comando, como usuario ordinario —nunca con Administrador—, hace solo
 
 ```powershell
 pwsh -File windows-launcher.ps1
-# consola en http://127.0.0.1:8501  (salud: /_stcore/health)
+# consola en http://127.0.0.1:8501  (salud: /api/v1/system/health)
 ```
 
 Opciones: `-Port 8502`, `-NoDemo` (no prepara datos de demostración), `-ForceDemo` (los prepara
@@ -373,7 +373,8 @@ make train                          # modelo E5 en models/flow-classifier/ (priv
 python -m aigate.models.inference --describe                  # versión, umbral y errores de test del modelo
 python -m aigate.models.inference --input flows.tsv           # score y clase por flujo (TSV con las 11 features)
 python -m aigate.policy --help                                # motor de políticas E6; recorrido en docs/POLICY.md §8
-make dashboard                                                # consola web E8 en http://127.0.0.1:8501 (usuario ordinario)
+make dashboard                                                # consola (API + React) en http://127.0.0.1:8501 (usuario ordinario)
+make dashboard-streamlit                                      # adaptador de compatibilidad: consola Streamlit anterior
 make dashboard-lab                                            # consola E8 en el laboratorio userns (kernel real, sin sudo): http://127.0.0.1:8599
 make up                                                       # instalación + demo + consola en un comando (E9.1)
 .venv/bin/python scripts/e9_demo.py prepare                   # demo pública desde captura real de laboratorio (var/demo)
@@ -422,6 +423,14 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 
 - [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md) — contexto, arquitectura, stack y estado del entorno.
 - [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) — estado real por componente, validaciones y pendientes.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — capas, reglas de dependencia, servidor único, estados que no se confunden.
+- [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) — contrato `/api/v1`: admisión, errores estables, recursos y límites.
+- [`docs/BACKEND_GUIDE.md`](docs/BACKEND_GUIDE.md) — «cambiar X → editar Y» del firewall.
+- [`docs/FRONTEND_GUIDE.md`](docs/FRONTEND_GUIDE.md) — «cambiar X → editar Y» de la consola React.
+- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — flujos de backend, frontend, mock, contrato y pruebas.
+- [`docs/refactor/BASELINE.md`](docs/refactor/BASELINE.md) — punto de partida verificado de la refactorización.
+- [`docs/refactor/MIGRATION_MATRIX.md`](docs/refactor/MIGRATION_MATRIX.md) — funcionalidad existente, destino, pruebas y estado.
+- [`docs/refactor/FINAL_REPORT.md`](docs/refactor/FINAL_REPORT.md) — informe final: lo ejecutado y lo no validado.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — decisiones técnicas y explicación aplicada de los conceptos.
 - [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md) — diseño experimental del dataset: clientes, costes, aislamiento, captura, escenarios, controles, etiquetado y manifiestos.
 - [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md) — dataset propio: cobertura, calidad, exclusiones, controles negativos, etiquetado y reglas de publicación.

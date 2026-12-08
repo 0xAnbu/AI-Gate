@@ -5,6 +5,12 @@
 > `theme.py` (iconos y fragmentos HTML), `static/` (texturas). Evidencias visuales:
 > `docs/evidence/e8/`. Este documento basta para extender la consola sin reinterpretar el prototipo.
 
+
+> **Estado (refactor #11).** La consola React es la interfaz de referencia: tokens en
+> `frontend/src/styles/` y mapa en `docs/FRONTEND_GUIDE.md`. Este documento describe la
+> capa Streamlit, que se conserva como adaptador de compatibilidad mientras dure la
+> transición. Los valores de diseño son los mismos: si cambias un token aquí y no allí,
+> las dos interfaces divergen y el ticket #28 no podrá cerrarse.
 ## 1. Concepto
 
 La consola está «cortada» de un abrigo peludo burdeos: el tejido es el material predominante de

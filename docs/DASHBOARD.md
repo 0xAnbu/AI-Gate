@@ -4,6 +4,12 @@
 > de aplicación consumido: `docs/POLICY.md` (§1–§8 motor E6, §10 helper E7.1). Evidencias del
 > recorrido: `docs/evidence/e8/`.
 
+
+> **Estado (refactor #11).** La consola React es la interfaz de referencia: tokens en
+> `frontend/src/styles/` y mapa en `docs/FRONTEND_GUIDE.md`. Este documento describe la
+> capa Streamlit, que se conserva como adaptador de compatibilidad mientras dure la
+> transición. Los valores de diseño son los mismos: si cambias un token aquí y no allí,
+> las dos interfaces divergen y el ticket #28 no podrá cerrarse.
 ## 1. Qué hace y qué no
 
 Desde el navegador, el operador consulta el tráfico observado y por qué se decidió así (vista
