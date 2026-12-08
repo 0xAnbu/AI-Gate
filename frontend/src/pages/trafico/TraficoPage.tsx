@@ -265,11 +265,7 @@ export function TraficoPage() {
         />
       )}
       {source === null || decisions.length === 0 ? null : (
-        <ReplayPanel
-          sourceLabel={source.label}
-          sourceFingerprint={monitor.data?.sourceFingerprint ?? null}
-          decisions={decisions}
-        />
+        <ReplayPanel sourceLabel={source.label} selection={selection} total={decisions.length} />
       )}
       {execution.data === undefined ? (
         <LoadingState label="Consultando el contexto de ejecución…" />

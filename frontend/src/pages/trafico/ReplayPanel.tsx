@@ -1,20 +1,22 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import type { Decision } from '../../api/decisions';
+import type { MonitorSelection } from '../../api/traffic';
 import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
+import { Callout } from '../../components/ui/Callout/Callout';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
 import { rowCells } from '../../components/ui/DataTable/rowCells';
 import { Select } from '../../components/ui/Form/Select';
 import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
 import { Panel } from '../../components/ui/Panel/Panel';
-import { EmptyState } from '../../components/ui/States/States';
+import { EmptyState, LoadingState } from '../../components/ui/States/States';
+import { useReplayFrame } from '../../hooks/useTraffic';
 import {
   actionTone,
   COLUMNS,
   DEFAULT_SPEED,
-  replayFrame,
   replayPosition,
   SPEEDS,
   when,
@@ -25,8 +27,10 @@ import styles from './TraficoPage.module.css';
 export interface ReplayPanelProps {
   /** Fuente cargada: el replay solo la presenta, nunca la aplica. */
   readonly sourceLabel: string;
-  readonly sourceFingerprint: string | null;
-  readonly decisions: readonly Decision[];
+  /** Selección vigente de la consola: con ella se pide el fotograma al servidor. */
+  readonly selection: MonitorSelection | null;
+  /** Eventos evaluados por MONITOR, solo para el total del pie. */
+  readonly total: number;
 }
 
 function cell(decision: Decision): ReactNode[] {
@@ -55,18 +59,19 @@ function cell(decision: Decision): ReactNode[] {
 /**
  * Panel «Replay histórico» (`traffic._replay`).
  *
- * Reproduce el orden y las separaciones de los timestamps de la fuente cargada. Alimenta
- * MONITOR y nunca APPLY: los botones no envían ninguna petición de escritura, solo mueven el
- * reloj del fotograma. La velocidad se lee del selector y el estado (`reproduciendo`, `en pausa`,
- * `terminado`) se publica con texto además de color.
+ * El **fotograma lo decide el servidor** (`GET /traffic/replay`): qué eventos son visibles en cada
+ * instante, la duración de la fuente y los eventos sin `ts` llegan ya resueltos, y el cliente no
+ * los reordena ni los reinterpreta. Aquí solo vive el reloj de pared de la reproducción —el
+ * `offset` acumulado y la velocidad— que se muestrea cada segundo, como el `run_every=1.0` del
+ * baseline. Alimenta MONITOR y nunca APPLY: ningún botón envía una petición de escritura.
  */
-export function ReplayPanel({ sourceLabel, sourceFingerprint, decisions }: ReplayPanelProps) {
+export function ReplayPanel({ sourceLabel, selection, total }: ReplayPanelProps) {
   const [playing, setPlaying] = useState(false);
   const [offset, setOffset] = useState(0);
   const [started, setStarted] = useState<number | null>(null);
   const [speedLabel, setSpeedLabel] = useState(DEFAULT_SPEED);
-  // Reloj del fotograma: se muestrea cada segundo mientras se reproduce (el `run_every=1.0`
-  // del baseline) y en cada pulsación. Nunca es una fuente de verdad del dominio.
+  // Reloj del fotograma: se muestrea cada segundo mientras se reproduce (el `run_every=1.0` del
+  // baseline) y en cada pulsación. Nunca es una fuente de verdad del dominio.
   const [now, setNow] = useState(() => performance.now());
 
   // Otra fuente es otro replay: se vuelve al instante 0, como al cambiar `rp_source`.
@@ -74,7 +79,7 @@ export function ReplayPanel({ sourceLabel, sourceFingerprint, decisions }: Repla
     setPlaying(false);
     setOffset(0);
     setStarted(null);
-  }, [sourceFingerprint]);
+  }, [selection?.sourceId]);
 
   useEffect(() => {
     if (!playing) return;
@@ -83,20 +88,21 @@ export function ReplayPanel({ sourceLabel, sourceFingerprint, decisions }: Repla
   }, [playing]);
 
   const speed = SPEEDS[speedLabel] ?? 5;
-  const position = replayPosition(started, offset, speed, now);
-  const frame = useMemo(() => replayFrame(decisions, position), [decisions, position]);
-  const finished = frame.done;
+  const position = Math.round(replayPosition(started, offset, speed, now) * 1000) / 1000;
+  const replay = useReplayFrame(selection, position, speed);
+  const frame = replay.data ?? null;
+  const finished = frame?.done === true;
 
   useEffect(() => {
-    if (playing && frame.done) {
+    if (playing && frame?.done === true) {
       setPlaying(false);
       setOffset(frame.duration);
       setStarted(null);
     }
-  }, [playing, frame.done, frame.duration]);
+  }, [playing, frame]);
 
   const status = playing ? 'reproduciendo' : finished ? 'terminado' : 'en pausa';
-  const revealed = frame.revealed.slice(-8).reverse();
+  const revealed = (frame?.revealed ?? []).slice(-8).reverse();
 
   return (
     <Panel
@@ -107,7 +113,7 @@ export function ReplayPanel({ sourceLabel, sourceFingerprint, decisions }: Repla
       <div className={styles.replayRow}>
         <Button
           variant="primary"
-          icon="activity"
+          icon="play"
           disabled={playing}
           onClick={() => {
             setPlaying(true);
@@ -119,21 +125,25 @@ export function ReplayPanel({ sourceLabel, sourceFingerprint, decisions }: Repla
           Iniciar
         </Button>
         <Button
+          icon="pause"
           disabled={!playing}
           onClick={() => {
             setOffset(position);
             setPlaying(false);
             setStarted(null);
+            setNow(performance.now());
           }}
           testId="rp-pause"
         >
           Pausar
         </Button>
         <Button
+          icon="replay"
           onClick={() => {
             setPlaying(false);
             setOffset(0);
             setStarted(null);
+            setNow(performance.now());
           }}
           testId="rp-reset"
         >
@@ -163,20 +173,26 @@ export function ReplayPanel({ sourceLabel, sourceFingerprint, decisions }: Repla
           },
           {
             label: 'Tiempo reproducido',
-            value: `${Math.min(position, frame.duration).toFixed(1)} s de ${frame.duration.toFixed(
-              1,
-            )} s (velocidad ${speedLabel})`,
+            value: `${Math.min(position, frame?.duration ?? 0).toFixed(1)} s de ${(
+              frame?.duration ?? 0
+            ).toFixed(1)} s (velocidad ${speedLabel})`,
           },
           {
             label: 'Flujos reproducidos',
             value:
-              `${frame.revealed.length} de ${decisions.length - frame.untimed}` +
-              (frame.untimed === 0 ? '' : ` · ${frame.untimed} sin timestamp`),
+              `${frame?.revealed.length ?? 0} de ${total - (frame?.untimed ?? 0)}` +
+              (frame === null || frame.untimed === 0 ? '' : ` · ${frame.untimed} sin timestamp`),
           },
           { label: 'Modo', value: 'MONITOR sobre replay: sin cambios en el firewall' },
         ]}
       />
-      {revealed.length === 0 ? (
+      {replay.isError ? (
+        <Callout tone="fail" role="alert">
+          No se pudo leer el fotograma del replay.
+        </Callout>
+      ) : frame === null ? (
+        <LoadingState label="Consultando el fotograma del replay…" />
+      ) : revealed.length === 0 ? (
         <EmptyState title="Replay en el instante 0: pulsa Iniciar para reproducir la fuente." />
       ) : (
         <DataTable

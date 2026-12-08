@@ -1,5 +1,8 @@
+import { useId, useState } from 'react';
+
 import type { MonitorResult, SourceOut } from '../../api/traffic';
 import { Callout } from '../../components/ui/Callout/Callout';
+import { Icon } from '../../components/ui/Icon/Icon';
 import { Select } from '../../components/ui/Form/Select';
 import { Toggle } from '../../components/ui/Form/Toggle';
 import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
@@ -51,6 +54,8 @@ export function SourcePanel({
   uploading,
   uploadError,
 }: SourcePanelProps) {
+  const uploadId = `upload-${useId()}`;
+  const [over, setOver] = useState(false);
   const refOptions = [
     { value: 'head', label: 'HEAD guardado' },
     ...revisions.map((id) => ({ value: id, label: id })),
@@ -98,19 +103,57 @@ export function SourcePanel({
         options={refOptions}
         help="MONITOR usa revisiones guardadas; el borrador se evalúa en Reglas → Simulación."
       />
-      <label className={styles.upload}>
-        <span>Cargar eventos E6 (JSON, JSONL o YAML, máx. 5 MiB)</span>
+      {/*
+        Zona de arrastre del baseline (`aigate.css:504` y `.drop` del prototipo): borde
+        discontinuo, textura textil y acción explícita. El `input` real cubre la zona con opacidad
+        0 —sigue siendo el control, con su etiqueta y su foco de teclado— para que el fichero se
+        cargue por el mismo camino que antes (`POST /sources/upload`).
+      */}
+      <div
+        className={styles.dropzone}
+        data-testid="upload-dropzone"
+        data-over={over ? 'true' : undefined}
+        data-uploading={uploading ? 'true' : undefined}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!uploading) setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setOver(false);
+          const file = event.dataTransfer.files[0];
+          if (!uploading && file !== undefined) onUpload(file);
+        }}
+      >
         <input
+          id={uploadId}
+          className={styles.dropzoneInput}
           type="file"
           accept=".json,.jsonl,.yaml,.yml"
           disabled={uploading}
+          aria-labelledby={`${uploadId}-label`}
           data-testid="upload-events"
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (file !== undefined) onUpload(file);
           }}
         />
-      </label>
+        <span className={styles.dropzoneBody}>
+          <span className={styles.dropzoneIcon} aria-hidden="true">
+            <Icon name="upload" size={18} />
+          </span>
+          <span className={styles.dropzoneText}>
+            <span className={styles.dropzoneTitle} id={`${uploadId}-label`}>
+              Cargar eventos E6 (JSON, JSONL o YAML, máx. 5 MiB)
+            </span>
+            <span className={styles.dropzoneHint}>Arrastra el fichero aquí o pulsa «Examinar»</span>
+          </span>
+        </span>
+        <span className={styles.dropzoneButton} aria-hidden="true">
+          Examinar
+        </span>
+      </div>
       {uploadError === null ? null : (
         <Callout tone="fail" role="alert">
           {uploadError}

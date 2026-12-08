@@ -121,6 +121,51 @@ export function uploadSource(file: File): Promise<SourceOut> {
   return postForm<SourceOut>('/sources/upload', form);
 }
 
+/**
+ * Fotograma de reproducción publicado por el servidor (`GET /traffic/replay`).
+ *
+ * El fotograma lo decide el backend (`services.replay_frame`): qué eventos son visibles en cada
+ * instante, cuánto dura la fuente y cuántos eventos no tienen `ts`. El cliente solo aporta el
+ * reloj de pared de la reproducción (`offset` y `speed`) y pinta lo que recibe, sin reinterpretar
+ * eventos ni decisiones.
+ */
+export interface ReplayFrame {
+  readonly position: number;
+  readonly speed: number;
+  readonly revealed: readonly Decision[];
+  readonly duration: number;
+  readonly untimed: number;
+  readonly done: boolean;
+}
+
+/** Fotograma del replay para un instante del reloj de reproducción. */
+export async function fetchReplayFrame(
+  selection: MonitorSelection,
+  position: number,
+  speed: number,
+): Promise<ReplayFrame> {
+  const query = new URLSearchParams({
+    source_id: selection.sourceId,
+    ref: selection.ref,
+    manifest_agent: String(selection.manifestAgent),
+    use_model: String(selection.useModel),
+    offset: position.toFixed(3),
+    speed: String(speed),
+  });
+  const result = await getJson<unknown>(`/traffic/replay?${query.toString()}`);
+  const view = isRecord(result) ? result : {};
+  const frame = isRecord(view.frame) ? view.frame : {};
+  const decoded = decodeDecisions(Array.isArray(frame.revealed) ? frame.revealed : []);
+  return {
+    position: numberOf(view.position) ?? position,
+    speed: numberOf(view.speed) ?? speed,
+    revealed: decoded.decisions,
+    duration: numberOf(frame.duration) ?? 0,
+    untimed: numberOf(frame.untimed) ?? 0,
+    done: frame.done === true,
+  };
+}
+
 /** Recuento por categoría del conjunto evaluado (`services.category_counts`). */
 export function categoryCounts(decisions: readonly Decision[]): Record<string, number> {
   const tally = new Map<string, number>();

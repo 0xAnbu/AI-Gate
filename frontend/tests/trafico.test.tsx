@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,7 @@ import {
   CSRF_TOKEN,
   DECISIONS,
   MONITOR,
+  REPLAY_DONE,
   jsonResponse,
   pendingResponse,
   renderApp,
@@ -177,7 +178,7 @@ describe('vista Tráfico · cabecera y tabla', () => {
     expect(screen.getByText(/wl-demo-api/)).toBeInTheDocument();
   });
 
-  it('el replay no arranca solo y no envía ninguna escritura al empezar', async () => {
+  it('el fotograma del replay lo publica el servidor y no se envía ninguna escritura', async () => {
     const user = userEvent.setup();
     stubApi();
     renderApp(['/']);
@@ -188,13 +189,88 @@ describe('vista Tráfico · cabecera y tabla', () => {
     expect(summary).toHaveTextContent('en pausa');
     expect(summary).toHaveTextContent('histórico · Fixture sintético · events-lab-e7.json');
     expect(screen.getByRole('button', { name: 'Pausar' })).toBeDisabled();
-    const before = requestedPaths();
+
+    // El fotograma se pide a `GET /traffic/replay`: la página no lo recalcula por su cuenta.
+    await waitFor(() =>
+      expect(requestedPaths().some((url) => url.includes('/api/v1/traffic/replay'))).toBe(true),
+    );
+    // Y lo que se pinta es lo que responde el servidor: duración 8 s y cero revelados al inicio.
+    expect(summary).toHaveTextContent('0.0 s de 8.0 s (velocidad 5×)');
+    expect(summary).toHaveTextContent('0 de 6');
 
     await user.click(screen.getByRole('button', { name: 'Iniciar' }));
     expect(screen.getByRole('button', { name: 'Iniciar' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Pausar' })).toBeEnabled();
-    // El replay es del cliente: no añade ni una petición (ni /traffic/replay ni mutaciones).
-    expect(requestedPaths()).toEqual(before);
+    // Cambiar la velocidad cambia el fotograma que se pide: la consulta va atada a la selección.
+    await user.selectOptions(screen.getByLabelText('Velocidad'), '20×');
+    await waitFor(() =>
+      expect(
+        requestedPaths().filter(
+          (url) => url.includes('/api/v1/traffic/replay') && url.includes('speed=20'),
+        ),
+      ).not.toHaveLength(0),
+    );
+    // Ninguna petición es una escritura: solo lecturas, ninguna mutación del replay.
+    const reads = [
+      '/api/v1/system/capabilities',
+      '/api/v1/enforcement/status',
+      '/api/v1/session',
+      '/api/v1/sources',
+      '/api/v1/revisions',
+      '/api/v1/execution/status',
+      '/api/v1/traffic/monitor',
+      '/api/v1/traffic/replay',
+    ];
+    for (const url of requestedPaths()) {
+      const pathname = new URL(url, 'http://127.0.0.1').pathname;
+      expect(reads).toContain(pathname);
+    }
+  });
+
+  it('pinta el fotograma revelado tal como lo publica el servidor', async () => {
+    stubApi({ '/api/v1/traffic/replay': { body: REPLAY_DONE } });
+    renderApp(['/']);
+
+    const summary = await screen.findByTestId('replay-summary');
+    // El servidor dice que la fuente dura 8 s, que ha terminado y que los seis eventos están
+    // revelados; el reloj de reproducción sigue en el instante 0 porque nadie lo ha movido.
+    await waitFor(() => expect(summary).toHaveTextContent('terminado'));
+    expect(summary).toHaveTextContent('0.0 s de 8.0 s (velocidad 5×)');
+    expect(summary).toHaveTextContent('6 de 6');
+    const table = await screen.findByRole('table', { name: 'Últimos flujos reproducidos' });
+    expect(within(table).getAllByRole('row')).toHaveLength(7);
+  });
+
+  it('la carga de eventos es la zona de arrastre del baseline, con el input real detrás', async () => {
+    stubApi();
+    renderApp(['/']);
+
+    const zone = await screen.findByTestId('upload-dropzone');
+    expect(zone.className).toMatch(/dropzone/);
+    // La etiqueta del `st.file_uploader` y la acción, en castellano y visibles.
+    expect(zone).toHaveTextContent('Cargar eventos E6 (JSON, JSONL o YAML, máx. 5 MiB)');
+    expect(zone).toHaveTextContent('Examinar');
+    expect(
+      within(zone).getByText('Arrastra el fichero aquí o pulsa «Examinar»'),
+    ).toBeInTheDocument();
+
+    // El control sigue siendo el `input` de fichero: tipo, extensiones aceptadas y nombre accesible
+    // por la etiqueta visible, sin `display: none` (sigue en el teclado y en el árbol accesible).
+    const input = within(zone).getByTestId('upload-events');
+    expect(input).toHaveAttribute('type', 'file');
+    expect(input).toHaveAttribute('accept', '.json,.jsonl,.yaml,.yml');
+    expect(input).toBeEnabled();
+    const labelledBy = input.getAttribute('aria-labelledby');
+    expect(document.getElementById(labelledBy ?? '')).toHaveTextContent(
+      'Cargar eventos E6 (JSON, JSONL o YAML, máx. 5 MiB)',
+    );
+
+    // Y la zona responde al arrastre: soltar un fichero lo valida por el mismo camino de la API.
+    const file = new File(['{"events":[]}'], 'events.json', { type: 'application/json' });
+    fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+    await waitFor(() =>
+      expect(requestedPaths().some((url) => url.includes('/api/v1/sources/upload'))).toBe(true),
+    );
   });
 
   it('no ofrece controles de aplicación desde Tráfico: eso vive en Reglas', async () => {

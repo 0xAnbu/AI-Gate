@@ -56,6 +56,8 @@
   --color-surface-note: #2a050ea8;
   /* Caja del formulario de regla (`aigate.css` `[data-testid="stForm"]`). */
   --color-surface-form: #1a0910a0;
+  /* Borde discontinuo de la zona de arrastre (`aigate.css:504`, `.drop` del prototipo). */
+  --color-line-drop: #cc90a080;
   --color-surface-metric: #460710;
 
   /* ---- Tinta ----------------------------------------------------------- */

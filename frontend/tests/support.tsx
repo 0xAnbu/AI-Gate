@@ -191,6 +191,27 @@ export const MONITOR = {
   sources: ['synthetic:fixtures/policy/events-lab-e7.json'],
 };
 
+/**
+ * Fotograma del replay que publica el servidor (`GET /api/v1/traffic/replay`).
+ *
+ * En el instante 0 no hay eventos visibles; con `offset` alto, los seis. El cliente no calcula
+ * nada de esto: se limita a pintarlo.
+ */
+export const REPLAY = {
+  key: { source: '41224daff84051db', ref: { ref: 'r0002', digest: 'd61cd88c652bd1a4' } },
+  position: 0,
+  speed: 5,
+  frame: { revealed: [], duration: 8, untimed: 0, start: 0, done: false },
+  visible: DECISIONS,
+};
+
+/** Fotograma con los eventos ya revelados: lo que el servidor devuelve al avanzar el reloj. */
+export const REPLAY_DONE = {
+  ...REPLAY,
+  position: 8,
+  frame: { revealed: DECISIONS, duration: 8, untimed: 0, start: 0, done: true },
+};
+
 const RULE_BLOCKED = {
   id: 'blk-demo-blocked',
   kind: 'blacklist',
@@ -354,6 +375,7 @@ const DEFAULT_TABLE: Record<string, Stub> = {
   '/api/v1/enforcement/status': { body: HELPER_NOT_CONSULTED },
   '/api/v1/sources': { body: SOURCES },
   '/api/v1/traffic/monitor': { body: MONITOR },
+  '/api/v1/traffic/replay': { body: REPLAY },
   '/api/v1/rules/draft': { body: DRAFT },
   '/api/v1/rules/schema': { body: RULES_SCHEMA },
   '/api/v1/rules/validate': { body: VALIDATION },
