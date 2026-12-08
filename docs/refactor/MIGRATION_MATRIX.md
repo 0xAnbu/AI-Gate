@@ -1,7 +1,33 @@
 # MIGRATION_MATRIX — funcionalidad existente frente a su destino
 
 > Inventario de todo lo que el producto hace hoy y dónde vivirá después del desacoplamiento. Spec: issue #11. Tickets: #12–#28.
-> Estados: `pendiente` · `migrada` · `retirada justificada`. **Hoy no hay ninguna funcionalidad migrada**: esta matriz se cierra en el ticket #28.
+> Estados: `pendiente` · `migrada` · `retirada justificada`. El estado agregado de esta entrega está en §0; las tablas siguientes conservan el mapeo funcional completo y se cierran en el ticket #28.
+
+## 0. Estado actual (tras la entrega del servidor único)
+
+Lo que ya está **migrado y probado** (commits `0828edb` + `38a9b56`, PR #29):
+
+| Área | Estado | Evidencia |
+|---|---|---|
+| Salud, identidad de instancia y capacidades normalizadas | `migrada` | `/api/v1/system/health`, `/api/v1/system/capabilities`, `tests/unit/test_api_system.py` |
+| Sesión local y admisión (Host/Origin/CSRF) | `migrada` | `tests/unit/test_api_system.py` (403 por Host, Origin, token forjado) |
+| Descubrimiento de fuentes, upload con límites y validación | `migrada` (backend) | `application/services/sources.py`, `/api/v1/sources`, `test_api_operations.py` |
+| MONITOR, filtros, agregación, facetas, evidencias, replay | `migrada` (backend) | `application/services/traffic.py`, `/api/v1/traffic/*` |
+| Reglas: esquema, borrador, alta/edición/borrado, habilitar, validar, importar | `migrada` | `application/services/rules.py`, `/api/v1/rules*`, `test_api_rules.py` |
+| Reconocimiento obligatorio de regla sin selectores y conflictos de versión | `migrada` (backend) | `test_api_rules.py`: 422 `no_selectors`, 409 `revision_conflict` |
+| Revisiones: guardar, historial, comparación, restauración | `migrada` | `/api/v1/revisions*`, `test_api_rules.py` |
+| Simulación con plan, impacto y validación | `migrada` (backend) | `/api/v1/simulation`, `test_api_operations.py` |
+| Journal de operaciones y estados de seguridad | `migrada` (backend) | `/api/v1/operations*`, `test_api_operations.py` |
+| Enforcement: estado conocido, refresco explícito, preparar, confirmar | `migrada` (backend) | `/api/v1/enforcement/*`, `test_api_operations.py` |
+| Ejecución: estado del contexto | `migrada` (backend) | `/api/v1/execution/status` |
+| Verificación independiente y vigencia de evidencias | `migrada` (backend) | `/api/v1/verification*` |
+| Servido del frontend compilado con integridad y SPA fallback | `migrada` | `tests/unit/test_api_frontend.py` (11 casos) |
+| Launchers y `make` apuntando al servidor único; salud migrada | `migrada` | `linux-launcher.sh`, `windows-launcher.ps1`, `scripts/windows/run.ps1`, `Makefile` |
+| CI con jobs de calidad, contrato/artefacto y arranque real en Linux y Windows | `migrada` | `.github/workflows/tests.yml` |
+| Sistema de diseño (tokens, tipografía, tema burdeos) y layout | `migrada` (frontend) | `frontend/src/styles/`, `frontend/src/layouts/` |
+
+Sigue `pendiente`: las **pantallas de features en React** (tráfico, reglas+revisiones+simulación, enforcement+verificación+historial), los **tutoriales** migrados, el **modo mock MSW** y la **retirada de Streamlit**. Mientras falten, la consola Streamlit sigue disponible como adaptador y no se declara paridad.
+
 
 Convención de rutas futuras: `application/` = `src/aigate/application/services/`, `api/` = `src/aigate/api/routes/`, `web` = `frontend/src/features/`.
 
