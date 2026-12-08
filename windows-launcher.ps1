@@ -140,7 +140,13 @@ function Get-DepsStamp {
 function Invoke-Install {
     param([string]$Python)
     Write-Step 'instalando el entorno Python (install.ps1, sin privilegios)'
-    & (Join-Path $RepoRoot 'scripts\windows\install.ps1') -PythonCommand $Python -WhatIf:$WhatIfPreference
+    try {
+        & (Join-Path $RepoRoot 'scripts\windows\install.ps1') -PythonCommand $Python `
+            -WhatIf:$WhatIfPreference
+    }
+    catch {
+        Stop-Launcher "la instalación del entorno falló: $($_.Exception.Message). Corrige la causa y repite; si el entorno quedó a medias, borra .venv."
+    }
     if (-not $WhatIfPreference) {
         Set-Content -Path $StampPath -Value (Get-DepsStamp) -Encoding ASCII -NoNewline
     }
@@ -155,6 +161,11 @@ function Install-Environment {
         }
         Write-Step "Python ${RequiredVersion}: $python"
         Invoke-Install -Python $python
+        if ($WhatIfPreference) { return }
+        if (-not (Test-VenvComplete -Python $VenvPython)) {
+            Stop-Launcher 'tras instalar, el entorno no importa joblib/numpy/pandas/scikit-learn/streamlit/PyYAML/aigate. Revisa el error de pip anterior; si persiste, borra .venv y repite.'
+        }
+        Write-Step 'entorno Python listo'
         return
     }
 
@@ -331,7 +342,10 @@ if (-not $isWindowsHost) {
 }
 
 if (Test-Elevated) {
-    Stop-Launcher 'este comando se ejecuta como usuario ordinario, nunca como Administrador: crea .venv y arranca la consola en tu cuenta. La preparación privilegiada del laboratorio es un paso aparte (install-helper.ps1).'
+    if (-not $WhatIfPreference) {
+        Stop-Launcher 'este comando se ejecuta como usuario ordinario, nunca como Administrador: crea .venv y arranca la consola en tu cuenta. La preparación privilegiada del laboratorio es un paso aparte (install-helper.ps1).'
+    }
+    Write-Warning2 'sesión elevada: con -WhatIf solo se simula, no se arranca nada. La consola real se ejecuta como usuario ordinario.'
 }
 
 Write-Step "sistema: Windows $([Environment]::OSVersion.Version) (PowerShell $($PSVersionTable.PSVersion))"
