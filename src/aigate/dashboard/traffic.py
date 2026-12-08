@@ -14,8 +14,11 @@ from typing import Any
 
 import streamlit as st
 
-from . import services, state, theme
-from .services import Console, LoadedSource
+from ..application.config import ConsoleError
+from ..application.services import traffic
+from ..application.services.sources import LoadedSource, store_upload
+from . import state, theme
+from .services import Console
 
 PAGE_SIZE = 25
 SPEEDS = {"1×": 1.0, "5×": 5.0, "20×": 20.0, "100×": 100.0}
@@ -168,8 +171,8 @@ def _source_panel(cons: Console, loaded: LoadedSource | None, error: str | None)
         if upload is not None and st.session_state.get("_uploaded") != upload.file_id:
             st.session_state["_uploaded"] = upload.file_id
             try:
-                source = services.store_upload(cfg, upload.name, upload.getvalue())
-            except services.ConsoleError as exc:
+                source = store_upload(cfg, upload.name, upload.getvalue())
+            except ConsoleError as exc:
                 theme.html_block(theme.callout(theme.esc(str(exc)), "fail"))
             else:
                 st.session_state["src_id"] = source.id
@@ -222,7 +225,7 @@ def _summary_panel(result: dict[str, Any], shown: int) -> None:
             for a in ("ALLOW", "ALERT", "REVIEW", "BLOCK")
         ]
         theme.html_block(theme.table(("Decisión", "Eventos"), rows, caption="Decisiones"))
-        categories = services.category_counts(result["decisions"])
+        categories = traffic.category_counts(result["decisions"])
         theme.html_block(
             theme.table(
                 ("Categoría", "Eventos"),
@@ -250,7 +253,7 @@ def _summary_panel(result: dict[str, Any], shown: int) -> None:
 
 
 def _filters(decisions: list[dict[str, Any]], loaded: LoadedSource) -> list[dict[str, Any]]:
-    options = services.facet_options(decisions)
+    options = traffic.facet_options(decisions)
     labels = {
         "scope": "Agente / ámbito",
         "category": "Categoría",
@@ -261,7 +264,7 @@ def _filters(decisions: list[dict[str, Any]], loaded: LoadedSource) -> list[dict
     }
     cols = st.columns(3)
     selected = {}
-    for index, key in enumerate(services.FILTER_KEYS):
+    for index, key in enumerate(traffic.FILTER_KEYS):
         widget_key = f"f_{key}"
         if widget_key in st.session_state:  # descarta valores que esta fuente no tiene
             st.session_state[widget_key] = [
@@ -283,7 +286,7 @@ def _filters(decisions: list[dict[str, Any]], loaded: LoadedSource) -> list[dict
         )
         if span != (0.0, float(interval[1] - interval[0])):
             time_range = (interval[0] + span[0], interval[0] + span[1])
-    return services.filter_decisions(decisions, selected, time_range)
+    return traffic.filter_decisions(decisions, selected, time_range)
 
 
 def _detail(decision: dict[str, Any], loaded: LoadedSource) -> None:
@@ -367,7 +370,7 @@ def _detail(decision: dict[str, Any], loaded: LoadedSource) -> None:
         theme.html_block('<div class="section-title">Clasificación de la evidencia</div>')
         rows = [
             [theme.esc(c["class"]), theme.esc(c["basis"])]
-            for c in services.evidence_classes(decision, loaded.session)
+            for c in traffic.evidence_classes(decision, loaded.session)
         ]
         theme.html_block(theme.table(("Distinción", "Procedencia"), rows, wrap=True))
     with right:
@@ -523,7 +526,7 @@ def _replay(loaded: LoadedSource, decisions: list[dict[str, Any]]) -> None:
             # La velocidad se lee del estado del widget (que se pinta al final, como en el
             # prototipo) para poder calcular la posición antes de los botones.
             speed = SPEEDS[st.session_state.get("rp_speed_label", "5×")]
-            position = services.replay_position(
+            position = traffic.replay_position(
                 st.session_state["rp_started"], st.session_state["rp_offset"], speed
             )
             if st.button(
@@ -548,10 +551,10 @@ def _replay(loaded: LoadedSource, decisions: list[dict[str, Any]]) -> None:
             st.selectbox("Velocidad", list(SPEEDS), key="rp_speed_label", index=1)
 
         def frame() -> None:
-            now = services.replay_position(
+            now = traffic.replay_position(
                 st.session_state["rp_started"], st.session_state["rp_offset"], speed
             )
-            view = services.replay_frame(decisions, now)
+            view = traffic.replay_frame(decisions, now)
             if view["done"] and st.session_state["rp_playing"]:
                 st.session_state.update(
                     rp_playing=False, rp_offset=view["duration"], rp_started=None
