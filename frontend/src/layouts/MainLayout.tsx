@@ -5,6 +5,8 @@ import { Button } from '../components/ui/Button/Button';
 import { Icon, type IconName } from '../components/ui/Icon/Icon';
 import { Spinner } from '../components/ui/Spinner/Spinner';
 import { Tooltip } from '../components/ui/Tooltip/Tooltip';
+import { TourOverlay } from '../features/tours/components/TourOverlay/TourOverlay';
+import { useTour } from '../features/tours/hooks/useTour';
 import { useCapabilities, useHealth } from '../hooks/useSystem';
 import { summarise, type CapabilityTone } from '../lib/capabilities';
 import { cx } from '../lib/cx';
@@ -49,6 +51,8 @@ export function MainLayout() {
   const summary = report ? summarise(report.capabilities) : null;
   const title = VIEW_TITLES[location.pathname] ?? 'Consola';
 
+  const tour = useTour();
+
   const refresh = () => {
     void capabilities.refetch();
     void health.refetch();
@@ -74,6 +78,7 @@ export function MainLayout() {
               <li key={item.to}>
                 <NavLink
                   to={item.to}
+                  data-tour-id={`nav-${item.to.replace('/', '')}`}
                   className={({ isActive }) => cx(styles.navLink, isActive && styles.navLinkActive)}
                 >
                   <Icon name={item.icon} size="sm" />
@@ -161,11 +166,29 @@ export function MainLayout() {
                 Refrescar
               </Button>
             </Tooltip>
+            <Tooltip label="Recorrido guiado de la consola: no crea, aplica ni borra nada">
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="log"
+                onClick={() => tour.start(tour.intro)}
+                data-tour-id="tour-launcher"
+              >
+                Tutorial
+              </Button>
+            </Tooltip>
           </div>
         </header>
         <main className={styles.content}>
           <Outlet />
         </main>
+        <TourOverlay
+          view={tour.view}
+          progress={tour.progress}
+          onNext={tour.next}
+          onPrev={tour.prev}
+          onClose={tour.close}
+        />
       </div>
     </div>
   );
