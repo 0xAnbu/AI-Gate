@@ -87,6 +87,31 @@ async function text(page, selector) {
   return (await locator.innerText()).trim();
 }
 
+
+/**
+ * Espera a que un texto aparezca en la página antes de darlo por bueno.
+ *
+ * El panel publica el veredicto justo después de la respuesta del servidor; en un runner lento la
+ * lectura inmediata veía la tabla vacía y tres aserciones distintas fallaban por turnos. El aserto
+ * sigue siendo estricto (el texto TIENE que aparecer), pero con espera acotada en vez de una foto
+ * en un instante arbitrario.
+ */
+async function waitForText(page, needle, selector = 'body', timeoutMs = 30000) {
+  try {
+    await page.waitForFunction(
+      ({ needle: needleArg, selector: selectorArg }) => {
+        const node = selectorArg === 'body' ? document.body : document.querySelector(selectorArg);
+        return node !== null && (node?.innerText ?? '').includes(needleArg);
+      },
+      { needle, selector },
+      { timeout: timeoutMs },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function setMode(tokens) {
   writeFileSync(MODE_FILE, `${tokens}\n`);
 }
@@ -185,17 +210,12 @@ async function main() {
     // Se consulta el estado antes: la vigencia la juzga el servidor comparando el token.
     await refreshStatus(page);
     const verifiedText = await runVerification(page);
-    verified.ok('bloqueo verificado', verifiedText.includes('bloqueo verificado'), verifiedText);
-    verified.ok(
-      'conectividad verificada',
-      verifiedText.includes('conectividad verificada'),
-      verifiedText,
-    );
-    verified.ok(
-      'control externo verificado',
-      verifiedText.includes('control externo conserva conectividad'),
-      verifiedText,
-    );
+    const bloqueoVisible = await waitForText(page, 'bloqueo verificado', '[data-testid="verify-verdicts"]');
+    verified.ok('bloqueo verificado', bloqueoVisible, verifiedText);
+    const conectividadVisible = await waitForText(page, 'conectividad verificada');
+    verified.ok('conectividad verificada', conectividadVisible, verifiedText);
+    const controlVisible = await waitForText(page, 'control externo conserva conectividad');
+    verified.ok('control externo verificado', controlVisible, verifiedText);
     const head = await text(page, '[data-testid="verify-evidence-head"]');
     verified.ok('evidencia por event_id', /[0-9a-f]{20}/.test(head), head.slice(0, 300));
     verified.ok('vigencia publicada', /vigente|histórica/.test(head), head.slice(0, 300));
@@ -245,9 +265,10 @@ async function main() {
     const unknown = scenario('f31-unknown', 'Sin helper no se acredita nada, y se dice');
     const unknownText = await runVerification(page);
     unknown.ok('no verificado', unknownText.includes('bloqueo no verificado'), unknownText);
+    const causaVisible = await waitForText(page, 'helper_unavailable');
     unknown.ok(
       'causa publicada',
-      (await text(page, 'body')).includes('helper_unavailable'),
+      causaVisible,
       await text(page, '[data-testid="panel-side-verify"]'),
     );
     await page.screenshot({ path: path.join(out, 'f31-unknown.png'), fullPage: false });
