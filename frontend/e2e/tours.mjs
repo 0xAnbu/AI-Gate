@@ -1050,6 +1050,11 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const catalog = await loadCatalog();
   const only = args.only === null ? null : new Set(args.only);
+  const negative = args.negative;
+  const negativeStep = args.negativeStep ?? 't-hero';
+  // Control negativo del objetivo ficticio: el contenido declara un anclaje que el DOM no tiene.
+  const runCatalog =
+    negative === 'fictitious-target' ? withFictitiousTarget(catalog, negativeStep) : catalog;
   const tours = runCatalog.tours.filter((tour) => only === null || only.has(tour.id));
 
   buildIfNeeded();
@@ -1062,11 +1067,6 @@ async function main() {
   rmSync(path.join(evidence, 'shots'), { recursive: true, force: true });
   rmSync(path.join(evidence, 'errors'), { recursive: true, force: true });
   mkdirSync(evidence, { recursive: true });
-
-  const negative = args.negative;
-  const negativeStep = args.negativeStep ?? 't-hero';
-  const runCatalog =
-    negative === 'fictitious-target' ? withFictitiousTarget(catalog, negativeStep) : catalog;
 
   let browser;
   try {
