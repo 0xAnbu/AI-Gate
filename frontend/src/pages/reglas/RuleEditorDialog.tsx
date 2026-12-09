@@ -110,6 +110,12 @@ export function RuleEditorDialog({ rule, schema, onClose, onSubmit }: RuleEditor
       await onSubmit(input(), acknowledge);
       onClose();
     } catch (error) {
+      if (error instanceof ApiError && error.code === 'revision_conflict') {
+        // La versión cambió bajo los pies: el padre guarda el cambio y abre el diálogo de
+        // conflicto. Aquí no se pinta nada como error de campo ni se pierde lo escrito.
+        onClose();
+        return;
+      }
       if (error instanceof ApiError) {
         setErrors(
           Object.keys(error.fields).length > 0
@@ -125,7 +131,7 @@ export function RuleEditorDialog({ rule, schema, onClose, onSubmit }: RuleEditor
   }
 
   return (
-    <Dialog title="Regla del borrador" onClose={onClose} testId="rule-editor">
+    <Dialog title="Regla del borrador" onClose={onClose} testId="rule-editor" tourId="rule-editor">
       <p className={styles.intro}>
         Los selectores se combinan con <strong>Y</strong> entre dimensiones y con <strong>O</strong>{' '}
         dentro de una lista; un selector vacío no restringe. Guardar aquí solo cambia el borrador:
@@ -140,6 +146,7 @@ export function RuleEditorDialog({ rule, schema, onClose, onSubmit }: RuleEditor
         <Select
           label="Tipo (nivel de precedencia)"
           testId="ed-kind"
+          tourId="rule-editor-kind"
           value={kind}
           onChange={setKind}
           options={schema.kinds.map((item) => ({ value: item, label: KIND_LABELS[item] ?? item }))}
@@ -182,7 +189,7 @@ export function RuleEditorDialog({ rule, schema, onClose, onSubmit }: RuleEditor
           )}
         </div>
         <div className={styles.cols3}>
-          <div className={styles.scope}>
+          <div className={styles.scope} data-tour-id="rule-editor-scope">
             <Radio
               legend="Ámbito"
               name="ed-scope"
@@ -217,7 +224,7 @@ export function RuleEditorDialog({ rule, schema, onClose, onSubmit }: RuleEditor
           onChange={setReason}
           error={errors.reason}
         />
-        <SectionTitle>Selectores</SectionTitle>
+        <SectionTitle tourId="rule-editor-selectors">Selectores</SectionTitle>
         <div className={styles.cols2}>
           <TextInput
             label="Destino IP/CIDR"
@@ -306,6 +313,7 @@ export function RuleEditorDialog({ rule, schema, onClose, onSubmit }: RuleEditor
             onClick={() => void submit()}
             disabled={busy}
             testId="ed-submit"
+            tourId="rule-editor-submit"
           >
             {adding ? 'Añadir al borrador' : 'Guardar cambios en el borrador'}
           </Button>

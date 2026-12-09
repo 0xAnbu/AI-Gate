@@ -175,6 +175,7 @@ export function DraftTab({
                 <Select
                   label="Regla seleccionada"
                   testId="r-selected"
+                  tourId="rules-selection"
                   value={selected?.id ?? ''}
                   onChange={(value) => setSelectedId(value)}
                   options={shown.map((rule) => ({ value: rule.id, label: rule.id }))}
@@ -184,6 +185,7 @@ export function DraftTab({
                   disabled={busy || selected === null}
                   onClick={() => (selected === null ? undefined : onEdit(selected))}
                   testId="r-edit"
+                  tourId="rules-edit-trigger"
                   block
                 >
                   Editar
@@ -192,6 +194,7 @@ export function DraftTab({
                   disabled={busy || selected === null}
                   onClick={() => (selected === null ? undefined : onToggle(selected))}
                   testId="r-toggle"
+                  tourId="rules-toggle-trigger"
                   block
                 >
                   {selected === null || selected.enabled ? 'Deshabilitar' : 'Habilitar'}

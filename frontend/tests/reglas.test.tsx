@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { jsonResponse, renderApp, requestedPaths, stubApi } from './support';
+import { DRAFT, jsonResponse, renderApp, requestedPaths, stubApi } from './support';
 
 describe('vista Reglas · cabecera', () => {
   it('publica los tres chips del baseline con la versión y las revisiones reales', async () => {
@@ -448,5 +448,400 @@ describe('pestaña Historial', () => {
     await user.selectOptions(await screen.findByLabelText('hasta'), 'r0002');
     expect(await screen.findByText('blk-demo-blocked')).toBeInTheDocument();
     expect(requestedPaths().some((path) => path.includes('/revisions/diff'))).toBe(true);
+  });
+});
+
+/** Mutaciones pedidas (método ≠ GET), con su cuerpo: lo que la vista escribe y con qué versión. */
+function mutations(): { url: string; method: string; body: unknown }[] {
+  return (
+    vi
+      .mocked(fetch)
+      .mock.calls.map(([input, init]) => ({
+        url: String(input),
+        method: (init?.method ?? 'GET').toUpperCase(),
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : null,
+      }))
+      // `POST /rules/validate` y `POST /traffic/monitor` son lecturas por contrato: no son
+      // escrituras del operador y no cuentan como mutación.
+      .filter(
+        (call) =>
+          call.method !== 'GET' &&
+          !call.url.includes('/api/v1/rules/validate') &&
+          !call.url.includes('/api/v1/traffic/monitor'),
+      )
+  );
+}
+
+describe('alta y edición de reglas (F11/F12)', () => {
+  it('el alta escribe en el borrador con la versión vista y el reconocimiento explícito', async () => {
+    const user = userEvent.setup();
+    stubApi({ '/api/v1/rules': { body: { draft: DRAFT, rule_id: 'blk-nueva' } } });
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Nueva regla' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Regla del borrador' });
+    await user.type(within(dialog).getByLabelText('Identificador estable'), 'blk-nueva');
+    await user.type(within(dialog).getByLabelText(/^Motivo/), 'endpoint de prueba');
+    // Regla sin selectores: el reconocimiento se marca y viaja como precondición del servidor.
+    await user.click(within(dialog).getByLabelText(/Confirmo que, si dejo todos los selectores/));
+    await user.click(within(dialog).getByRole('button', { name: 'Añadir al borrador' }));
+
+    await waitFor(() => expect(mutations()).toHaveLength(1));
+    const [call] = mutations();
+    expect(call?.method).toBe('POST');
+    expect(call?.url).toContain('/api/v1/rules?');
+    expect(call?.url).toContain('expected_version=4');
+    expect(call?.url).toContain('acknowledge_empty_selector=true');
+    expect(call?.body).toMatchObject({
+      id: 'blk-nueva',
+      kind: 'blacklist',
+      action: 'BLOCK',
+      scope: 'agent:lab-agent',
+      priority: 100,
+      enabled: true,
+      reason: 'endpoint de prueba',
+      match: {},
+    });
+    expect(
+      await screen.findByText('Regla guardada en el borrador: sin efecto de red.'),
+    ).toBeInTheDocument();
+  }, 20_000);
+
+  it('sin el reconocimiento, el mensaje del servidor se lee arriba y no se cierra el editor', async () => {
+    const user = userEvent.setup();
+    const message =
+      'no_selectors: sin selectores la regla cubre todo el ámbito agent:lab-agent; márcalo explícitamente si es lo que quieres';
+    stubApi({
+      '/api/v1/rules': {
+        respond: () =>
+          jsonResponse(
+            {
+              error: {
+                code: 'rule_invalid',
+                message: 'la regla no cumple el esquema',
+                fields: { 'blk-sin.match': message },
+              },
+            },
+            422,
+          ),
+      },
+    });
+    renderApp(['/reglas']);
+    await user.click(await screen.findByRole('button', { name: 'Nueva regla' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Regla del borrador' });
+    await user.type(within(dialog).getByLabelText('Identificador estable'), 'blk-sin');
+    await user.click(within(dialog).getByRole('button', { name: 'Añadir al borrador' }));
+
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Regla del borrador' })).toBeInTheDocument();
+    // Sin reconocimiento no se declara: el cliente no lo inventa por su cuenta.
+    expect(mutations()[0]?.url).not.toContain('acknowledge_empty_selector');
+  }, 20_000);
+
+  it('cada código del dominio se pinta bajo su campo, no en un aviso general', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/rules': {
+        respond: () =>
+          jsonResponse(
+            {
+              error: {
+                code: 'rule_invalid',
+                message: 'la regla no cumple el esquema',
+                fields: {
+                  'blk-x.match.dst_port': 'port_out_of_range: el puerto 70000 no existe',
+                  'blk-x.match.dst_net': 'invalid_cidr: 10.0.0.0/33 no es una red',
+                  'blk-x.action': 'ml_action_forbidden: una regla ML solo produce ALERT o REVIEW',
+                },
+              },
+            },
+            422,
+          ),
+      },
+    });
+    renderApp(['/reglas']);
+    await user.click(await screen.findByRole('button', { name: 'Nueva regla' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Regla del borrador' });
+    await user.type(within(dialog).getByLabelText('Identificador estable'), 'blk-x');
+    await user.click(within(dialog).getByRole('button', { name: 'Añadir al borrador' }));
+
+    await waitFor(() =>
+      expect(within(dialog).getByTestId('ed-dst-port')).toHaveAccessibleDescription(
+        'port_out_of_range: el puerto 70000 no existe',
+      ),
+    );
+    expect(within(dialog).getByTestId('ed-dst-net')).toHaveAccessibleDescription(
+      'invalid_cidr: 10.0.0.0/33 no es una red',
+    );
+    expect(within(dialog).getByTestId('ed-action')).toHaveAccessibleDescription(
+      'ml_action_forbidden: una regla ML solo produce ALERT o REVIEW',
+    );
+  }, 20_000);
+
+  it('la edición precarga la regla y la actualiza en su sitio, sin duplicarla', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/rules/blk-demo-blocked': { body: { draft: DRAFT, rule_id: 'blk-demo-blocked' } },
+    });
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Editar' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Regla del borrador' });
+    expect(within(dialog).getByLabelText('Identificador estable')).toHaveValue('blk-demo-blocked');
+    // El identificador es estable: editar no lo reescribe.
+    expect(within(dialog).getByLabelText('Identificador estable')).toBeDisabled();
+    expect(within(dialog).getByLabelText(/^Motivo/)).toHaveValue(
+      'endpoint de prueba bloqueado por nombre exacto',
+    );
+
+    await user.clear(within(dialog).getByLabelText(/^Motivo/));
+    await user.type(within(dialog).getByLabelText(/^Motivo/), 'motivo corregido');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Guardar cambios en el borrador' }),
+    );
+
+    await waitFor(() => expect(mutations()).toHaveLength(1));
+    const [call] = mutations();
+    expect(call?.method).toBe('PUT');
+    expect(call?.url).toContain('/api/v1/rules/blk-demo-blocked?');
+    expect(call?.body).toMatchObject({ id: 'blk-demo-blocked', reason: 'motivo corregido' });
+    // El borrador se relee: la tabla sigue teniendo dos reglas, no tres.
+    const rows = await screen.findAllByRole('row');
+    expect(rows).toHaveLength(3); // cabecera + dos reglas
+  });
+});
+
+describe('borrado y habilitación (F12/F13)', () => {
+  it('el borrado exige confirmación explícita y cancelar no muta nada', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/rules/blk-demo-blocked': { body: { draft: DRAFT, rule_id: 'blk-demo-blocked' } },
+    });
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Eliminar regla' });
+    expect(
+      within(dialog).getByText((content) =>
+        content.includes('Se quitará blk-demo-blocked del borrador'),
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(mutations()).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar' }));
+    const again = await screen.findByRole('dialog', { name: 'Eliminar regla' });
+    await user.click(within(again).getByRole('button', { name: 'Eliminar del borrador' }));
+    await waitFor(() => expect(mutations()).toHaveLength(1));
+    expect(mutations()[0]?.method).toBe('DELETE');
+    expect(mutations()[0]?.url).toContain('expected_version=4');
+  }, 20_000);
+
+  it('habilitar con una versión obsoleta abre el conflicto y no cambia la regla', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/rules/blk-demo-blocked/enabled': {
+        respond: () =>
+          jsonResponse(
+            {
+              error: { code: 'revision_conflict', message: 'borrador en versión 7, se esperaba 4' },
+            },
+            409,
+          ),
+      },
+    });
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Deshabilitar' }));
+    const conflict = await screen.findByRole('dialog', { name: 'Conflicto de edición' });
+    expect(within(conflict).getByText(/Viste la versión 4 del borrador/)).toBeInTheDocument();
+    // Nada se aplicó: la regla sigue habilitada en la tabla y no hubo segunda escritura.
+    expect(within(conflict).getByTestId('conflict-apply')).toHaveTextContent(
+      'Reintentar sobre la versión 4',
+    );
+    expect(screen.getAllByText('habilitada').length).toBeGreaterThan(0);
+    expect(mutations()).toHaveLength(1);
+    // Reaplicar es una decisión explícita: solo entonces se repite la operación.
+    await user.click(within(conflict).getByTestId('conflict-apply'));
+    await waitFor(() => expect(mutations()).toHaveLength(2));
+  }, 20_000);
+
+  it('el conflicto conserva el cambio del operador y no lo reaplica solo', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/rules': {
+        respond: () =>
+          jsonResponse(
+            {
+              error: { code: 'revision_conflict', message: 'borrador en versión 9, se esperaba 4' },
+            },
+            409,
+          ),
+      },
+    });
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Nueva regla' }));
+    const editor = await screen.findByRole('dialog', { name: 'Regla del borrador' });
+    await user.type(within(editor).getByLabelText('Identificador estable'), 'blk-reintento');
+    await user.type(within(editor).getByLabelText(/^Motivo/), 'cambio que sobrevive al conflicto');
+    await user.click(within(editor).getByRole('button', { name: 'Añadir al borrador' }));
+
+    const conflict = await screen.findByRole('dialog', { name: 'Conflicto de edición' });
+    // El cambio se conserva tal cual y la versión vigente se nombra.
+    expect(within(conflict).getByText('Tu cambio (no aplicado)')).toBeInTheDocument();
+    expect(conflict).toHaveTextContent('blk-reintento');
+    expect(within(conflict).getByText('Versión actual en el borrador')).toBeInTheDocument();
+    expect(conflict).toHaveTextContent('la regla no existe en el borrador actual');
+    expect(mutations()).toHaveLength(1);
+
+    // Descartar no escribe nada más.
+    await user.click(within(conflict).getByTestId('conflict-drop'));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Conflicto de edición' })).toBeNull(),
+    );
+    expect(mutations()).toHaveLength(1);
+  });
+});
+
+describe('borrador y revisiones (F16/F17)', () => {
+  it('guardar revisión declara el HEAD que vio el operador y la versión del borrador', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/revisions': {
+        body: { revision: { id: 'r0003', parent: 'r0002' }, created: true },
+      },
+      '/api/v1/revisions/diff': {
+        body: { from: 'head', to: 'draft', added: [DRAFT.rules[0]], removed: [], changed: [] },
+      },
+    });
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Guardar revisión' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Guardar revisión' });
+    expect(within(dialog).getByText('r0002')).toBeInTheDocument();
+    expect(within(dialog).getByText('+1 · −0 · ~0')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Mensaje de la revisión'), 'bloqueo nuevo');
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar revisión' }));
+
+    await waitFor(() => expect(mutations()).toHaveLength(1));
+    expect(mutations()[0]?.url).toContain('/api/v1/revisions');
+    expect(mutations()[0]?.body).toEqual({
+      message: 'bloqueo nuevo',
+      expected_head: 'r0002',
+      expected_version: 4,
+    });
+  }, 20_000);
+
+  it('un HEAD que se movió entre pintar y guardar se resuelve con el diálogo de conflicto', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/revisions': {
+        respond: () =>
+          jsonResponse(
+            { error: { code: 'revision_conflict', message: 'la revisión vigente es r0009' } },
+            409,
+          ),
+      },
+      '/api/v1/revisions/diff': {
+        body: { from: 'head', to: 'draft', added: [DRAFT.rules[0]], removed: [], changed: [] },
+      },
+    });
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Guardar revisión' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Guardar revisión' });
+    await user.type(within(dialog).getByLabelText('Mensaje de la revisión'), 'mensaje conservado');
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar revisión' }));
+
+    const conflict = await screen.findByRole('dialog', { name: 'Conflicto de edición' });
+    expect(within(conflict).getByTestId('conflict-apply')).toHaveTextContent(
+      'Reintentar sobre la versión 4',
+    );
+    await user.click(within(conflict).getByTestId('conflict-apply'));
+    await waitFor(() => expect(mutations()).toHaveLength(2));
+    // El mensaje del operador no se pierde en el camino.
+    expect(mutations()[1]?.body).toMatchObject({ message: 'mensaje conservado' });
+  }, 20_000);
+
+  it('compara dos revisiones y restaura la elegida con el HEAD visto', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/revisions/r0002/restore': { body: { revision: { id: 'r0003', parent: 'r0002' } } },
+    });
+    renderApp(['/reglas?tab=Historial']);
+
+    await screen.findByRole('table', { name: 'Revisiones' });
+    await user.selectOptions(screen.getByLabelText('Comparar desde'), 'r0001');
+    await waitFor(() =>
+      expect(requestedPaths().some((path) => path.includes('/revisions/diff?old=r0001'))).toBe(
+        true,
+      ),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Restaurar como revisión nueva' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Restaurar revisión' });
+    expect(within(dialog).getByText('r0002')).toBeInTheDocument();
+    await user.click(within(dialog).getByTestId('rs-confirm'));
+    await waitFor(() => expect(mutations()).toHaveLength(1));
+    // La restauración es de la revisión de esa fila (la primera, HEAD), no de la comparada.
+    expect(mutations()[0]?.url).toContain('/api/v1/revisions/r0002/restore');
+    expect(mutations()[0]?.body).toMatchObject({ expected_head: 'r0002', expected_version: 4 });
+  });
+});
+
+describe('errores y recarga', () => {
+  it('tras recargar, la vista muestra el estado que el almacén ya guardó', async () => {
+    stubApi({
+      '/api/v1/rules/draft': {
+        body: {
+          ...DRAFT,
+          version: 5,
+          rules: [
+            ...DRAFT.rules,
+            {
+              id: 'blk-recien-creada',
+              kind: 'blacklist',
+              action: 'BLOCK',
+              scope: 'agent:lab-agent',
+              priority: 100,
+              enabled: true,
+              reason: 'regla que sobrevive a la recarga',
+              match: { dst_port: [9000] },
+            },
+          ],
+        },
+      },
+    });
+    renderApp(['/reglas']);
+
+    expect((await screen.findAllByText('blk-recien-creada')).length).toBeGreaterThan(0);
+    expect(screen.getByText('BORRADOR v5')).toBeInTheDocument();
+    expect(screen.getByText('regla que sobrevive a la recarga')).toBeInTheDocument();
+  }, 20_000);
+
+  it('un borrador ilegible se declara, no se pinta vacío', async () => {
+    stubApi({
+      '/api/v1/rules/draft': {
+        respond: () =>
+          jsonResponse({ error: { code: 'store_error', message: 'almacén ilegible' } }, 409),
+      },
+    });
+    renderApp(['/reglas']);
+    expect(
+      await screen.findByText('No se pudo leer el borrador del almacén de políticas.'),
+    ).toBeInTheDocument();
+  }, 20_000);
+
+  it('un esquema ilegible declara que el editor no puede ofrecer tipos ni acciones', async () => {
+    stubApi({
+      '/api/v1/rules/schema': {
+        respond: () => jsonResponse({ error: { code: 'internal_error', message: 'boom' } }, 500),
+      },
+    });
+    renderApp(['/reglas']);
+    expect(
+      await screen.findByText(/No se pudo leer el esquema de reglas del dominio/),
+    ).toBeInTheDocument();
   });
 });

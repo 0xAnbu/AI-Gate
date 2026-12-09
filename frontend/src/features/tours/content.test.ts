@@ -134,18 +134,29 @@ describe('reconciliación pasos ejecutables + pendientes', () => {
         expect(TOUR_ANCHOR_IDS.has(anchor)).toBe(false);
       }
       if (step.blocker === 'missing-await') expect(step.anchorsToAdd).toContain('rule-editor');
+      // Un paso que espera un estado que el motor no puede provocar declara el anclaje que lo
+      // publica y el motivo, igual que los demás: nada de huecos anónimos.
+      if (step.blocker === 'missing-state') expect(step.anchorsToAdd.length).toBeGreaterThan(0);
     }
     // Todos los dueños del reparto son tickets reales y ninguno de los que ya cerró su ámbito
     // conserva pasos aquí. Propiedad resuelta (T07, `R-LOW-2` de la revisión de T06): el paso
     // `t-time` y su anclaje `events-time-filter` pertenecen al ámbito de filtros, que es T07; T06
     // los publicó al migrar el control y T07 ejecuta el paso y comprueba que el anclaje resuelve un
-    // elemento real. Por eso no queda ningún paso pendiente con dueño T06 ni T07, y se afirma aquí
-    // en vez de excluirlos de la comparación, que habría dado por bueno cualquier reparto nuevo.
+    // elemento real. T08 cierra igual su ámbito: sus trece pasos (borrador, editor y conflicto) ya
+    // tienen anclaje en el shell, así que deja de tener pasos pendientes. Se afirma en vez de
+    // excluir a los cerrados de la comparación, que habría dado por bueno cualquier reparto nuevo.
     const owners = new Set(PENDING_STEPS.map((step) => step.owner));
-    expect(owners.has('T06')).toBe(false);
-    expect(owners.has('T07')).toBe(false);
+    for (const closed of ['T06', 'T07'] as const) expect(owners.has(closed)).toBe(false);
+    // T08 no conserva ningún paso por falta de anclaje o de funcionalidad: sus doce pasos de
+    // borrador y editor ya se ejecutan. Solo queda `r-conflict`, y por un motivo que no es un
+    // hueco de este ticket: el aviso de conflicto solo existe después de un 409 real y el motor
+    // de tutoriales no ejecuta mutaciones, así que no puede provocarlo. Se nombra aquí para que
+    // un reparto nuevo no se cuele en el hueco.
+    expect(PENDING_STEPS.filter((step) => step.owner === 'T08').map((step) => step.stepId)).toEqual(
+      ['r-conflict'],
+    );
     expect([...owners].toSorted()).toEqual(
-      OWNERS.filter((owner) => owner !== 'T06' && owner !== 'T07'),
+      OWNERS.filter((owner) => owner !== 'T06' && owner !== 'T07').toSorted(),
     );
   });
 });
@@ -184,7 +195,14 @@ describe('catálogo ejecutable', () => {
 
   it('el contenido no puede ejecutar ninguna mutación privilegiada', () => {
     // La lista segura es exactamente la del motor: nadie la amplía desde el contenido.
-    expect([...SAFE_STEP_ACTIONS]).toEqual(['select-first-event']);
+    // Las acciones seguras son exactamente las que el motor implementa: elegir el primer evento
+    // del inspector (estado de vista) y abrir o cerrar el editor de regla, que es lo que el
+    // baseline hacía con `prepare`/`cleanup`. Ninguna escribe en el almacén ni llama a la red.
+    expect([...SAFE_STEP_ACTIONS]).toEqual([
+      'select-first-event',
+      'open-rule-editor',
+      'close-rule-editor',
+    ]);
     const privileged = new Set<string>(PRIVILEGED_ACTIONS);
     for (const action of SAFE_STEP_ACTIONS) expect(privileged.has(action)).toBe(false);
 
@@ -238,9 +256,12 @@ describe('catálogo ejecutable', () => {
   });
 
   it('el catálogo no conoce anclajes que el shell no publique', () => {
-    // El inventario de anclajes no se toca desde el contenido: 31 exactos (los 29 de T04/T05 más
-    // `source-use-model` y `events-time-filter`, que publica T06 en los dos controles que ancla).
-    expect(TOUR_ANCHORS).toHaveLength(31);
+    // El inventario de anclajes no se toca desde el contenido: 40 exactos (los 29 de T04/T05, los
+    // dos que publica T06 en los controles que ancla —`source-use-model` y `events-time-filter`— y
+    // los nueve de T08: la tira de métricas de Reglas, la selección de regla con sus dos acciones y
+    // el editor con sus cuatro anclajes). El diálogo de conflicto no se publica: el aviso solo
+    // existe tras un 409 real y un paso no puede provocarlo, así que su paso sigue pendiente.
+    expect(TOUR_ANCHORS).toHaveLength(40);
     for (const { step } of CATALOG_STEPS) {
       if (step.target === null) continue;
       expect(TOUR_ANCHORS.some((anchor) => anchor.id === step.target)).toBe(true);

@@ -11,6 +11,8 @@ export interface DialogProps {
   /** Acciones del pie (confirmar/cancelar). */
   readonly actions?: ReactNode;
   readonly testId?: string;
+  /** Anclaje del tutorial sobre la superficie del diálogo, cuando un paso lo resalta entero. */
+  readonly tourId?: string;
 }
 
 /**
@@ -20,7 +22,7 @@ export interface DialogProps {
  * fondo, mueve el foco al primer control y lo devuelve al cerrar. Escape cierra —descartar una
  * confirmación nunca debe exigir apuntar con el ratón— y el clic en el velo también.
  */
-export function Dialog({ title, onClose, children, actions, testId }: DialogProps) {
+export function Dialog({ title, onClose, children, actions, testId, tourId }: DialogProps) {
   const titleId = `dialog-title-${useId()}`;
   const surface = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<Element | null>(null);
@@ -55,6 +57,7 @@ export function Dialog({ title, onClose, children, actions, testId }: DialogProp
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        data-tour-id={tourId}
         ref={surface}
       >
         <header className={styles.head}>

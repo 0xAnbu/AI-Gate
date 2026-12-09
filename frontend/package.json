@@ -23,7 +23,8 @@
     "e2e:visual": "node e2e/run.mjs",
     "e2e:tours": "node e2e/tours.mjs",
     "e2e:traffic": "node e2e/traffic.mjs",
-    "e2e:trafico": "node e2e/trafico-detalle.mjs"
+    "e2e:trafico": "node e2e/trafico-detalle.mjs",
+    "e2e:reglas": "node e2e/reglas.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.7",

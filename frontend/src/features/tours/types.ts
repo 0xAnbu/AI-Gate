@@ -60,7 +60,11 @@ export type TourStepReach = (typeof TOUR_REACHES)[number];
  * El estado de cada acción lo ejecuta el motor (`TourProvider`) **solo** cuando el objetivo de un
  * paso `conditional` no aparece, y como mucho una vez por paso: el tutorial no pulsa botones.
  */
-export const SAFE_STEP_ACTIONS = ['select-first-event'] as const;
+export const SAFE_STEP_ACTIONS = [
+  'select-first-event',
+  'open-rule-editor',
+  'close-rule-editor',
+] as const;
 
 export type SafeStepAction = (typeof SAFE_STEP_ACTIONS)[number];
 
@@ -118,6 +122,14 @@ export interface TourStep {
   readonly interactive?: boolean;
   /** Acciones de revelado; se validan contra `SAFE_STEP_ACTIONS`. */
   readonly act?: readonly string[];
+  /**
+   * Acciones de preparación que el motor ejecuta **siempre** antes de buscar el objetivo.
+   *
+   * Es el equivalente del `prepare`/`cleanup` del baseline: abrir el editor de regla para que sus
+   * campos existan, o cerrarlo para que el paso siguiente vuelva a la página. También son estado de
+   * vista —nada de red ni de escrituras— y se validan contra la misma lista segura.
+   */
+  readonly prepare?: readonly string[];
   /** Funcionalidades del inventario que explica el paso (`_step(covers=…)`). */
   readonly covers?: readonly string[];
 }

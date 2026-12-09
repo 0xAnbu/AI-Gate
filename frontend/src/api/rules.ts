@@ -1,4 +1,5 @@
-import { getJson, postJson, requestJson } from './client';
+import { ensureSession, forgetSession, getJson, postJson, requestJson } from './client';
+import { ApiError } from './errors';
 import type { components } from './generated/schema';
 import { isRecord, numberOf, text } from './narrow';
 
@@ -231,22 +232,46 @@ export function createRule(input: RuleInput, options: MutationOptions): Promise<
   return postJson<MutationOut>(`/rules?${query(options)}`, input);
 }
 
+/**
+ * Mutación con testigo CSRF (`PUT`/`DELETE`).
+ *
+ * El contrato exige la sesión local y su testigo en **toda** mutación, no solo en los `POST`: sin
+ * esta cabecera el almacén contesta `csrf_invalid` y la operación no se aplica. `postJson` ya lo
+ * hace para los `POST`; esta es la misma garantía para los métodos que llevan el cuerpo opcional.
+ */
+async function mutate<T>(path: string, method: 'PUT' | 'DELETE', body?: unknown): Promise<T> {
+  const session = await ensureSession();
+  try {
+    return await requestJson<T>(path, {
+      method,
+      headers:
+        body === undefined
+          ? { [session.header]: session.token }
+          : { 'content-type': 'application/json', [session.header]: session.token },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'csrf_invalid') forgetSession();
+    throw error;
+  }
+}
+
 export function updateRule(
   ruleId: string,
   input: RuleInput,
   options: MutationOptions,
 ): Promise<MutationOut> {
-  return requestJson<MutationOut>(`/rules/${encodeURIComponent(ruleId)}?${query(options)}`, {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(input),
-  });
+  return mutate<MutationOut>(
+    `/rules/${encodeURIComponent(ruleId)}?${query(options)}`,
+    'PUT',
+    input,
+  );
 }
 
 export function deleteRule(ruleId: string, expectedVersion: number): Promise<MutationOut> {
-  return requestJson<MutationOut>(
+  return mutate<MutationOut>(
     `/rules/${encodeURIComponent(ruleId)}?expected_version=${expectedVersion}`,
-    { method: 'DELETE' },
+    'DELETE',
   );
 }
 

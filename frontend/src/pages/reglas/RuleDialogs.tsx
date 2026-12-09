@@ -1,11 +1,138 @@
 import { useState } from 'react';
 
 import { ApiError } from '../../api/errors';
+import type { Draft, RuleInput } from '../../api/rules';
 import { Button } from '../../components/ui/Button/Button';
 import { Callout } from '../../components/ui/Callout/Callout';
 import { Dialog } from '../../components/ui/Dialog/Dialog';
 import { TextInput } from '../../components/ui/Form/TextInput';
 import styles from './ReglasPage.module.css';
+
+/**
+ * Un cambio del operador que el almacén rechazó por concurrencia (`revision_conflict`, 409).
+ *
+ * Guarda **el cambio tal cual se intentó** y la versión que el operador tenía delante: es lo que
+ * permite ofrecer «aplicar mi cambio sobre la versión nueva» sin que nadie lo reaplique solo. La
+ * forma es discriminada por operación para que cada reintento sepa qué repetir y con qué datos.
+ */
+export type ConflictState =
+  | {
+      readonly op: 'add' | 'update';
+      readonly rule: RuleInput;
+      readonly acknowledge: boolean;
+      readonly seenVersion: number;
+      readonly message: string;
+    }
+  | {
+      readonly op: 'delete';
+      readonly ruleId: string;
+      readonly seenVersion: number;
+      readonly message: string;
+    }
+  | {
+      readonly op: 'enable';
+      readonly ruleId: string;
+      readonly enabled: boolean;
+      readonly seenVersion: number;
+      readonly message: string;
+    }
+  | {
+      readonly op: 'save';
+      readonly text: string;
+      readonly seenVersion: number;
+      readonly message: string;
+    }
+  | {
+      readonly op: 'restore';
+      readonly revision: string;
+      readonly seenVersion: number;
+      readonly message: string;
+    };
+
+export interface ConflictDialogProps {
+  readonly conflict: ConflictState;
+  readonly draft: Draft;
+  readonly onClose: () => void;
+  /** Reaplica el cambio guardado sobre la versión vigente; solo se llama al pulsar el botón. */
+  readonly onReapply: () => Promise<void>;
+}
+
+/**
+ * Diálogo «Conflicto de edición» (`rules._conflict_banner`).
+ *
+ * El almacén contestó 409: la versión del borrador o el HEAD ya no son los que el operador vio.
+ * Nada se ha sobrescrito y el cambio sigue aquí, en dos columnas: lo que se intentó y lo que hay
+ * ahora en el borrador. Reaplicarlo es una decisión explícita; descartarlo también. Ni la consola
+ * ni el motor reaplican por su cuenta.
+ */
+export function ConflictDialog({ conflict, draft, onClose, onReapply }: ConflictDialogProps) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const rule = conflict.op === 'add' || conflict.op === 'update' ? conflict.rule : null;
+  const current =
+    rule === null ? null : (draft.rules.find((candidate) => candidate.id === rule.id) ?? null);
+  return (
+    <Dialog
+      title="Conflicto de edición"
+      onClose={onClose}
+      testId="conflict"
+      actions={
+        <>
+          <Button
+            variant="primary"
+            disabled={busy}
+            testId="conflict-apply"
+            onClick={() => {
+              setBusy(true);
+              onReapply()
+                .then(() => onClose())
+                .catch((reason: unknown) => {
+                  setError(
+                    reason instanceof ApiError ? reason.message : 'No se pudo reaplicar el cambio.',
+                  );
+                  setBusy(false);
+                });
+            }}
+          >
+            {rule === null
+              ? `Reintentar sobre la versión ${draft.version}`
+              : `Aplicar mi cambio sobre la versión ${draft.version}`}
+          </Button>
+          <Button onClick={onClose} testId="conflict-drop">
+            Descartar mi cambio y seguir con la versión actual
+          </Button>
+        </>
+      }
+    >
+      <Callout tone="warn">
+        {`${conflict.message}. Viste la versión ${conflict.seenVersion} del borrador; ahora es la ${draft.version} (base ${draft.base ?? 'vacía'}).`}
+      </Callout>
+      {rule === null ? null : (
+        <div className={styles.row}>
+          <div>
+            <p className={styles.muted}>Tu cambio (no aplicado)</p>
+            <pre className={styles.json}>{JSON.stringify(rule, null, 2)}</pre>
+          </div>
+          <div>
+            <p className={styles.muted}>Versión actual en el borrador</p>
+            <pre className={styles.json}>
+              {JSON.stringify(
+                current ?? { estado: 'la regla no existe en el borrador actual' },
+                null,
+                2,
+              )}
+            </pre>
+          </div>
+        </div>
+      )}
+      {error === null ? null : (
+        <p className={styles.fieldError} role="alert">
+          {error}
+        </p>
+      )}
+    </Dialog>
+  );
+}
 
 export interface DeleteRuleDialogProps {
   readonly ruleId: string;

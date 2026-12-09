@@ -17,6 +17,7 @@ export interface SelectProps {
   readonly error?: string;
   readonly disabled?: boolean;
   readonly testId?: string;
+  readonly tourId?: string;
 }
 
 /**
@@ -36,6 +37,7 @@ export function Select({
   error,
   disabled = false,
   testId,
+  tourId,
 }: SelectProps) {
   const fieldId = `select-${useId()}`;
   return (
@@ -47,6 +49,7 @@ export function Select({
           value={value}
           disabled={disabled}
           data-testid={testId}
+          data-tour-id={tourId}
           aria-invalid={error !== undefined}
           aria-describedby={error === undefined ? undefined : `${fieldId}-label-error`}
           onChange={(event) => onChange(event.target.value)}

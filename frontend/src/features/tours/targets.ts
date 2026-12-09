@@ -76,9 +76,11 @@ export function measureTarget(element: Element): TourRect {
  * intento de resolución).
  *
  * Nada de esto escribe: `select-first-event` elige el primer evento del inspector, que es estado
- * local de la vista (el detalle se pinta con el evento elegido). No hay petición, ni mutación, ni
- * clic en un botón que guarde algo. Si el control no está, devuelve `false` y el motor falla
- * nombrando la condición en vez de fingir que la alcanzó.
+ * local de la vista (el detalle se pinta con el evento elegido); `open-rule-editor` y
+ * `close-rule-editor` piden a la vista que abra o cierre su diálogo de regla, que es estado de
+ * vista y no toca el borrador (el alta solo ocurre si el operador pulsa «Añadir»). No hay petición
+ * ni mutación. Si el control no está, devuelve `false` y el motor falla nombrando la condición en
+ * vez de fingir que la alcanzó.
  */
 export function performTourAction(action: SafeStepAction): boolean {
   switch (action) {
@@ -94,7 +96,25 @@ export function performTourAction(action: SafeStepAction): boolean {
       select.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
     }
+    case 'open-rule-editor':
+    case 'close-rule-editor': {
+      // La vista de Reglas escucha esta orden y abre o cierra su diálogo: el motor no importa
+      // ninguna pantalla ni escribe nada. Sin oyente, la acción no cambia el estado.
+      const detail = { action };
+      const before = document.querySelectorAll('[data-tour-id="rule-editor"]').length;
+      window.dispatchEvent(new CustomEvent(TOUR_ACTION_EVENT, { detail }));
+      const after = document.querySelectorAll('[data-tour-id="rule-editor"]').length;
+      return before !== after;
+    }
   }
+}
+
+/** Nombre del evento con el que el motor pide un cambio de estado de vista a la pantalla. */
+export const TOUR_ACTION_EVENT = 'aigate:tour-action';
+
+/** Acción que pide el motor, para la pantalla que la ejecuta (`event.detail.action`). */
+export interface TourActionDetail {
+  readonly action: 'open-rule-editor' | 'close-rule-editor';
 }
 
 /** Tamaño del viewport de layout (`innerWidth/innerHeight`, sin barras de scroll). */

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { TOUR_ANCHORS, TOUR_ANCHOR_IDS } from '../src/features/tours';
-import { DECISIONS, MONITOR, renderApp, stubApi } from './support';
+import { DECISIONS, MONITOR, jsonResponse, renderApp, stubApi } from './support';
 
 /**
  * Contrato de anclajes del shell con el motor de tutoriales.
@@ -51,6 +51,7 @@ const ROUTES: readonly RouteContract[] = [
       'rules-chips',
       'page-hero',
       'tour-help',
+      'rules-metrics',
       'rules-tabs',
       'rules-filters',
       'rules-table',
@@ -92,6 +93,14 @@ const CONDITIONAL_VERIFIED = [
   'replay-panel',
   'replay-controls',
   'history-table',
+  'rules-selection',
+  'rules-edit-trigger',
+  'rules-toggle-trigger',
+  'rule-editor',
+  'rule-editor-kind',
+  'rule-editor-scope',
+  'rule-editor-selectors',
+  'rule-editor-submit',
 ] as const;
 
 /** 30 eventos: más de una página con PAGE_SIZE = 25, para que el paginador exista de verdad. */
@@ -166,6 +175,53 @@ describe('inventario de anclajes del shell', () => {
     await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'lab-agent-18080-1');
     await waitFor(() => expect(anchors('detail-panel')).toHaveLength(1), { timeout: 5000 });
   });
+
+  it('los anclajes condicionales de Reglas aparecen cuando el estado los trae', async () => {
+    const user = userEvent.setup();
+    // Un alta que el almacén rechaza por concurrencia: es el estado que publica el conflicto.
+    stubApi({
+      '/api/v1/rules': {
+        respond: () =>
+          jsonResponse(
+            { error: { code: 'revision_conflict', message: 'borrador en versión 9' } },
+            409,
+          ),
+      },
+    });
+    renderApp(['/reglas']);
+    await screen.findByText('Reglas y revisiones');
+
+    for (const id of ['rules-selection', 'rules-edit-trigger', 'rules-toggle-trigger']) {
+      await waitFor(() => expect(anchors(id), `falta el anclaje «${id}»`).toHaveLength(1), {
+        timeout: 5000,
+      });
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Nueva regla' }));
+    for (const id of [
+      'rule-editor',
+      'rule-editor-kind',
+      'rule-editor-scope',
+      'rule-editor-selectors',
+      'rule-editor-submit',
+    ]) {
+      await waitFor(() => expect(anchors(id), `falta el anclaje «${id}»`).toHaveLength(1), {
+        timeout: 5000,
+      });
+    }
+
+    await user.type(screen.getByLabelText('Identificador estable'), 'blk-conflicto');
+    await user.click(screen.getByRole('button', { name: 'Añadir al borrador' }));
+    // El diálogo de conflicto no publica anclaje (su paso está pendiente: exige un 409 real); lo
+    // que sí se comprueba es que el 409 abre el diálogo con su nombre accesible.
+    await waitFor(
+      () =>
+        expect(screen.getByRole('dialog', { name: 'Conflicto de edición' })).toBeInTheDocument(),
+      { timeout: 5000 },
+    );
+    // Abrir el editor y provocar el 409 encadena varias lecturas; el plazo se declara aquí y los
+    // asertos no cambian.
+  }, 20_000);
 
   it('los anclajes condicionales declaran cuándo existen', () => {
     const conditional = TOUR_ANCHORS.filter((anchor) => anchor.state === 'conditional');

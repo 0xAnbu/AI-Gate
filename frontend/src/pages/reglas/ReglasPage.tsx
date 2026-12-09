@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { refreshHelperStatus } from '../../api/enforcement';
@@ -7,6 +7,7 @@ import { ApiError } from '../../api/errors';
 import {
   createRule,
   deleteRule,
+  fetchDraft,
   restoreRevision,
   saveRevision,
   setRuleEnabled,
@@ -19,7 +20,6 @@ import { RULES_TABS, paramForTab, tabFromParam } from '../../app/navigation';
 import { Button } from '../../components/ui/Button/Button';
 import { Callout } from '../../components/ui/Callout/Callout';
 import { Chip } from '../../components/ui/Chip/Chip';
-import { Panel } from '../../components/ui/Panel/Panel';
 import { LoadingState } from '../../components/ui/States/States';
 import { Tabs } from '../../components/ui/Tabs/Tabs';
 import { MetricsStrip, type MetricCard } from '../../components/shell/MetricsStrip/MetricsStrip';
@@ -38,12 +38,19 @@ import {
   useValidation,
 } from '../../hooks/useRules';
 import { useMonitor, useSources } from '../../hooks/useTraffic';
+import { TOUR_ACTION_EVENT, type TourActionDetail } from '../../features/tours/targets';
 import { diffSummary, enabledCounts, shortDigest } from '../../presentation/rules';
 import { pickSource } from '../../presentation/source';
 import { ApplyTab } from './ApplyTab';
 import { DraftTab } from './DraftTab';
 import { HistoryTab } from './HistoryTab';
-import { DeleteRuleDialog, RestoreRevisionDialog, SaveRevisionDialog } from './RuleDialogs';
+import {
+  ConflictDialog,
+  DeleteRuleDialog,
+  RestoreRevisionDialog,
+  SaveRevisionDialog,
+  type ConflictState,
+} from './RuleDialogs';
 import { RuleEditorDialog } from './RuleEditorDialog';
 import { SimulationTab } from './SimulationTab';
 import styles from './ReglasPage.module.css';
@@ -94,8 +101,23 @@ export function ReglasPage() {
     diff !== null && diff.added.length + diff.removed.length + diff.changed.length > 0;
 
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
+
+  useEffect(() => {
+    /**
+     * Un paso del tutorial pide abrir o cerrar el editor (el `prepare`/`cleanup` del baseline).
+     * Es estado de vista: no crea nada, y el alta solo ocurre si el operador pulsa «Añadir al
+     * borrador». La orden del motor nunca escribe en el almacén.
+     */
+    function onTourAction(event: Event): void {
+      const detail = (event as CustomEvent<TourActionDetail>).detail;
+      if (detail.action === 'open-rule-editor') setDialog({ kind: 'add' });
+      else if (detail.action === 'close-rule-editor') setDialog({ kind: 'none' });
+    }
+    window.addEventListener(TOUR_ACTION_EVENT, onTourAction);
+    return () => window.removeEventListener(TOUR_ACTION_EVENT, onTourAction);
+  }, []);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [conflict, setConflict] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<ConflictState | null>(null);
   // Como el baseline: se compara desde la revisión publicada más reciente (`index=min(1, len)`).
   const [oldRef, setOldRef] = useState('');
   const [newRef, setNewRef] = useState('draft');
@@ -152,13 +174,55 @@ export function ReglasPage() {
     void queryClient.invalidateQueries({ queryKey: ['rules', 'validation'] });
   }
 
-  function report(error: unknown, fallback: string): void {
+  function report(error: unknown, fallback: string, conflict?: ConflictState): void {
     if (error instanceof ApiError) {
-      if (error.code === 'revision_conflict') setConflict(error.message);
+      // Un 409 no es un fallo del operador: el cambio se conserva y se le ofrece reaplicarlo.
+      if (conflict !== undefined && error.code === 'revision_conflict') {
+        setConflict(conflict);
+        setNotice({
+          tone: 'warn',
+          text: 'Otro escritor cambió el borrador: tu cambio se conserva abajo.',
+        });
+        // El diálogo de conflicto nombra la versión vigente: hay que releerla del almacén, no
+        // ofrecer el reintento con la versión obsoleta que provocó el rechazo.
+        refreshRules();
+        return;
+      }
       setNotice({ tone: 'fail', text: error.message });
     } else {
       setNotice({ tone: 'fail', text: fallback });
     }
+  }
+
+  /**
+   * Reaplica un cambio que quedó en conflicto, solo cuando el operador lo confirma.
+   *
+   * La versión con la que se reintenta se lee del almacén **en este momento**, no de la que tenía
+   * la vista al abrir el diálogo: reintentar con la versión que ya provocó el 409 volvería a
+   * fallar, y la confirmación del operador merece la versión vigente.
+   */
+  async function reapply(conflict: ConflictState): Promise<void> {
+    if (draft === null) return;
+    const latest = await fetchDraft();
+    if (conflict.op === 'add' || conflict.op === 'update') {
+      const options = {
+        expectedVersion: latest.version,
+        acknowledgeEmptySelector: conflict.acknowledge,
+      };
+      const exists = latest.rules.some((rule) => rule.id === conflict.rule.id);
+      if (exists) await updateRule(conflict.rule.id, conflict.rule, options);
+      else await createRule(conflict.rule, options);
+    } else if (conflict.op === 'delete') {
+      await deleteRule(conflict.ruleId, latest.version);
+    } else if (conflict.op === 'enable') {
+      await setRuleEnabled(conflict.ruleId, conflict.enabled, latest.version);
+    } else if (conflict.op === 'save') {
+      await saveRevision(conflict.text, latest.head, latest.version);
+    } else if (conflict.op === 'restore') {
+      await restoreRevision(conflict.revision, latest.head, latest.version);
+    }
+    refreshRules();
+    setNotice({ tone: 'ok', text: 'Cambio aplicado conscientemente sobre la versión actual.' });
   }
 
   const submitRule = useMutation({
@@ -245,7 +309,14 @@ export function ReglasPage() {
     }
     if (draft === null) return <LoadingState label="Consultando el borrador…" />;
     if (schemaQuery.data === undefined) {
-      return <LoadingState label="Consultando el esquema de reglas…" />;
+      return schemaQuery.isError ? (
+        <Callout tone="fail" role="alert">
+          No se pudo leer el esquema de reglas del dominio: el editor no puede ofrecer tipos ni
+          acciones sin él.
+        </Callout>
+      ) : (
+        <LoadingState label="Consultando el esquema de reglas…" />
+      );
     }
     if (tab === 'Borrador y reglas') {
       return (
@@ -271,7 +342,13 @@ export function ReglasPage() {
                 });
               })
               .catch((error: unknown) =>
-                report(error, 'No se pudo cambiar el estado de la regla.'),
+                report(error, 'No se pudo cambiar el estado de la regla.', {
+                  op: 'enable',
+                  ruleId: rule.id,
+                  enabled: !rule.enabled,
+                  seenVersion: draft.version,
+                  message: error instanceof ApiError ? error.message : 'conflicto de versión',
+                }),
               );
           }}
           busy={submitRule.isPending}
@@ -383,26 +460,11 @@ export function ReglasPage() {
           </div>
         }
       />
-      <MetricsStrip cards={metricCards} />
+      <MetricsStrip cards={metricCards} tourId="rules-metrics" />
       {notice === null ? null : (
         <Callout tone={notice.tone} role={notice.tone === 'fail' ? 'alert' : 'status'}>
           {notice.text}
         </Callout>
-      )}
-      {conflict === null ? null : (
-        <Panel
-          title="Conflicto de edición"
-          subtitle="Tu cambio se conserva; nada se sobrescribió"
-          variant="policy"
-          testId="panel-policy-conflict"
-        >
-          <Callout tone="warn">
-            {`${conflict}. Viste la versión ${draft?.version ?? '—'} del borrador; el almacén ya está en otra versión (base ${draft?.base ?? 'vacía'}). Revisa la tabla y repite la operación sobre la versión actual.`}
-          </Callout>
-          <Button onClick={() => setConflict(null)} testId="conflict-drop">
-            Descartar el aviso y seguir con la versión actual
-          </Button>
-        </Panel>
       )}
       <Tabs
         items={RULES_TABS}
@@ -434,9 +496,31 @@ export function ReglasPage() {
             }
           }
           onClose={close}
-          onSubmit={(input, acknowledge) =>
-            submitRule.mutateAsync({ input, acknowledge }).then(() => undefined)
-          }
+          onSubmit={async (input, acknowledge) => {
+            try {
+              await submitRule.mutateAsync({ input, acknowledge });
+            } catch (error: unknown) {
+              if (
+                error instanceof ApiError &&
+                error.code === 'revision_conflict' &&
+                draft !== null
+              ) {
+                setConflict({
+                  op: dialog.kind === 'edit' ? 'update' : 'add',
+                  rule: input,
+                  acknowledge,
+                  seenVersion: draft.version,
+                  message: error.message,
+                });
+                setNotice({
+                  tone: 'warn',
+                  text: 'Otro escritor cambió el borrador: tu regla se conserva justo aquí.',
+                });
+                refreshRules();
+              }
+              throw error;
+            }
+          }}
         />
       ) : null}
       {dialog.kind === 'delete' ? (
@@ -449,10 +533,22 @@ export function ReglasPage() {
               return Promise.reject(
                 new ApiError({ code: 'draft_missing', message: 'Sin borrador.' }, 0),
               );
-            return deleteRule(dialog.rule.id, draft.version).then(() => {
-              refreshRules();
-              setNotice({ tone: 'ok', text: `Regla ${dialog.rule.id} eliminada del borrador.` });
-            });
+            const ruleId = dialog.rule.id;
+            return deleteRule(ruleId, draft.version).then(
+              () => {
+                refreshRules();
+                setNotice({ tone: 'ok', text: `Regla ${ruleId} eliminada del borrador.` });
+              },
+              (error: unknown) => {
+                report(error, 'No se pudo eliminar la regla.', {
+                  op: 'delete',
+                  ruleId,
+                  seenVersion: draft.version,
+                  message: error instanceof ApiError ? error.message : 'conflicto de versión',
+                });
+                throw error;
+              },
+            );
           }}
         />
       ) : null}
@@ -467,16 +563,35 @@ export function ReglasPage() {
               return Promise.reject(
                 new ApiError({ code: 'draft_missing', message: 'Sin borrador.' }, 0),
               );
-            return saveRevision(message, draft.base, draft.version).then((saved) => {
-              refreshRules();
-              setNotice({
-                tone: 'ok',
-                text: `Revisión ${saved.revision.id} guardada; sin efecto de red.`,
-              });
-            });
+            return saveRevision(message, draft.head, draft.version).then(
+              (saved) => {
+                refreshRules();
+                setNotice({
+                  tone: 'ok',
+                  text: `Revisión ${saved.revision.id} guardada; sin efecto de red.`,
+                });
+              },
+              (error: unknown) => {
+                report(error, 'No se guardó la revisión.', {
+                  op: 'save',
+                  text: message,
+                  seenVersion: draft.version,
+                  message: error instanceof ApiError ? error.message : 'conflicto de versión',
+                });
+                throw error;
+              },
+            );
           }}
         />
       ) : null}
+      {conflict === null || draft === null ? null : (
+        <ConflictDialog
+          conflict={conflict}
+          draft={draft}
+          onClose={() => setConflict(null)}
+          onReapply={() => reapply(conflict)}
+        />
+      )}
       {dialog.kind === 'restore' ? (
         <RestoreRevisionDialog
           revision={dialog.revision}
@@ -492,13 +607,25 @@ export function ReglasPage() {
               return Promise.reject(
                 new ApiError({ code: 'draft_missing', message: 'Sin borrador.' }, 0),
               );
-            return restoreRevision(dialog.revision, draft.head, draft.version).then((restored) => {
-              refreshRules();
-              setNotice({
-                tone: 'ok',
-                text: `${restored.revision.id} publicada con las reglas de ${dialog.revision}.`,
-              });
-            });
+            const revision = dialog.revision;
+            return restoreRevision(revision, draft.head, draft.version).then(
+              (restored) => {
+                refreshRules();
+                setNotice({
+                  tone: 'ok',
+                  text: `${restored.revision.id} publicada con las reglas de ${revision}.`,
+                });
+              },
+              (error: unknown) => {
+                report(error, 'No se restauró la revisión.', {
+                  op: 'restore',
+                  revision,
+                  seenVersion: draft.version,
+                  message: error instanceof ApiError ? error.message : 'conflicto de versión',
+                });
+                throw error;
+              },
+            );
           }}
         />
       ) : null}

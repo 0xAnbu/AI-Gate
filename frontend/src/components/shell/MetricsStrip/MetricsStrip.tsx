@@ -12,6 +12,8 @@ export interface MetricCard {
 
 export interface MetricsStripProps {
   readonly cards: readonly MetricCard[];
+  /** Anclaje del tutorial; cada vista publica el suyo (`metrics-strip`, `rules-metrics`). */
+  readonly tourId?: string;
 }
 
 /**
@@ -21,9 +23,9 @@ export interface MetricsStripProps {
  * segunda va volteada en horizontal), cifra de 37 px con tinta recortada sobre la textura y nota
  * de alcance al pie. La cifra solo se dibuja cuando hay cálculo real: no hay tarjeta con guiones.
  */
-export function MetricsStrip({ cards }: MetricsStripProps) {
+export function MetricsStrip({ cards, tourId = 'metrics-strip' }: MetricsStripProps) {
   return (
-    <section className={styles.metrics} aria-label="Resumen" data-tour-id="metrics-strip">
+    <section className={styles.metrics} aria-label="Resumen" data-tour-id={tourId}>
       {cards.map((card) => (
         <article key={card.label} className={styles.metric}>
           <div className={styles.top}>

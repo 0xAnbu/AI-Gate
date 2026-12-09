@@ -48,62 +48,17 @@ export interface PendingStep {
    * `missing-anchor` = la funcionalidad está migrada y solo falta el anclaje.
    * `missing-feature` = la funcionalidad aún no está migrada (el anclaje sin ella sería un
    * elemento ficticio).
-   * `missing-await` = el paso espera a que el operador haga algo y el motor no tiene ese estado.
+   * `missing-await` = el paso espera a que se abra un diálogo que el motor abre con una acción
+   * segura (`open-rule-editor`).
+   * `missing-state` = el elemento solo existe después de una operación que el motor no ejecuta
+   * (un conflicto 409 real): el paso espera a que el operador lo tenga delante.
    */
-  readonly blocker: 'missing-anchor' | 'missing-feature' | 'missing-await';
+  readonly blocker: 'missing-anchor' | 'missing-feature' | 'missing-await' | 'missing-state';
   readonly covers: readonly string[];
 }
 
 /** Los pasos pendientes, uno por paso del baseline que no puede ejecutarse hoy. */
 export const PENDING_STEPS: readonly PendingStep[] = [
-  {
-    tourId: 'seccion-reglas-borrador',
-    stepId: 'r-metrics',
-    title: 'Qué hay y qué está pendiente',
-    section: 'Reglas · cabecera',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['metrics-reglas'],
-    anchorsToAdd: ['rules-metrics'],
-    blocker: 'missing-anchor',
-    covers: ['r-metrics'],
-  },
-  {
-    tourId: 'seccion-reglas-borrador',
-    stepId: 'r-selected',
-    title: 'Elegir la regla de trabajo',
-    section: 'Reglas · borrador',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['rules-selected'],
-    anchorsToAdd: ['rules-selection'],
-    blocker: 'missing-anchor',
-    covers: ['r-selected'],
-  },
-  {
-    tourId: 'seccion-reglas-borrador',
-    stepId: 'r-edit',
-    title: 'Editar',
-    section: 'Reglas · borrador',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['rule-edit'],
-    anchorsToAdd: ['rules-edit-trigger'],
-    blocker: 'missing-anchor',
-    covers: ['r-edit'],
-  },
-  {
-    tourId: 'seccion-reglas-borrador',
-    stepId: 'r-toggle-delete',
-    title: 'Habilitar y eliminar',
-    section: 'Reglas · borrador',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['rule-toggle'],
-    anchorsToAdd: ['rules-toggle-trigger'],
-    blocker: 'missing-anchor',
-    covers: ['r-toggle', 'r-delete', 'd-delete'],
-  },
   {
     tourId: 'seccion-reglas-borrador',
     stepId: 'r-conflict',
@@ -113,56 +68,10 @@ export const PENDING_STEPS: readonly PendingStep[] = [
     owner: 'T08',
     baselineTargets: ['conflict'],
     anchorsToAdd: ['rules-conflict'],
-    blocker: 'missing-anchor',
+    // El aviso solo existe después de un 409 real: el motor de tutoriales no ejecuta mutaciones,
+    // así que no puede provocarlo. El paso espera a que el operador lo tenga delante.
+    blocker: 'missing-state',
     covers: ['r-conflict'],
-  },
-  {
-    tourId: 'seccion-reglas-borrador',
-    stepId: 'e-open',
-    title: 'El editor, por dentro',
-    section: 'Editor de regla',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['dialog'],
-    anchorsToAdd: ['rule-editor'],
-    blocker: 'missing-await',
-    covers: ['e-kind', 'e-id', 'e-action'],
-  },
-  {
-    tourId: 'seccion-reglas-borrador',
-    stepId: 'e-scope',
-    title: 'Ámbito, prioridad y motivo',
-    section: 'Editor de regla',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['ed-scope'],
-    anchorsToAdd: ['rule-editor-scope'],
-    blocker: 'missing-anchor',
-    covers: ['e-scope', 'e-priority', 'e-enabled', 'e-reason'],
-  },
-  {
-    tourId: 'seccion-reglas-borrador',
-    stepId: 'e-selectors',
-    title: 'Selectores: cuanto más precisos, mejor',
-    section: 'Editor de regla',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['ed-dst'],
-    anchorsToAdd: ['rule-editor-selectors'],
-    blocker: 'missing-anchor',
-    covers: ['e-dst', 'e-protocol', 'e-domain', 'e-ml', 'e-ack'],
-  },
-  {
-    tourId: 'seccion-reglas-borrador',
-    stepId: 'e-submit',
-    title: 'Añadir al borrador',
-    section: 'Editor de regla',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['ed-submit'],
-    anchorsToAdd: ['rule-editor-submit'],
-    blocker: 'missing-anchor',
-    covers: ['e-submit', 'd-save'],
   },
   {
     tourId: 'seccion-reglas-simulacion',
@@ -357,54 +266,6 @@ export const PENDING_STEPS: readonly PendingStep[] = [
     covers: ['h-recoveries'],
   },
   {
-    tourId: 'flujo-crear-regla',
-    stepId: 'fc-nueva',
-    title: '2 · Pulsa «Nueva regla»',
-    section: 'Flujo · reglas',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['new-rule'],
-    anchorsToAdd: ['rule-editor'],
-    blocker: 'missing-await',
-    covers: [],
-  },
-  {
-    tourId: 'flujo-crear-regla',
-    stepId: 'fc-tipo',
-    title: '3 · Tipo y ámbito',
-    section: 'Flujo · reglas',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['ed-kind'],
-    anchorsToAdd: ['rule-editor-kind'],
-    blocker: 'missing-anchor',
-    covers: [],
-  },
-  {
-    tourId: 'flujo-crear-regla',
-    stepId: 'fc-selectores',
-    title: '4 · Selectores y motivo',
-    section: 'Flujo · reglas',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['ed-dst'],
-    anchorsToAdd: ['rule-editor-selectors'],
-    blocker: 'missing-anchor',
-    covers: [],
-  },
-  {
-    tourId: 'flujo-crear-regla',
-    stepId: 'fc-guardar-borrador',
-    title: '5 · Añade al borrador',
-    section: 'Flujo · reglas',
-    view: 'reglas',
-    owner: 'T08',
-    baselineTargets: ['ed-submit'],
-    anchorsToAdd: ['rule-editor-submit'],
-    blocker: 'missing-anchor',
-    covers: [],
-  },
-  {
     tourId: 'flujo-simular',
     stepId: 'fs-lee',
     title: '4 · Lee el impacto',
@@ -481,108 +342,8 @@ export const PENDING_STEPS: readonly PendingStep[] = [
 /** Funcionalidades del inventario que solo explican pasos pendientes. */
 export const PENDING_FEATURES: readonly TourFeature[] = [
   {
-    id: 'r-metrics',
-    label: 'Tarjetas de borrador y revisión',
-    view: 'reglas',
-  },
-  {
-    id: 'r-selected',
-    label: 'Selección de regla',
-    view: 'reglas',
-  },
-  {
-    id: 'r-edit',
-    label: 'Editar regla',
-    view: 'reglas',
-  },
-  {
-    id: 'r-toggle',
-    label: 'Habilitar o deshabilitar regla',
-    view: 'reglas',
-  },
-  {
-    id: 'r-delete',
-    label: 'Eliminar regla',
-    view: 'reglas',
-  },
-  {
     id: 'r-conflict',
     label: 'Aviso y resolución de conflicto',
-    view: 'reglas',
-  },
-  {
-    id: 'e-kind',
-    label: 'Tipo de regla',
-    view: 'reglas',
-  },
-  {
-    id: 'e-id',
-    label: 'Identificador estable',
-    view: 'reglas',
-  },
-  {
-    id: 'e-action',
-    label: 'Acción de la regla',
-    view: 'reglas',
-  },
-  {
-    id: 'e-scope',
-    label: 'Ámbito de aplicación',
-    view: 'reglas',
-  },
-  {
-    id: 'e-priority',
-    label: 'Prioridad',
-    view: 'reglas',
-  },
-  {
-    id: 'e-enabled',
-    label: 'Regla habilitada',
-    view: 'reglas',
-  },
-  {
-    id: 'e-reason',
-    label: 'Motivo',
-    view: 'reglas',
-  },
-  {
-    id: 'e-dst',
-    label: 'Destino IP/CIDR y puertos',
-    view: 'reglas',
-  },
-  {
-    id: 'e-protocol',
-    label: 'Protocolo y dirección',
-    view: 'reglas',
-  },
-  {
-    id: 'e-domain',
-    label: 'Dominio/SNI y categoría',
-    view: 'reglas',
-  },
-  {
-    id: 'e-ml',
-    label: 'Umbral ML de la regla',
-    view: 'reglas',
-  },
-  {
-    id: 'e-ack',
-    label: 'Confirmación de regla sin selectores',
-    view: 'reglas',
-  },
-  {
-    id: 'e-submit',
-    label: 'Añadir o guardar en el borrador',
-    view: 'reglas',
-  },
-  {
-    id: 'd-delete',
-    label: 'Confirmar borrado de regla',
-    view: 'reglas',
-  },
-  {
-    id: 'd-save',
-    label: 'Guardar revisión con mensaje',
     view: 'reglas',
   },
   {
@@ -729,34 +490,34 @@ export const BASELINE_TARGETS: readonly BaselineTarget[] = [
   { id: 'context', anchor: 'execution-panel', owner: null },
   { id: 'help', anchor: 'tour-help', owner: null },
   { id: 'hero-reglas', anchor: 'page-hero', owner: null },
-  { id: 'metrics-reglas', anchor: 'rules-metrics', owner: 'T08' },
+  { id: 'metrics-reglas', anchor: 'rules-metrics', owner: null },
   { id: 'new-rule', anchor: 'rule-editor-trigger', owner: null },
   { id: 'save-rev', anchor: 'save-revision-trigger', owner: null },
   { id: 'tabs', anchor: 'rules-tabs', owner: null },
   { id: 'rules-panel', anchor: 'rules-table', owner: null },
   { id: 'rules-query', anchor: 'rules-filters', owner: null },
   { id: 'rules-kinds', anchor: 'rules-filters', owner: null },
-  { id: 'rules-selected', anchor: 'rules-selection', owner: 'T08' },
-  { id: 'rule-edit', anchor: 'rules-edit-trigger', owner: 'T08' },
-  { id: 'rule-toggle', anchor: 'rules-toggle-trigger', owner: 'T08' },
+  { id: 'rules-selected', anchor: 'rules-selection', owner: null },
+  { id: 'rule-edit', anchor: 'rules-edit-trigger', owner: null },
+  { id: 'rule-toggle', anchor: 'rules-toggle-trigger', owner: null },
   { id: 'rule-delete', anchor: 'rules-delete-trigger', owner: 'T08' },
   { id: 'revisions', anchor: 'revisions-panel', owner: null },
   { id: 'validation', anchor: 'validation-panel', owner: null },
   { id: 'conflict', anchor: 'rules-conflict', owner: 'T08' },
-  { id: 'dialog', anchor: 'rule-editor', owner: 'T08' },
-  { id: 'ed-kind', anchor: 'rule-editor-kind', owner: 'T08' },
+  { id: 'dialog', anchor: 'rule-editor', owner: null },
+  { id: 'ed-kind', anchor: 'rule-editor-kind', owner: null },
   { id: 'ed-id', anchor: 'rule-editor-id', owner: 'T08' },
   { id: 'ed-action', anchor: 'rule-editor-action', owner: 'T08' },
-  { id: 'ed-scope', anchor: 'rule-editor-scope', owner: 'T08' },
+  { id: 'ed-scope', anchor: 'rule-editor-scope', owner: null },
   { id: 'ed-priority', anchor: 'rule-editor-priority', owner: 'T08' },
   { id: 'ed-enabled', anchor: 'rule-editor-enabled', owner: 'T08' },
   { id: 'ed-reason', anchor: 'rule-editor-reason', owner: 'T08' },
-  { id: 'ed-dst', anchor: 'rule-editor-selectors', owner: 'T08' },
+  { id: 'ed-dst', anchor: 'rule-editor-selectors', owner: null },
   { id: 'ed-protocol', anchor: 'rule-editor-protocol', owner: 'T08' },
   { id: 'ed-domain', anchor: 'rule-editor-domain', owner: 'T08' },
   { id: 'ed-ml', anchor: 'rule-editor-ml', owner: 'T08' },
   { id: 'ed-ack', anchor: 'rule-editor-ack', owner: 'T08' },
-  { id: 'ed-submit', anchor: 'rule-editor-submit', owner: 'T08' },
+  { id: 'ed-submit', anchor: 'rule-editor-submit', owner: null },
   { id: 'del-confirm', anchor: 'rules-delete-confirm', owner: 'T08' },
   { id: 'save-msg', anchor: 'rules-save-dialog', owner: 'T08' },
   { id: 'save-confirm', anchor: 'rules-save-confirm', owner: 'T08' },
@@ -1078,48 +839,18 @@ export interface PendingAnchor {
  */
 export const PENDING_ANCHORS: readonly PendingAnchor[] = [
   {
-    anchor: 'rules-metrics',
+    anchor: 'rules-conflict',
     owner: 'T08',
     reason:
-      'La tira de métricas de Reglas se pinta sin `data-tour-id`; hoy el único anclaje de la cabecera son los chips (`rules-chips`).',
-  },
-  {
-    anchor: 'rules-selection',
-    owner: 'T08',
-    reason:
-      'El selector de la regla de trabajo vive bajo la tabla del borrador, fuera de `rules-table`.',
-  },
-  {
-    anchor: 'rules-edit-trigger',
-    owner: 'T08',
-    reason: 'El botón «Editar» de la regla seleccionada no está anclado.',
-  },
-  {
-    anchor: 'rules-toggle-trigger',
-    owner: 'T08',
-    reason: 'El botón «Habilitar/Deshabilitar» de la regla seleccionada no está anclado.',
+      'El diálogo de conflicto solo existe tras un 409 real; el paso espera a que el operador lo tenga delante.',
   },
   {
     anchor: 'rules-delete-trigger',
     owner: 'T08',
     reason: 'El botón «Eliminar» de la regla seleccionada no está anclado.',
   },
-  {
-    anchor: 'rules-conflict',
-    owner: 'T08',
-    reason:
-      'El panel de conflicto de guardado existe (`panel-policy-conflict`) pero solo aparece en un estado de carrera: necesita anclaje condicional.',
-  },
-  {
-    anchor: 'rule-editor',
-    owner: 'T08',
-    reason:
-      'El diálogo del editor existe (`rule-editor`) pero no está anclado y el motor no puede abrirlo: el paso necesita el estado «espera a que el operador abra el editor» que el baseline tenía (`await`).',
-  },
-  { anchor: 'rule-editor-kind', owner: 'T08', reason: 'Campo del editor abierto: sin anclaje.' },
   { anchor: 'rule-editor-id', owner: 'T08', reason: 'Campo del editor abierto: sin anclaje.' },
   { anchor: 'rule-editor-action', owner: 'T08', reason: 'Campo del editor abierto: sin anclaje.' },
-  { anchor: 'rule-editor-scope', owner: 'T08', reason: 'Campo del editor abierto: sin anclaje.' },
   {
     anchor: 'rule-editor-priority',
     owner: 'T08',
@@ -1127,11 +858,6 @@ export const PENDING_ANCHORS: readonly PendingAnchor[] = [
   },
   { anchor: 'rule-editor-enabled', owner: 'T08', reason: 'Campo del editor abierto: sin anclaje.' },
   { anchor: 'rule-editor-reason', owner: 'T08', reason: 'Campo del editor abierto: sin anclaje.' },
-  {
-    anchor: 'rule-editor-selectors',
-    owner: 'T08',
-    reason: 'Selectores del editor abierto: sin anclaje.',
-  },
   {
     anchor: 'rule-editor-protocol',
     owner: 'T08',
@@ -1144,7 +870,6 @@ export const PENDING_ANCHORS: readonly PendingAnchor[] = [
     owner: 'T08',
     reason: 'Confirmación del editor abierto: sin anclaje.',
   },
-  { anchor: 'rule-editor-submit', owner: 'T08', reason: 'Botón del editor abierto: sin anclaje.' },
   {
     anchor: 'rules-delete-confirm',
     owner: 'T08',
