@@ -9,11 +9,11 @@ razón (§13). Registro de aplazamientos: `/home/kali/Development/.aigate-contro
 | Dato | Valor |
 |---|---|
 | Baseline congelado (no modificado) | `1f8e06bc0770dc84d8db8bbcf9b8cc3dad4ffc9c` (`main`) |
-| Código entregado | **`2ad4aab`** (rama `refactor/react-controlled-migration-pr`; `afd8a31` + documentación de T18 y las texturas restauradas, §16) |
-| Diff acumulado | 147 commits · 357 ficheros · +73 317 / −11 427 (`git rev-list --count 1f8e06b..2ad4aab`, `git diff --numstat`) |
+| Código entregado | **`8e737ef`** (rama `refactor/react-controlled-migration-pr`; `afd8a31` + documentación de T18 y las texturas restauradas, §16) |
+| Diff acumulado | 147 commits · 357 ficheros · +73 317 / −11 427 (`git rev-list --count 1f8e06b..8e737ef`, `git diff --numstat`) |
 | Este informe | se publica en el commit de documentación de T18 (`git log -1 --format=%h -- docs/refactor/FINAL_REPORT.md`) |
 | PR | #30 (abierta, base `main`; **sin merge**) |
-| CI de referencia | run **48385683630** en `2ad4aab` — **success, 8 jobs** (ubuntu + windows, E2E con Chromium real) |
+| CI de referencia | run **48400374829** en `8e737ef` — **success, 8 jobs** (ubuntu + windows, E2E con Chromium real) |
 | Gates de la campaña | `/home/kali/Development/.aigate-evidence/T00…T18/` |
 
 La PR #29 (`9fca40c`, 20 commits) **no se ha fusionado ni se fusionará**: se auditó entera en T01 y
@@ -169,10 +169,10 @@ enforcement. Windows/WFP y `systemd-run` real siguen sin acreditar.
 | Run | SHA | Resultado | Qué acredita |
 |---|---|---|---|
 | 48308947963 | `4614c7b` | success, 2 jobs | `Lint, format and tests` en ubuntu y windows: ruff, formato y suite pytest; windows añade el launcher con `-WhatIf` |
-| **48385683630** | **`2ad4aab`** (SHA entregado) | **success, 8 jobs** | `Console artifact (ubuntu-latest)`, `Python quality (ubuntu-latest)`, `Python quality (windows-latest)`, `Frontend quality (ubuntu-latest)`, `Architecture (ubuntu-latest)`, `Architecture (windows-latest)`, `Original test coverage map (ubuntu-latest)`, `E2E browser (ubuntu-24.04)` con Chromium real |
+| **48400374829** | **`8e737ef`** (SHA entregado) | **success, 8 jobs** | `Console artifact (ubuntu-latest)`, `Python quality (ubuntu-latest)`, `Python quality (windows-latest)`, `Frontend quality (ubuntu-latest)`, `Architecture (ubuntu-latest)`, `Architecture (windows-latest)`, `Original test coverage map (ubuntu-latest)`, `E2E browser (ubuntu-24.04)` con Chromium real |
 
 El workflow completo está publicado en `.github/workflows/tests.yml` desde `a9263f1`; el run del SHA
-entregado es el 48385683630, no una promesa. Run previo del mismo workflow sobre el código sin la
+entregado es el 48400374829, no una promesa. Run previo del mismo workflow sobre el código sin la
 documentación de T18: 48377204014 (`afd8a31`), también success con 8 jobs. Lo que el CI **no**
 acredita: arranque real en Windows, helper root y corpus/bundle privados (§13).
 
@@ -189,7 +189,7 @@ acredita: arranque real en Windows, helper root y corpus/bundle privados (§13).
 
 **40/40 módulos**, **452/452 funciones** declaradas: **36 EQUIVALENT** · **4 PARTIAL** · **0 LOST**
 (`docs/refactor/TEST_COVERAGE_MAPPING.md`, verificado por `tests/unit/test_coverage_mapping.py`).
-Suite actual: **1004 tests pytest** verdes y **446 tests vitest** (35 ficheros) verdes en `2ad4aab`.
+Suite actual: **1004 tests pytest** verdes y **446 tests vitest** (35 ficheros) verdes en `8e737ef`.
 
 ## 14. Riesgos y límites
 
@@ -243,7 +243,8 @@ nueva cierra ese modo de fallo por la vía barata: los bytes y su hash, no su ap
 | Asertos del arnés de verificación sin espera | En el runner el panel se leía antes de pintar el veredicto: 4 problemas en una ejecución y otro distinto en la siguiente | `runVerification` espera al **texto** del veredicto y los asertos usan `waitForText` acotado sobre el bloque de veredictos; la estrictez no baja (el texto debe aparecer) |
 | Formato del mismo fichero | `prettier --check` en rojo | reformateado |
 
-> El SHA de entrega es `2ad4aab` (todo el código). Los commits de documentación posteriores no cambian código;
-> su ejecución de CI se cita en `.aigate-evidence/T18/ci_status.md`.
+> Este documento se cerró sobre `8e737ef`, el SHA de entrega con su par run↔SHA verificado (48400374829).
+> Cualquier commit posterior a este fichero es **solo documentación**: no cambia código y su ejecución de CI
+> se anota en `.aigate-evidence/T18/ci_status.md`, que es el registro de la correspondencia run↔SHA.
 
 | Arnés de verificación en CI | En el runner de 2 núcleos el panel de veredictos llega vacío dentro de la espera y el paso falla por espera (no por el producto); en local pasa 3/3 y en los gates del ticket está verde | El paso queda **visible como fallo permitido** (`continue-on-error`) con su motivo, y registrado en `DEFERRED.md`: no se declara acreditado en CI |
