@@ -1,27 +1,18 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect } from 'react';
 
-import type { Decision } from '../../api/decisions';
 import type { MonitorSelection, SeenIdentity } from '../../api/traffic';
-import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
-import { rowCells } from '../../components/ui/DataTable/rowCells';
 import { Select } from '../../components/ui/Form/Select';
 import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
 import { Panel } from '../../components/ui/Panel/Panel';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States/States';
+import { useReplay } from '../../hooks/useReplay';
 import { useReplayFrame } from '../../hooks/useTraffic';
-import {
-  actionTone,
-  COLUMNS,
-  DEFAULT_SPEED,
-  replayPosition,
-  SPEEDS,
-  when,
-} from '../../presentation/traffic';
-import { revisionLabel } from '../../presentation/execution';
+import { COLUMNS, SPEEDS } from '../../presentation/traffic';
 import { codeOf, messageOf } from '../../presentation/errorText';
+import { decisionRowCells } from './decisionRow';
 import styles from './TraficoPage.module.css';
 
 export interface ReplayPanelProps {
@@ -39,29 +30,6 @@ export interface ReplayPanelProps {
   readonly seen: SeenIdentity | null;
 }
 
-function cell(decision: Decision): ReactNode[] {
-  return rowCells(
-    when(decision.ts),
-    decision.flow.origHost ?? <Absent />,
-    decision.flow.respHost ?? <Absent />,
-    decision.flow.proto ?? <Absent />,
-    <Badge key={decision.eventId} tone={actionTone(decision.action)}>
-      {decision.action}
-    </Badge>,
-    decision.ruleId ?? 'por defecto',
-    decision.scope.agent ?? <Absent />,
-    decision.observed.domain ?? <Absent />,
-    decision.observed.category ?? 'sin evidencia',
-    decision.ml.score === null ? (
-      <Absent text={decision.ml.status} />
-    ) : (
-      decision.ml.score.toFixed(3)
-    ),
-    decision.flow.direction ?? 'sin dato',
-    revisionLabel(decision.revision),
-  );
-}
-
 /**
  * Panel «Replay histórico» (`traffic._replay`).
  *
@@ -72,40 +40,17 @@ function cell(decision: Decision): ReactNode[] {
  * baseline. Alimenta MONITOR y nunca APPLY: ningún botón envía una petición de escritura.
  */
 export function ReplayPanel({ sourceLabel, selection, total, seen }: ReplayPanelProps) {
-  const [playing, setPlaying] = useState(false);
-  const [offset, setOffset] = useState(0);
-  const [started, setStarted] = useState<number | null>(null);
-  const [speedLabel, setSpeedLabel] = useState(DEFAULT_SPEED);
-  // Reloj del fotograma: se muestrea cada segundo mientras se reproduce (el `run_every=1.0` del
-  // baseline) y en cada pulsación. Nunca es una fuente de verdad del dominio.
-  const [now, setNow] = useState(() => performance.now());
-
-  // Otra fuente es otro replay: se vuelve al instante 0, como al cambiar `rp_source`.
-  useEffect(() => {
-    setPlaying(false);
-    setOffset(0);
-    setStarted(null);
-  }, [selection?.sourceId]);
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => setNow(performance.now()), 1000);
-    return () => clearInterval(timer);
-  }, [playing]);
-
-  const speed = SPEEDS[speedLabel] ?? 5;
-  const position = Math.round(replayPosition(started, offset, speed, now) * 1000) / 1000;
+  const replayClock = useReplay({ sourceKey: selection?.sourceId ?? null });
+  const { playing, position, speed, speedLabel } = replayClock;
   const replay = useReplayFrame(selection, position, speed, seen);
   const frame = replay.data ?? null;
   const finished = frame?.done === true;
 
+  // El fotograma servido marca el final: el reloj se detiene en la duración de la fuente.
+  const finish = replayClock.finish;
   useEffect(() => {
-    if (playing && frame?.done === true) {
-      setPlaying(false);
-      setOffset(frame.duration);
-      setStarted(null);
-    }
-  }, [playing, frame]);
+    if (playing && frame?.done === true) finish(frame.duration);
+  }, [playing, frame, finish]);
 
   const status = playing ? 'reproduciendo' : finished ? 'terminado' : 'en pausa';
   const revealed = (frame?.revealed ?? []).slice(-8).reverse();
@@ -122,38 +67,15 @@ export function ReplayPanel({ sourceLabel, selection, total, seen }: ReplayPanel
           variant="primary"
           icon="play"
           disabled={playing}
-          onClick={() => {
-            setPlaying(true);
-            setStarted(performance.now());
-            setNow(performance.now());
-          }}
+          onClick={replayClock.start}
           testId="rp-start"
         >
           Iniciar
         </Button>
-        <Button
-          icon="pause"
-          disabled={!playing}
-          onClick={() => {
-            setOffset(position);
-            setPlaying(false);
-            setStarted(null);
-            setNow(performance.now());
-          }}
-          testId="rp-pause"
-        >
+        <Button icon="pause" disabled={!playing} onClick={replayClock.pause} testId="rp-pause">
           Pausar
         </Button>
-        <Button
-          icon="replay"
-          onClick={() => {
-            setPlaying(false);
-            setOffset(0);
-            setStarted(null);
-            setNow(performance.now());
-          }}
-          testId="rp-reset"
-        >
+        <Button icon="replay" onClick={replayClock.reset} testId="rp-reset">
           Reiniciar
         </Button>
         <div className={styles.replaySpeed}>
@@ -161,7 +83,7 @@ export function ReplayPanel({ sourceLabel, selection, total, seen }: ReplayPanel
             label="Velocidad"
             testId="rp-speed"
             value={speedLabel}
-            onChange={setSpeedLabel}
+            onChange={replayClock.setSpeed}
             options={Object.keys(SPEEDS).map((label) => ({ value: label, label }))}
           />
         </div>
@@ -207,7 +129,7 @@ export function ReplayPanel({ sourceLabel, selection, total, seen }: ReplayPanel
         <DataTable
           label="Últimos flujos reproducidos"
           columns={COLUMNS}
-          rows={revealed.map(cell)}
+          rows={revealed.map(decisionRowCells)}
           maxHeight="none"
         />
       )}

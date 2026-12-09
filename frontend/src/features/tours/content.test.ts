@@ -135,10 +135,15 @@ describe('reconciliación pasos ejecutables + pendientes', () => {
       }
       if (step.blocker === 'missing-await') expect(step.anchorsToAdd).toContain('rule-editor');
     }
-    // Todos los dueños del reparto son tickets reales. T06 y T07 ya no tienen pasos aquí: T06
-    // publicó su único pendiente (`t-model`) al anclar el interruptor ML, y T07 el suyo (`t-time`)
-    // al anclar el control de intervalo temporal.
+    // Todos los dueños del reparto son tickets reales y ninguno de los que ya cerró su ámbito
+    // conserva pasos aquí. Propiedad resuelta (T07, `R-LOW-2` de la revisión de T06): el paso
+    // `t-time` y su anclaje `events-time-filter` pertenecen al ámbito de filtros, que es T07; T06
+    // los publicó al migrar el control y T07 ejecuta el paso y comprueba que el anclaje resuelve un
+    // elemento real. Por eso no queda ningún paso pendiente con dueño T06 ni T07, y se afirma aquí
+    // en vez de excluirlos de la comparación, que habría dado por bueno cualquier reparto nuevo.
     const owners = new Set(PENDING_STEPS.map((step) => step.owner));
+    expect(owners.has('T06')).toBe(false);
+    expect(owners.has('T07')).toBe(false);
     expect([...owners].toSorted()).toEqual(
       OWNERS.filter((owner) => owner !== 'T06' && owner !== 'T07'),
     );

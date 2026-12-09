@@ -2,6 +2,7 @@ import type { Decision } from '../../api/decisions';
 import type { MonitorSelection, SeenIdentity } from '../../api/traffic';
 import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
+import { Button } from '../../components/ui/Button/Button';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
 import { Expander } from '../../components/ui/Expander/Expander';
 import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
@@ -100,11 +101,27 @@ export function DetailPanel({ decision, selection, seen }: DetailPanelProps) {
             todavía se dice que se está consultando; si la lectura falla se declara con su código.
           */}
           {evidence.isError ? (
-            <ErrorState
-              title="No se pudo leer la evidencia del evento"
-              detail={messageOf(evidence.error)}
-              code={codeOf(evidence.error)}
-            />
+            <>
+              <ErrorState
+                title="No se pudo leer la evidencia del evento"
+                detail={messageOf(evidence.error)}
+                code={codeOf(evidence.error)}
+              />
+              {/*
+                Reintento **explícito**: la consola no repite lecturas a ciegas, pero un fallo
+                transitorio de esta lectura dejaría el detalle incompleto hasta volver a
+                inspeccionar el evento. El botón repite solo esta petición, con la misma selección
+                y el mismo evento.
+              */}
+              <Button
+                icon="refresh"
+                testId="evidence-retry"
+                disabled={evidence.isFetching}
+                onClick={() => void evidence.refetch()}
+              >
+                {evidence.isFetching ? 'Reintentando…' : 'Reintentar evidencia'}
+              </Button>
+            </>
           ) : evidence.data === undefined ? (
             <LoadingState label="Consultando la evidencia del evento…" />
           ) : evidence.data.classes.length === 0 ? (

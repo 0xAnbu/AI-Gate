@@ -8,19 +8,6 @@ export type HealthResponse = components['schemas']['HealthResponse'];
 export type CapabilityState = CapabilityItem['state'];
 
 /**
- * Los cinco estados del mandato (`aigate.application.capabilities.CAPABILITY_STATES`), en el orden
- * en que se publican. La consola los representa tal cual: el estado lo decide el backend, aquí no
- * se agrupa ni se reinterpreta.
- */
-export const CAPABILITY_STATES: readonly CapabilityState[] = [
-  'implemented',
-  'available',
-  'unavailable',
-  'unsupported',
-  'unvalidated',
-];
-
-/**
  * Sesión local **en uso** por la consola (`GET /session`).
  *
  * Devuelve solo el nombre de la cookie y el de la cabecera del testigo: el testigo en sí sale de

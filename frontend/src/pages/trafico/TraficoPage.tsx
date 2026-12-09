@@ -17,13 +17,15 @@ import { trafficKeys, useMonitor, useSources } from '../../hooks/useTraffic';
 import { executionTone, revisionLabel } from '../../presentation/execution';
 import { pickSource, SOURCE_PARAM, sourceChipLabel, staleReason } from '../../presentation/source';
 import {
+  clampPage,
   facetOptions,
   filterDecisions,
   observedInterval,
+  pageCount,
+  pruneSelection,
   type FacetSelection,
   type FilterKey,
   NO_FILTERS,
-  PAGE_SIZE,
   when,
 } from '../../presentation/traffic';
 import type { SeenIdentity } from '../../api/traffic';
@@ -109,8 +111,26 @@ export function TraficoPage() {
     [decisions, filters, timeRange],
   );
   const interval = useMemo(() => observedInterval(decisions), [decisions]);
-  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
-  const currentPage = Math.min(Math.max(page, 1), pages);
+
+  // Los filtros son estado del operador y sobreviven al cambio de fuente; el baseline descarta en
+  // cada pintado los valores que la fuente ya no ofrece (`traffic._filters`) para que una tabla
+  // vacía no se explique por un valor que ya no existe. Se descarta solo lo ausente: el resto de la
+  // selección sigue valiendo.
+  useEffect(() => {
+    setFilters((current) => pruneSelection(current, facets));
+  }, [facets]);
+
+  // El intervalo de tiempo está indexado por la huella de la fuente (`f_time_<fingerprint>`): con
+  // otra fuente el control vuelve a su intervalo completo. Sin esto, un rango de la fuente anterior
+  // recortaría por un `ts` que no tiene nada que ver, y el filtro no se vería como tal.
+  const sourceFingerprint = monitor.data?.sourceFingerprint ?? null;
+  useEffect(() => {
+    setTimeRange(null);
+    setPage(1);
+  }, [sourceFingerprint]);
+
+  const pages = pageCount(shown.length);
+  const currentPage = clampPage(page, pages);
   const selected = decisions.find((decision) => decision.eventId === selectedEventId) ?? null;
   const span = interval === null ? null : Math.round(interval[1] - interval[0]);
 

@@ -15,6 +15,11 @@ export const SPEEDS: Readonly<Record<string, number>> = {
 };
 export const DEFAULT_SPEED = '5×';
 
+/** Multiplicador de una etiqueta de velocidad; una etiqueta desconocida no acelera nada. */
+export function speedOf(label: string): number {
+  return SPEEDS[label] ?? 5;
+}
+
 /** Qué significa cada estado del contexto de ejecución (`traffic.EXECUTION_MEANING`). */
 export const EXECUTION_MEANING: Readonly<Record<ExecutionState, string>> = {
   VERIFIED: 'pertenencia al cgroup y al namespace comprobada en el instante indicado',

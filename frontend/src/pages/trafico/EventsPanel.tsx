@@ -1,10 +1,5 @@
-import type { ReactNode } from 'react';
-
 import type { Decision } from '../../api/decisions';
-import { Absent } from '../../components/ui/Absent/Absent';
-import { Badge } from '../../components/ui/Badge/Badge';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
-import { rowCells } from '../../components/ui/DataTable/rowCells';
 import { MultiSelect } from '../../components/ui/Form/MultiSelect';
 import { RangeSlider } from '../../components/ui/Form/RangeSlider';
 import { Select } from '../../components/ui/Form/Select';
@@ -13,18 +8,15 @@ import { Panel } from '../../components/ui/Panel/Panel';
 import { EmptyState, ErrorState } from '../../components/ui/States/States';
 import { TableFoot } from '../../components/ui/TableFoot/TableFoot';
 import {
-  actionTone,
   COLUMNS,
   FILTER_KEYS,
   FILTER_LABELS,
-  observedName,
-  mlScore,
-  PAGE_SIZE,
+  pageSlice,
   type FacetSelection,
   type FilterKey,
   when,
 } from '../../presentation/traffic';
-import { revisionLabel } from '../../presentation/execution';
+import { decisionRowCells } from './decisionRow';
 import styles from './TraficoPage.module.css';
 
 export interface EventsPanelProps {
@@ -49,58 +41,6 @@ export interface EventsPanelProps {
   readonly noSource: boolean;
   /** Fallo de la lectura de la fuente o del cálculo, con el código estable del contrato. */
   readonly failure: { readonly message: string; readonly code?: string } | null;
-}
-
-/** Celda de extremo del flujo: host y puerto en dos líneas (`traffic._endpoint`). */
-function endpointCell(host: string | null, port: number | null): ReactNode {
-  if (host === null) return <Absent />;
-  return (
-    <>
-      {host}
-      {port === null ? null : <div className={styles.sub}>{`:${port}`}</div>}
-    </>
-  );
-}
-
-/** Las 12 celdas de una decisión, en el orden de `COLUMNS` (`traffic._row`). */
-function decisionRowCells(decision: Decision): ReactNode[] {
-  const name = observedName(decision);
-  const score = mlScore(decision);
-  const provenanceTone =
-    decision.scope.provenance === 'historical'
-      ? 'info'
-      : decision.scope.provenance === 'external'
-        ? 'allow'
-        : 'warn';
-  return rowCells(
-    when(decision.ts),
-    endpointCell(decision.flow.origHost, decision.flow.origPort),
-    endpointCell(decision.flow.respHost, decision.flow.respPort),
-    decision.flow.proto ?? <Absent />,
-    <Badge tone={actionTone(decision.action)}>{decision.action}</Badge>,
-    decision.ruleId ?? 'por defecto',
-    <>
-      {decision.scope.agent ?? <Absent />}
-      <div className={styles.sub}>
-        <Badge tone={provenanceTone} dot={false}>
-          {decision.scope.provenance}
-        </Badge>
-      </div>
-    </>,
-    name.conflict ? (
-      <Badge tone="warn" dot={false} title="nombres discrepantes: dominio desconocido">
-        {name.text ?? 'SNI≠Host'}
-      </Badge>
-    ) : name.text === null ? (
-      <Absent />
-    ) : (
-      name.text
-    ),
-    decision.observed.category ?? 'sin evidencia',
-    score.absent ? <Absent text={score.text} /> : score.text,
-    decision.flow.direction ?? <Absent />,
-    revisionLabel(decision.revision),
-  );
 }
 
 /**
@@ -128,8 +68,7 @@ export function EventsPanel({
   noSource,
   failure,
 }: EventsPanelProps) {
-  const start = (page - 1) * PAGE_SIZE;
-  const rows = shown.slice(start, start + PAGE_SIZE);
+  const rows = pageSlice(shown, page);
   const ids = rows.map((decision) => decision.eventId);
   const selectedIndex = selectedEventId === null ? null : ids.indexOf(selectedEventId);
   const span = interval === null ? 0 : Math.round(interval[1] - interval[0]);
