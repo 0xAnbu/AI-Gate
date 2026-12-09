@@ -303,37 +303,49 @@ export const EXPECTATIONS = {
     geometry: { table: '[data-testid="events-table"]', hero: true, metrics: true },
   },
   'trafico-ayuda': {
-    // El centro de ayuda es una superposición del motor de tutoriales (`aigate.css` §Tutoriales,
-    // `.tour-help` / `.tour-dialog`), que esta entrega no migra. El shell pinta el control en su
-    // estado **no disponible** y el estado se registra como no implementado por diseño: no se
-    // finge la superposición ni se declara aceptable.
-    status: 'not-implemented-by-design',
-    owner: 'T05 (motor de tutoriales interactivos, E10)',
-    gapReason:
-      'La superposición «Centro de ayuda» la dibuja el motor de tutoriales (`aigate.css` §Tutoriales), que este ticket no migra: no se replica una superficie cuyo comportamiento no existe.',
+    // Criterio migrado en T05 (2026-12): el centro de ayuda ya es del motor de tutoriales, así que
+    // el control dejó de ser un botón atenuado «no disponible». El estado pasa de
+    // `not-implemented-by-design` (lo era porque el motor no existía en T04) a `implemented`, y su
+    // manifiesto **añade** comportamiento observado en vez de solo borrar lo anterior: control
+    // activo (ni `disabled` ni `aria-disabled`), nombre accesible estable, `aria-haspopup="menu"`,
+    // `aria-expanded="false"` con la superficie cerrada y ninguna superficie de ayuda abierta.
+    // Las interacciones (abrir el menú y el centro, que solo liste los recorridos ejecutables,
+    // empezar uno y comprobar que se ancla a un objetivo real, y que `Esc` cierre devolviendo el
+    // foco al botón) se acreditan paso a paso en `e2e/tours.mjs`, contra el contenido publicado.
+    // `compare: false` se mantiene y su motivo es explícito: el centro de ayuda del baseline lo
+    // dibuja `tour_runtime.js` sobre Streamlit, sin contrato de DOM equivalente, y la superposición
+    // está fijada al diseño `.tour-*` de `aigate.css`; no hay captura congelada que comparar píxel
+    // a píxel, así que el criterio son las aserciones estructurales de aquí y la evidencia por paso.
+    status: 'implemented',
     baseline: 'aigate.css §Tutoriales · `.tour-help` → centro de ayuda',
+    compare: false,
+    compareReason:
+      'La superposición del baseline la dibuja tour_runtime.js sobre Streamlit (sin DOM equivalente que congelar) y su diseño está fijado a `.tour-*` de aigate.css: no existe captura congelada que comparar píxel a píxel. El criterio es este manifiesto más la evidencia por paso de e2e/tours.mjs.',
     ...TRAFICO_CONTROLS,
-    present: [...TRAFICO_CONTROLS.present, '[data-testid="tour-help"]'],
-    absent: ['.tour-dialog', '[data-testid="tour-center"]'],
+    present: [
+      ...TRAFICO_CONTROLS.present,
+      '[data-testid="tour-help"]',
+      '[data-tour-id="tour-help"]',
+    ],
+    absent: [
+      '[data-testid="tour-help"][disabled]',
+      '[data-testid="tour-help"][aria-disabled="true"]',
+      '[data-testid="tour-help-menu"]',
+      '[data-testid="tour-center"]',
+      '.tour-dialog',
+    ],
     text: [...TRAFICO_CONTROLS.text],
     absentText: [],
     absentNode: [],
     attributes: [
-      { selector: '[data-testid="tour-help"]', name: 'aria-disabled', equals: 'true' },
-      {
-        selector: '[data-testid="tour-help"]',
-        name: 'aria-label',
-        contains: 'no disponible',
-      },
-      {
-        selector: '[data-testid="tour-help"]',
-        name: 'title',
-        contains: 'no disponible',
-      },
+      { selector: '[data-testid="tour-help"]', name: 'type', equals: 'button' },
+      { selector: '[data-testid="tour-help"]', name: 'aria-label', equals: 'Ayuda y tutoriales' },
+      { selector: '[data-testid="tour-help"]', name: 'title', equals: 'Ayuda y tutoriales' },
+      { selector: '[data-testid="tour-help"]', name: 'aria-haspopup', equals: 'menu' },
+      { selector: '[data-testid="tour-help"]', name: 'aria-expanded', equals: 'false' },
     ],
     columns: [],
     geometry: null,
-    compare: false,
   },
   'reglas-borrador': {
     status: 'implemented',
