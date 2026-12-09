@@ -25,8 +25,7 @@
   position: fixed;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-sm);
-  overflow-y: auto;
+  overflow: hidden;
   padding: var(--spacing-lg);
   background: var(--color-surface-raised);
   border: var(--border-strong);
@@ -36,6 +35,22 @@
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
   pointer-events: auto;
+}
+
+/* Cabecera y acciones no se encogen nunca: si la tarjeta tiene que recortarse, el texto es lo único
+ * que hace scroll. Un paso sin botones visibles es un callejón sin salida. */
+.head,
+.actions {
+  flex: 0 0 auto;
+}
+
+.content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
 }
 
 .card:focus-visible {

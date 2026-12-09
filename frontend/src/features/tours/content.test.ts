@@ -13,7 +13,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { TOUR_ANCHORS, TOUR_ANCHOR_IDS, findAnchor } from './anchors';
+import { conditionFor, TOUR_ANCHORS, TOUR_ANCHOR_IDS, findAnchor } from './anchors';
 import { TOUR_CATALOG, TOUR_REGISTRY } from './content';
 import {
   BASELINE_FEATURE_IDS,
@@ -21,6 +21,7 @@ import {
   BASELINE_TOURS,
   OWNER_SCOPE,
   PENDING_ANCHORS,
+  PENDING_BEHAVIOURS,
   PENDING_FEATURES,
   PENDING_STEPS,
   RECONCILIATION,
@@ -173,7 +174,7 @@ describe('catálogo ejecutable', () => {
 
   it('el contenido no puede ejecutar ninguna mutación privilegiada', () => {
     // La lista segura es exactamente la del motor: nadie la amplía desde el contenido.
-    expect([...SAFE_STEP_ACTIONS]).toEqual(['reveal-target', 'focus-target', 'open-rules-tab']);
+    expect([...SAFE_STEP_ACTIONS]).toEqual(['select-first-event']);
     const privileged = new Set<string>(PRIVILEGED_ACTIONS);
     for (const action of SAFE_STEP_ACTIONS) expect(privileged.has(action)).toBe(false);
 
@@ -188,6 +189,42 @@ describe('catálogo ejecutable', () => {
         /\b(aplicar ahora|aplicar la revisi[oó]n|guardar la revisi[oó]n|crear la regla|borrar la regla)\b/i,
       );
     }
+  });
+
+  it('todo paso condicional tiene una condición nombrable y llega a su objetivo', () => {
+    const conditional = CATALOG_STEPS.filter(({ step }) => step.reach === 'conditional');
+    expect(conditional.length).toBeGreaterThan(0);
+    for (const { step } of conditional) {
+      // El shell declara la condición; el motor la usa para nombrar lo que falta si no llega.
+      expect(conditionFor(step.target ?? '')).toBeTruthy();
+    }
+    // Los pasos que dependen de un estado que la vista puede alcanzar lo piden con una acción
+    // segura; los que dependen de datos (métricas, tabla, historial, paginación) no la necesitan.
+    const reachable = conditional.filter(({ step }) => step.target === 'detail-panel');
+    expect(reachable.length).toBeGreaterThan(0);
+    for (const { step } of reachable) {
+      expect(step.act ?? []).toContain('select-first-event');
+    }
+  });
+
+  it('el ofrecimiento de primer acceso está declarado donde el baseline lo hacía', () => {
+    // `tour_runtime.js:376-405`: la intro y el tutorial de cada sección, nunca un flujo de trabajo.
+    const offered = TOUR_CATALOG.tours.filter((tour) => tour.offered === true);
+    expect(offered.map((tour) => tour.id).sort()).toEqual(
+      [
+        'intro',
+        'seccion-reglas-aplicacion',
+        'seccion-reglas-borrador',
+        'seccion-reglas-historial',
+        'seccion-reglas-simulacion',
+        'seccion-trafico',
+      ].sort(),
+    );
+    for (const tour of offered) expect(tour.level).toBeLessThan(3);
+    // La tarjeta de ofrecimiento es de T12: aquí se declara y se documenta, no se pinta.
+    const offer = PENDING_BEHAVIOURS.find((item) => item.id === 'first-access-offer');
+    expect(offer?.owner).toBe('T12');
+    expect(offer?.baseline).toContain('tour_runtime.js');
   });
 
   it('el catálogo no conoce anclajes que el shell no publique', () => {

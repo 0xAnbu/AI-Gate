@@ -96,6 +96,7 @@ export type TourProblemCode =
   | 'privileged-action'
   | 'unknown-feature'
   | 'uncovered-feature'
+  | 'offered-level'
   | 'invalid-version';
 
 /** Un problema concreto del catálogo, con la ruta del dato que lo provoca. */
@@ -186,6 +187,15 @@ export function validateCatalog(
     }
     if (tour.level === 2 && tour.view === undefined) {
       add('missing-field', `${path}.view`, `${label}: un tutorial de sección debe declarar vista`);
+    }
+    // `offered` es la declaración del baseline para el ofrecimiento de primer acceso
+    // (`tour_runtime.js:376-405`): la intro y el tutorial de la sección, nunca un flujo de trabajo.
+    if (tour.offered === true && tour.level === 3) {
+      add(
+        'offered-level',
+        `${path}.offered`,
+        `${label}: un flujo de trabajo no se ofrece al entrar; solo la intro y la sección`,
+      );
     }
     if (tour.steps.length === 0) {
       add('missing-steps', `${path}.steps`, `${label}: sin pasos`);

@@ -1066,11 +1066,19 @@ async function main() {
         if (existsSync(baselineFile)) {
           const baseline = decodePng(readFileSync(baselineFile));
           if (spec.compare === false) {
+            // El motivo lo declara el manifiesto (`compareReason`); el texto de «no implementado
+            // por diseño» se reserva para los estados que de verdad lo están.
+            const designed = spec.status === 'not-implemented-by-design';
             diffs.push({
               state: state.id,
               viewport: viewport.name,
+              status: spec.status,
               comparable: false,
-              reason: `no implementado por diseño (${spec.owner}): no hay superficie del baseline que comparar`,
+              reason:
+                spec.compareReason ??
+                (designed
+                  ? `no implementado por diseño (${spec.owner}): no hay superficie del baseline que comparar`
+                  : 'el manifiesto declara que este estado no se compara píxel a píxel y no explica por qué'),
               compare: false,
             });
           } else {

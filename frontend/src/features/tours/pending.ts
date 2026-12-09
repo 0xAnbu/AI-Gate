@@ -15,7 +15,7 @@
 import type { TourFeature } from './types';
 
 /** Tickets que migran el shell restante; el contenido pendiente se reparte entre ellos. */
-export type OwnerTicket = 'T06' | 'T07' | 'T08' | 'T09' | 'T10' | 'T11';
+export type OwnerTicket = 'T06' | 'T07' | 'T08' | 'T09' | 'T10' | 'T11' | 'T12';
 
 /** Qué migra cada ticket, para leer el reparto sin abrir los tickets. */
 export const OWNER_SCOPE: Readonly<Record<OwnerTicket, string>> = {
@@ -25,7 +25,11 @@ export const OWNER_SCOPE: Readonly<Record<OwnerTicket, string>> = {
   T09: 'Reglas: simulación (impacto, plan de enforcement y tabla de traducibilidad)',
   T10: 'Reglas: aplicación al namespace, enforcement e historial',
   T11: 'Reglas: verificación de conectividad, evidencia y contexto de ejecución',
+  T12: 'Tutoriales completos y cobertura real (incluye el ofrecimiento de primer acceso)',
 };
+
+/** Dueños de los pasos pendientes; `T12` no recibe pasos, sino comportamiento del motor. */
+export const STEP_OWNERS: readonly OwnerTicket[] = ['T06', 'T07', 'T08', 'T09', 'T10', 'T11'];
 
 /** Un paso del baseline que espera a que exista su objetivo. */
 export interface PendingStep {
@@ -1295,6 +1299,36 @@ export const PENDING_ANCHORS: readonly PendingAnchor[] = [
     anchor: 'history-recoveries',
     owner: 'T10',
     reason: 'El panel de recuperaciones del helper no está migrado ni anclado.',
+  },
+];
+
+/**
+ * Comportamiento del baseline que no es un paso de ningún recorrido y tampoco está migrado.
+ *
+ * Vive aquí por la misma razón que los pasos pendientes: para que un hueco declarado no se
+ * confunda con una decisión. Cada entrada dice qué hace el baseline, con su referencia, por qué no
+ * está y qué hace falta para entregarlo.
+ */
+export interface PendingBehaviour {
+  readonly id: string;
+  readonly title: string;
+  readonly owner: OwnerTicket;
+  /** Dónde está en el baseline, con fichero y líneas. */
+  readonly baseline: string;
+  readonly reason: string;
+  readonly blocker: string;
+}
+
+export const PENDING_BEHAVIOURS: readonly PendingBehaviour[] = [
+  {
+    id: 'first-access-offer',
+    title: 'Ofrecimiento de primer acceso',
+    owner: 'T12',
+    baseline: 'tour_runtime.js:376-405 (maybeOffer/showOffer) · entry(intro.id).offered persistido',
+    reason:
+      'El baseline ofrece la introducción en el primer acceso (a los 700 ms) y el tutorial de la sección al entrar en una vista, con la marca `offered` guardada en el navegador. Aquí la declaración existe y se valida en el registro (`offered`, solo nivel 1 y 2), pero la tarjeta no se pinta: es un elemento fijo nuevo y el criterio visual congelado de T04 («sin elementos fijos inesperados», `e2e/run.mjs`) solo admite la barra lateral y el botón de ayuda, así que no puede entrar sin extender ese criterio con autorización.',
+    blocker:
+      'Requiere ampliar el criterio de aceptación visual de T04; lo entrega T12 junto con la cobertura completa de tutoriales.',
   },
 ];
 

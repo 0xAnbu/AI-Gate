@@ -49,10 +49,18 @@ export const TOUR_REACHES = ['required', 'conditional'] as const;
 export type TourStepReach = (typeof TOUR_REACHES)[number];
 
 /**
- * Acciones que un paso puede pedir. Todas son de lectura o de revelado: llevar el foco al
- * objetivo, navegar a una vista o abrir una pestaña de Reglas. Ninguna escribe nada.
+ * Acciones que un paso puede pedir para **alcanzar su objetivo**. Todas son de lectura o de
+ * estado de vista: no escriben nada, no llaman a la red y no tocan el laboratorio.
+ *
+ * - `select-first-event`: elige el primer evento del inspector de «Conexiones analizadas». Es
+ *   estado local de la vista (el detalle se pinta con el evento elegido); no hay petición ni
+ *   mutación. Es lo que permite que un paso anclado al detalle llegue a su objetivo en vez de
+ *   quedarse esperando a que el operador acierte.
+ *
+ * El estado de cada acción lo ejecuta el motor (`TourProvider`) **solo** cuando el objetivo de un
+ * paso `conditional` no aparece, y como mucho una vez por paso: el tutorial no pulsa botones.
  */
-export const SAFE_STEP_ACTIONS = ['reveal-target', 'focus-target', 'open-rules-tab'] as const;
+export const SAFE_STEP_ACTIONS = ['select-first-event'] as const;
 
 export type SafeStepAction = (typeof SAFE_STEP_ACTIONS)[number];
 
@@ -126,7 +134,14 @@ export interface Tour {
   readonly summary: string;
   /** Vista del recorrido; obligatoria en los de nivel 2. */
   readonly view?: TourView;
-  /** Se ofrece solo al entrar por primera vez en su vista (centro de ayuda / primer acceso). */
+  /**
+   * Se ofrece solo al entrar por primera vez en su vista (centro de ayuda / primer acceso).
+   *
+   * Declaración del baseline (`tour_runtime.js:376-405`), validada por el registro: `offered` solo
+   * puede marcarse en recorridos de nivel 1 o 2. Su consumo —la tarjeta de ofrecimiento— es de
+   * `T12` (tutoriales completos): añade una superficie fija nueva que el criterio visual congelado
+   * de T04 rechaza hoy, así que no puede entrar sin extender ese criterio con autorización.
+   */
   readonly offered?: boolean;
   readonly steps: readonly TourStep[];
 }

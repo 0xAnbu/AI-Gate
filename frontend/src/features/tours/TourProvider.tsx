@@ -44,11 +44,34 @@ import {
   type ProgressStorage,
   type TourProgress,
 } from './storage';
+import { conditionFor } from './anchors';
 import { routeForView, buildRegistry } from './registry';
 import { TourOverlay } from './TourOverlay';
-import { awaitTourTarget, scrollTargetIntoView, type TourTargetFailure } from './targets';
+import {
+  awaitTourTarget,
+  CONDITIONAL_TIMEOUT_MS,
+  performTourAction,
+  scrollTargetIntoView,
+  type TourTargetFailure,
+  type TourTargetResult,
+} from './targets';
 import { useTourGeometry } from './useTourGeometry';
-import type { Tour, TourCatalog, TourStatus, TourStep } from './types';
+import type { SafeStepAction, Tour, TourCatalog, TourStatus, TourStep } from './types';
+
+/**
+ * Fallo de resolución de un paso, con lo necesario para explicarlo: qué anclaje falta, de qué paso
+ * y —si el paso es condicional— qué condición del shell no se cumple y qué acciones seguras se
+ * intentaron. Un mensaje genérico deja al operador sin saber qué hacer.
+ */
+export interface TourStepFailure {
+  readonly kind: TourTargetFailure;
+  readonly target: string;
+  readonly stepId: string;
+  readonly stepTitle: string;
+  readonly reach: 'required' | 'conditional';
+  readonly condition?: string;
+  readonly attempted: readonly SafeStepAction[];
+}
 
 export interface TourContextValue {
   readonly status: TourStatus;
@@ -59,8 +82,8 @@ export interface TourContextValue {
   /** Índice y total, en base 1 para la interfaz. */
   readonly stepNumber: number;
   readonly stepCount: number;
-  /** Motivo del error de objetivo, si lo hay. */
-  readonly failure: TourTargetFailure | null;
+  /** Motivo del error de objetivo, con el paso y la condición que falta. */
+  readonly failure: TourStepFailure | null;
   /** Recorridos disponibles, en el orden del catálogo. */
   readonly tours: readonly Tour[];
   readonly progress: TourProgress;
@@ -85,6 +108,8 @@ export interface TourProviderProps {
   readonly storage?: ProgressStorage;
   /** Plazo para que aparezca el objetivo de un paso; por defecto `TARGET_TIMEOUT_MS`. */
   readonly targetTimeoutMs?: number;
+  /** Plazo de un paso `conditional`; por defecto `CONDITIONAL_TIMEOUT_MS`. */
+  readonly conditionalTimeoutMs?: number;
 }
 
 function browserStorage(): ProgressStorage | null {
@@ -105,6 +130,7 @@ export function TourProvider({
   catalog = TOUR_CATALOG,
   storage,
   targetTimeoutMs,
+  conditionalTimeoutMs,
 }: TourProviderProps) {
   const registry = useMemo(() => buildRegistry(catalog), [catalog]);
   const store = useMemo(() => storage ?? browserStorage(), [storage]);
@@ -127,7 +153,7 @@ export function TourProvider({
     INITIAL_SESSION,
   );
   const [target, setTarget] = useState<HTMLElement | null>(null);
-  const [failure, setFailure] = useState<TourTargetFailure | null>(null);
+  const [failure, setFailure] = useState<TourStepFailure | null>(null);
   const { rect, viewport } = useTourGeometry(target);
 
   const tour = session.tourId === null ? null : (registry.tours.get(session.tourId) ?? null);
@@ -135,7 +161,7 @@ export function TourProvider({
   const wantedTab = step?.tab === undefined ? null : paramForTab(step.tab);
   const currentTab = paramForTab(tabFromParam(params.get('tab')));
 
-  // 1 y 2: navegar y resolver el objetivo del paso.
+  // 1 y 2: navegar, alcanzar el estado que el paso necesita y resolver el objetivo.
   useEffect(() => {
     if (session.status !== 'running' || session.phase !== 'locating' || step === null) {
       if (session.status !== 'running') {
@@ -162,21 +188,56 @@ export function TourProvider({
       return;
     }
 
+    const target = step.target;
+    const conditional = (step.reach ?? 'required') === 'conditional';
+    const timeout = conditional
+      ? (conditionalTimeoutMs ?? CONDITIONAL_TIMEOUT_MS)
+      : targetTimeoutMs;
     const controller = new AbortController();
-    void awaitTourTarget(step.target, { signal: controller.signal, timeout: targetTimeoutMs }).then(
-      (result) => {
-        if (controller.signal.aborted) return;
-        if (result.ok) {
-          scrollTargetIntoView(result.element, reducedMotion());
-          setTarget(result.element);
-          dispatch({ kind: 'located' });
-          return;
-        }
-        setTarget(null);
-        setFailure(result.failure);
-        dispatch({ kind: 'missing' });
-      },
-    );
+    const attempted: SafeStepAction[] = [];
+
+    /**
+     * Resolución con alcance: un paso `conditional` no se queda esperando a que el operador
+     * acierte. Primero se busca el anclaje; si no está, el motor ejecuta **sus propias acciones
+     * seguras declaradas** (estado de vista, sin red ni mutación) y vuelve a buscar una vez. Lo que
+     * no se hace nunca es omitir el paso: si sigue sin estar, se falla nombrando el paso y la
+     * condición que falta.
+     */
+    async function resolve(): Promise<TourTargetResult> {
+      const first = await awaitTourTarget(target, { signal: controller.signal, timeout });
+      if (first.ok || !conditional) return first;
+      const actions = (step?.act ?? []) as readonly SafeStepAction[];
+      if (actions.length === 0) return first;
+      let changed = false;
+      for (const action of actions) {
+        const acted = performTourAction(action);
+        attempted.push(action);
+        changed = acted || changed;
+      }
+      if (!changed) return first;
+      return awaitTourTarget(target, { signal: controller.signal, timeout });
+    }
+
+    void resolve().then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.ok) {
+        scrollTargetIntoView(result.element, reducedMotion());
+        setTarget(result.element);
+        dispatch({ kind: 'located' });
+        return;
+      }
+      setTarget(null);
+      setFailure({
+        kind: result.failure,
+        target,
+        stepId: step.id,
+        stepTitle: step.title,
+        reach: step.reach ?? 'required',
+        condition: conditional ? conditionFor(target) : undefined,
+        attempted,
+      });
+      dispatch({ kind: 'missing' });
+    });
     return () => controller.abort();
   }, [
     session.status,
@@ -187,6 +248,7 @@ export function TourProvider({
     wantedTab,
     currentTab,
     targetTimeoutMs,
+    conditionalTimeoutMs,
     navigate,
     setParams,
   ]);

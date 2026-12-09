@@ -25,7 +25,8 @@
  */
 
 import { build } from 'esbuild';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { chromium } from 'playwright';
@@ -44,6 +45,9 @@ import {
 
 const DEFAULT_EVIDENCE = '/home/kali/Development/.aigate-evidence/T05';
 const STATE_DIR = '/tmp/aigate-t05-tours';
+/** Eventos de la fuente que el arnés carga para que exista el paginador (más de una página de 25). */
+const WIDE_EVENTS = 30;
+const WIDE_FIXTURE = '/tmp/aigate-t05-events-paginado.json';
 /** Viewport de la evidencia (1440×900, el mismo del protocolo visual) y el estrecho del resize. */
 const VIEWPORT = { width: 1440, height: 900 };
 const NARROW = { width: 1024, height: 768 };
@@ -71,7 +75,10 @@ function parseArgs(argv) {
     else if (arg === '--negative-step') args.negativeStep = argv[++index];
     else problems.push(`argumento desconocido: ${arg}`);
   }
-  if (args.negative !== null && !['missing-anchor', 'clipped-card'].includes(args.negative)) {
+  if (
+    args.negative !== null &&
+    !['missing-anchor', 'clipped-card', 'mutation'].includes(args.negative)
+  ) {
     problems.push(`control negativo desconocido: ${args.negative}`);
   }
   return args;
@@ -125,14 +132,50 @@ async function openRoute(page, base, route) {
   await settle(page);
 }
 
-/** El detalle solo existe con un evento inspeccionado: se elige uno, como haría el operador. */
-async function selectFirstEvent(page) {
-  const inspector = page.locator('[data-testid="detail-event"]');
-  await inspector.waitFor({ state: 'visible', timeout: 45000 });
-  const value = await inspector.locator('option').nth(1).getAttribute('value');
-  await inspector.selectOption(value);
-  await page.waitForSelector('[data-panel="panel-events-detail"]', { timeout: 45000 });
+/** SHA corto del árbol que se está evidenciando (la evidencia queda atada al commit). */
+function gitSha() {
+  try {
+    return execSync('git rev-parse --short HEAD', { cwd: ROOT, encoding: 'utf8' }).trim();
+  } catch {
+    return 'desconocido';
+  }
+}
+
+/**
+ * Carga por la zona de arrastre una fuente de `WIDE_EVENTS` eventos, clonando el primero del
+ * fixture E6 del repositorio (así el contrato de eventos es el real, no uno inventado).
+ *
+ * Es **preparación**, no un paso del tutorial: la ventana de «sin mutaciones» de cada paso empieza
+ * después. Sirve para que el paginador exista y el paso que lo resalta se pueda ejecutar de verdad.
+ */
+async function uploadWideSource(page) {
+  const fixture = JSON.parse(
+    readFileSync(path.join(ROOT, 'fixtures/policy/events-sni.json'), 'utf8'),
+  );
+  const base = fixture.events[0];
+  const events = Array.from({ length: WIDE_EVENTS }, (_, index) => ({
+    ...base,
+    event_id: `tour-paginado-${String(index + 1).padStart(3, '0')}`,
+    orig_p: 50000 + index,
+    ts: base.ts + index,
+  }));
+  writeFileSync(
+    WIDE_FIXTURE,
+    `${JSON.stringify({ synthetic: 'T05: fuente de más de una página', events }, null, 2)}\n`,
+  );
+  await page.setInputFiles('[data-testid="upload-events"]', WIDE_FIXTURE);
+  const select = page.locator('[data-testid="src-id"]');
+  await page.waitForFunction(
+    () => {
+      const node = document.querySelector('[data-testid="src-id"]');
+      return node !== null && node.value.startsWith('upload');
+    },
+    null,
+    { timeout: 60000 },
+  );
+  await page.waitForSelector('[data-tour-id="events-pagination"]', { timeout: 60000 });
   await settle(page);
+  return select.inputValue();
 }
 
 /** Abre el centro de ayuda (menú → centro) y arranca el recorrido indicado. */
@@ -196,6 +239,20 @@ async function readStep(page, target) {
         card === null ? null : (/Paso (\d+) de (\d+)/.exec(card.textContent ?? '')?.[1] ?? null),
       stepCount:
         card === null ? null : (/Paso (\d+) de (\d+)/.exec(card.textContent ?? '')?.[2] ?? null),
+      // Cada botón de la tarjeta, con su caja: las acciones tienen que quedar dentro de la tarjeta
+      // y del viewport aunque el hueco disponible obligue a recortar el texto.
+      buttons:
+        card === null
+          ? []
+          : Array.from(card.querySelectorAll('button')).map((node) => ({
+              text: (node.textContent ?? '').trim(),
+              disabled: node.disabled,
+              rect: box(node),
+              visible:
+                node.getClientRects().length > 0 &&
+                getComputedStyle(node).visibility !== 'hidden' &&
+                Number(getComputedStyle(node).opacity) > 0,
+            })),
     };
   }, target);
 }
@@ -239,6 +296,46 @@ function assessStep(step, facts) {
     'tarjeta dentro del viewport',
     cardInside,
     `tarjeta ${JSON.stringify(facts.card)} · viewport ${viewport.width}×${viewport.height}`,
+  );
+
+  // Las acciones del paso (Cerrar / Anterior / Siguiente) tienen que estar dentro de la tarjeta y
+  // del viewport en todos los pasos: una tarjeta recortada sin botones visibles es un callejón.
+  const buttons = facts.buttons ?? [];
+  add(
+    'acciones presentes',
+    buttons.length >= 2,
+    `${buttons.length} botones: ${buttons.map((button) => button.text).join(' / ')}`,
+  );
+  const outsideCard = buttons.filter(
+    (button) =>
+      button.rect.width <= 0 ||
+      button.rect.height <= 0 ||
+      button.rect.top < facts.card.top - 0.5 ||
+      button.rect.bottom > facts.card.bottom + 0.5 ||
+      button.rect.left < facts.card.left - 0.5 ||
+      button.rect.right > facts.card.right + 0.5,
+  );
+  add(
+    'acciones dentro de la tarjeta',
+    outsideCard.length === 0,
+    outsideCard.length === 0
+      ? 'todas dentro'
+      : outsideCard.map((button) => `${button.text} ${JSON.stringify(button.rect)}`).join(' · ') +
+          ` · tarjeta ${JSON.stringify(facts.card)}`,
+  );
+  const outsideViewport = buttons.filter(
+    (button) =>
+      button.rect.left < -0.5 ||
+      button.rect.top < -0.5 ||
+      button.rect.right > viewport.width + 0.5 ||
+      button.rect.bottom > viewport.height + 0.5,
+  );
+  add(
+    'acciones dentro del viewport',
+    outsideViewport.length === 0,
+    outsideViewport.length === 0
+      ? 'todas dentro'
+      : outsideViewport.map((button) => button.text).join(' / '),
   );
 
   if (step.target === null) {
@@ -437,15 +534,37 @@ async function clickNext(page, label) {
 async function runTour(page, base, tour, options) {
   const result = { tour: tour.id, level: tour.level, steps: [], interactions: [], ok: true };
   const mutations = [];
+  const requests = [];
   page.on('request', (request) => {
+    requests.push(`${request.method()} ${request.url()}`);
     if (MUTATING_METHODS.has(request.method()))
       mutations.push(`${request.method()} ${request.url()}`);
   });
 
   const first = tour.steps[0];
   await openRoute(page, base, first.view === 'reglas' ? '/reglas' : '/');
-  const needsDetail = tour.steps.some((step) => step.target === 'detail-panel');
-  if (needsDetail) await selectFirstEvent(page);
+  if (options.wideSourceId !== null && first.view === 'trafico') {
+    // Estado de más de una página: el paginador solo existe con más de 25 eventos y ninguna fuente
+    // publicada los tiene, así que el arnés carga una (por la zona de arrastre, como el operador)
+    // **antes** de empezar. Es preparación, no un paso: la ventana de cada paso se abre después.
+    await page.selectOption('[data-testid="src-id"]', options.wideSourceId);
+    await page.waitForSelector('[data-tour-id="events-pagination"]', { timeout: 45000 });
+    await settle(page);
+  }
+
+  // Prueba del alcance de los pasos condicionales: qué objetivos dependientes de estado **no**
+  // existen antes de empezar. El motor tiene que llegar a ellos con su acción segura.
+  const reachTargets = [
+    ...new Set(
+      tour.steps
+        .filter((step) => (step.act ?? []).length > 0 && step.target !== null)
+        .map((step) => step.target),
+    ),
+  ];
+  const absentBefore = await page.evaluate(
+    (list) => list.map((id) => document.querySelectorAll(`[data-tour-id="${id}"]`).length),
+    reachTargets,
+  );
 
   // Control negativo 1: el anclaje del primer paso no existe (se renombra en esta sesión del
   // navegador, sin tocar el repositorio). El motor tiene que declararlo y el arnés fallar.
@@ -456,6 +575,9 @@ async function runTour(page, base, tour, options) {
     }, first.target);
   }
 
+  // La ventana de la mutación se abre **antes** de arrancar el recorrido: navegar a la vista,
+  // cambiar de pestaña y resolver el anclaje son parte del paso.
+  let mark = mutations.length;
   await startTour(page, tour.id);
 
   for (const [index, step] of tour.steps.entries()) {
@@ -482,7 +604,6 @@ async function runTour(page, base, tour, options) {
     await page.waitForTimeout(150);
 
     const started = Date.now();
-    mutations.length = 0;
     const facts = await readStep(page, step.target);
 
     // Control negativo 2: se empuja la tarjeta fuera del viewport para comprobar que el arnés lo ve.
@@ -492,6 +613,15 @@ async function runTour(page, base, tour, options) {
         if (card !== null) card.style.top = '1600px';
       });
       await page.waitForTimeout(120);
+    }
+
+    // Control negativo 3: una mutación de red provocada dentro de la ventana del paso tiene que
+    // hacer fallar el arnés (prueba de que la ventana se mide de verdad, no solo la foto final).
+    if (options.negative === 'mutation' && options.negativeStep === step.id) {
+      await page.evaluate(() =>
+        fetch('/api/v1/system/health', { method: 'POST' }).catch(() => undefined),
+      );
+      await page.waitForTimeout(200);
     }
 
     const measured =
@@ -516,7 +646,8 @@ async function runTour(page, base, tour, options) {
       checks,
       issues,
       durationMs: Date.now() - started,
-      networkMutations: [...mutations],
+      networkMutations: mutations.slice(mark),
+      windowRequests: requests.slice(mark).length,
       targetLabel: measured.targetLabel,
       targetTag: measured.targetTag,
       cardText: measured.cardText,
@@ -524,8 +655,9 @@ async function runTour(page, base, tour, options) {
     for (const issue of issues) problems.push(`${tour.id}/${step.id}: ${issue}`);
     if (issues.length > 0) result.ok = false;
 
-    // Sin mutaciones de red durante el paso: el tutorial explica, no escribe.
-    const stepMutations = [...mutations];
+    // Sin mutaciones de red durante el paso —incluida la navegación que hizo el motor para
+    // llegar a él—: el tutorial explica, no escribe.
+    const stepMutations = mutations.slice(mark);
     if (stepMutations.length > 0) {
       problems.push(`${tour.id}/${step.id}: mutación de red ${stepMutations.join(', ')}`);
       result.ok = false;
@@ -650,6 +782,7 @@ async function runTour(page, base, tour, options) {
     }
 
     if (index < tour.steps.length - 1) {
+      mark = mutations.length;
       await clickNext(page, 'Siguiente');
       continue;
     }
@@ -670,6 +803,31 @@ async function runTour(page, base, tour, options) {
     if (!completed) {
       problems.push(`${tour.id}: el recorrido no quedó completado (${String(finished)})`);
       result.ok = false;
+    }
+  }
+
+  // Prueba del alcance: los objetivos que el paso consigue con su acción segura no existían antes
+  // de empezar (nadie había inspeccionado un evento) y existen al terminar.
+  if (reachTargets.length > 0) {
+    const presentAfter = await page.evaluate(
+      (list) => list.map((id) => document.querySelectorAll(`[data-tour-id="${id}"]`).length),
+      reachTargets,
+    );
+    const checks = reachTargets.map((id, position) => ({
+      change: `alcance automático de «${id}»`,
+      ok: absentBefore[position] === 0 && presentAfter[position] >= 1,
+      detail: `antes ${absentBefore[position]} · después ${presentAfter[position]}`,
+    }));
+    result.interactions.push({
+      kind: 'alcance-condicional',
+      checks,
+      ok: checks.every((check) => check.ok),
+    });
+    for (const check of checks) {
+      if (!check.ok) {
+        problems.push(`${tour.id} (alcance): ${check.change} — ${check.detail}`);
+        result.ok = false;
+      }
     }
   }
 
@@ -744,7 +902,7 @@ async function main() {
   mkdirSync(evidence, { recursive: true });
 
   const negative = args.negative;
-  const negativeStep = args.negativeStep ?? (negative === 'clipped-card' ? 't-hero' : 't-hero');
+  const negativeStep = args.negativeStep ?? 't-hero';
 
   let browser;
   try {
@@ -763,9 +921,23 @@ async function main() {
     const pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(String(error)));
 
+    // Una fuente de más de una página: el paginador (`events-pagination`) solo existe así y el
+    // catálogo tiene un paso que lo resalta. Se sube por la zona de arrastre, como el operador.
+    let wideSourceId = null;
+    if (tours.some((tour) => tour.steps.some((step) => step.target === 'events-pagination'))) {
+      await openRoute(page, base, '/');
+      wideSourceId = await uploadWideSource(page);
+      log(`fuente de ${WIDE_EVENTS} eventos cargada: ${wideSourceId}`);
+    }
+
     for (const tour of tours) {
       log(`recorrido ${tour.id} (${tour.steps.length} pasos)`);
-      const result = await runTour(page, base, tour, { evidence, negative, negativeStep });
+      const result = await runTour(page, base, tour, {
+        evidence,
+        negative,
+        negativeStep,
+        wideSourceId,
+      });
       stepResults.push(...result.steps);
       if (pageErrors.length > 0) {
         problems.push(`${tour.id}: errores de página ${pageErrors.join(' | ')}`);
@@ -773,7 +945,7 @@ async function main() {
       }
     }
 
-    const sha = process.env.AIGATE_SHA ?? 'árbol de trabajo';
+    const sha = process.env.AIGATE_SHA ?? gitSha();
     writeFileSync(
       path.join(evidence, 'tours-report.json'),
       `${JSON.stringify(

@@ -247,6 +247,7 @@ export const TOUR_CATALOG: TourCatalog = {
       title: 'Primeros pasos',
       section: 'Introducción',
       summary: 'Qué es AIGate, cómo se navega y dónde está la ayuda.',
+      offered: true,
       steps: [
         {
           id: 'intro-que-es',
@@ -341,6 +342,7 @@ export const TOUR_CATALOG: TourCatalog = {
       title: 'Vista Tráfico',
       section: 'Tráfico',
       summary: 'Fuentes, filtros, tabla de eventos, detalle explicable, replay y contexto.',
+      offered: true,
       view: 'trafico',
       steps: [
         {
@@ -427,7 +429,7 @@ export const TOUR_CATALOG: TourCatalog = {
           body: 'La tabla muestra 25 filas por página. Inspeccionar evento abre el detalle del flujo elegido; los filtros se conservan.',
           section: 'Tráfico · tabla',
           view: 'trafico',
-          target: 'events-inspector',
+          target: 'events-pagination',
           reach: 'conditional',
           position: 'top',
           covers: ['t-pager', 't-inspect'],
@@ -441,6 +443,7 @@ export const TOUR_CATALOG: TourCatalog = {
           target: 'detail-panel',
           reach: 'conditional',
           position: 'left',
+          act: ['select-first-event'],
           covers: ['t-detail'],
         },
         {
@@ -452,6 +455,7 @@ export const TOUR_CATALOG: TourCatalog = {
           target: 'detail-panel',
           reach: 'conditional',
           position: 'left',
+          act: ['select-first-event'],
           covers: ['t-trace'],
         },
         {
@@ -511,6 +515,7 @@ export const TOUR_CATALOG: TourCatalog = {
       title: 'Reglas · borrador',
       section: 'Reglas',
       summary: 'Crear, editar, habilitar y validar reglas, y guardar revisiones.',
+      offered: true,
       view: 'reglas',
       steps: [
         {
@@ -591,6 +596,7 @@ export const TOUR_CATALOG: TourCatalog = {
       title: 'Reglas · simulación',
       section: 'Simulación',
       summary: 'Probar el borrador sobre datos reales y ver el plan antes de aplicar.',
+      offered: true,
       view: 'reglas',
       steps: [
         {
@@ -634,6 +640,7 @@ export const TOUR_CATALOG: TourCatalog = {
       title: 'Reglas · aplicación',
       section: 'Aplicación',
       summary: 'Estado del helper, aplicar con confirmación, verificar, revertir y limpiar.',
+      offered: true,
       view: 'reglas',
       steps: [
         {
@@ -688,6 +695,7 @@ export const TOUR_CATALOG: TourCatalog = {
       title: 'Reglas · historial',
       section: 'Historial',
       summary: 'Comparar revisiones, restaurar una anterior y revisar qué pasó.',
+      offered: true,
       view: 'reglas',
       steps: [
         {
@@ -739,6 +747,7 @@ export const TOUR_CATALOG: TourCatalog = {
           target: 'events-inspector',
           reach: 'conditional',
           position: 'top',
+          covers: ['t-inspect'],
         },
         {
           id: 'fi-razona',
@@ -749,6 +758,7 @@ export const TOUR_CATALOG: TourCatalog = {
           target: 'detail-panel',
           reach: 'conditional',
           position: 'left',
+          act: ['select-first-event'],
         },
         {
           id: 'fi-replay',

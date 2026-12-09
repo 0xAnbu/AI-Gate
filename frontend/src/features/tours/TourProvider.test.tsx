@@ -106,6 +106,8 @@ function Probe() {
 interface HarnessOptions {
   readonly storage?: ProgressStorage;
   readonly targetTimeoutMs?: number;
+  readonly conditionalTimeoutMs?: number;
+  readonly catalog?: TourCatalog;
 }
 
 function renderTour(initial: string[] = ['/'], options: HarnessOptions = {}) {
@@ -117,9 +119,10 @@ function renderTour(initial: string[] = ['/'], options: HarnessOptions = {}) {
       {
         element: (
           <TourProvider
-            catalog={CATALOG}
+            catalog={options.catalog ?? CATALOG}
             storage={options.storage}
             targetTimeoutMs={options.targetTimeoutMs}
+            conditionalTimeoutMs={options.conditionalTimeoutMs}
           >
             <Probe />
             <Outlet />
@@ -411,5 +414,109 @@ describe('motor del tutorial en la consola real', () => {
       return null;
     }
     expect(() => render(<Orphan />)).toThrow('useTour() necesita <TourProvider> por encima');
+  });
+});
+
+/**
+ * Pasos `conditional`: el motor no espera a que el operador acierte. O alcanza el estado con la
+ * acción segura que el propio paso declara, o falla nombrando el paso y la condición que falta —
+ * nunca deja el recorrido en un callejón sin salida.
+ */
+describe('pasos condicionales', () => {
+  const CONDITIONAL_CATALOG: TourCatalog = {
+    version: 1,
+    features: [],
+    tours: [
+      {
+        id: 'flujo-detalle',
+        level: 3,
+        title: 'Flujo: leer un evento',
+        section: 'Flujo · detalle',
+        summary: 'Del inspector al detalle.',
+        view: 'trafico',
+        steps: [
+          {
+            id: 'cd-detalle',
+            title: 'El detalle del evento',
+            body: 'La evidencia de la decisión, con la regla ganadora.',
+            section: 'Flujo · detalle',
+            view: 'trafico',
+            target: 'detail-panel',
+            reach: 'conditional',
+            position: 'left',
+            act: ['select-first-event'],
+          },
+        ],
+      },
+      {
+        id: 'flujo-paginacion',
+        level: 3,
+        title: 'Flujo: recorrer páginas',
+        section: 'Flujo · páginas',
+        summary: 'Paginación de la tabla.',
+        view: 'trafico',
+        steps: [
+          {
+            id: 'cn-paginas',
+            title: 'Más de una página',
+            body: 'El paginador solo aparece con más de una página de eventos.',
+            section: 'Flujo · páginas',
+            view: 'trafico',
+            target: 'events-pagination',
+            reach: 'conditional',
+            position: 'top',
+          },
+        ],
+      },
+    ],
+  };
+
+  it('alcanza el estado con su acción segura y muestra la tarjeta sobre el objetivo', async () => {
+    stubApi();
+    renderTour(['/'], { catalog: CONDITIONAL_CATALOG, conditionalTimeoutMs: 50 });
+    await screen.findByText('Tráfico observado');
+
+    // Nadie ha inspeccionado un evento: el detalle no existe.
+    expect(document.querySelector('[data-tour-id="detail-panel"]')).toBeNull();
+    const inspector = await screen.findByTestId('detail-event');
+    expect(inspector).toHaveValue('');
+
+    act(() => tour.start('flujo-detalle'));
+
+    const card = await screen.findByTestId('tour-card');
+    expect(within(card).getByText('El detalle del evento')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.querySelector('[data-tour-id="detail-panel"]')).not.toBeNull(),
+    );
+    expect(tour.phase).toBe('ready');
+    expect(screen.queryByTestId('tour-error')).toBeNull();
+    expect(await screen.findByTestId('tour-ring')).toBeInTheDocument();
+    // La acción es estado de vista: el evento queda elegido en el inspector, sin tocar la red.
+    expect(
+      document.querySelector<HTMLSelectElement>('[data-testid="detail-event"]')?.value,
+    ).not.toBe('');
+  });
+
+  it('si el estado no se alcanza, falla nombrando el paso y la condición (con salida)', async () => {
+    const user = userEvent.setup();
+    stubApi();
+    renderTour(['/'], { catalog: CONDITIONAL_CATALOG, conditionalTimeoutMs: 40 });
+    await screen.findByText('Tráfico observado');
+
+    act(() => tour.start('flujo-paginacion'));
+
+    const alert = await screen.findByRole('alert');
+    // Nombra el paso, el anclaje y la condición concreta del shell, no «no encuentro el elemento».
+    expect(alert).toHaveTextContent('del paso «Más de una página»');
+    expect(alert).toHaveTextContent('La vista no está en el estado que el paso necesita');
+    expect(alert).toHaveTextContent('más de una página');
+    expect(tour.phase).toBe('missing');
+    // No es un callejón sin salida: se puede reintentar o salir, y el paso no se salta.
+    const card = screen.getByTestId('tour-card');
+    expect(within(card).getByRole('button', { name: 'Reintentar' })).toBeEnabled();
+    expect(within(card).getByRole('button', { name: 'Salir del tutorial' })).toBeEnabled();
+    await user.click(within(card).getByRole('button', { name: 'Salir del tutorial' }));
+    await waitFor(() => expect(screen.queryByTestId('tour-card')).toBeNull());
+    expect(tour.status).toBe('paused');
   });
 });

@@ -33,8 +33,8 @@ export interface TourAnchor {
 
 /**
  * Los anclajes del shell, en el orden en que se recorren de arriba abajo. La lista es la
- * **fuente de verdad** del registro: un paso que apunte a un id de aquí no está aquí se rechaza
- * al cargar el contenido.
+ * **fuente de verdad** del registro: un paso que apunte a un id que no está aquí se rechaza al
+ * cargar el contenido.
  */
 export const TOUR_ANCHORS: readonly TourAnchor[] = [
   // --- marco común ---------------------------------------------------------------------------
@@ -236,3 +236,14 @@ export function findAnchor(id: string): TourAnchor | undefined {
 
 /** Identificadores publicados, para la validación del registro y para las pruebas. */
 export const TOUR_ANCHOR_IDS: ReadonlySet<string> = new Set(BY_ID.keys());
+
+/**
+ * Condición que el shell declara para un anclaje condicional («hay un evento seleccionado en el
+ * inspector»). El motor la usa para nombrar lo que falta cuando un paso `conditional` no llega a
+ * su objetivo: un error que dice «no encuentro el elemento» a secas no le sirve al operador.
+ */
+export function conditionFor(id: string): string | undefined {
+  const anchor = BY_ID.get(id);
+  if (anchor === undefined || anchor.state !== 'conditional') return undefined;
+  return anchor.when;
+}

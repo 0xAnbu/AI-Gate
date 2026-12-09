@@ -5,6 +5,11 @@
  * el elemento resaltado sigue visible y usable, y `Esc` siempre sale. La tarjeta es un `dialog`
  * con trampa de foco y región viva, pero sin `inert` sobre la página: el tutorial nunca deja al
  * operador atrapado.
+ *
+ * La tarjeta tiene tres partes: la cabecera (paso y sección), el cuerpo con scroll propio y la
+ * fila de acciones **fija**. Así, cuando el hueco disponible junto al objetivo es corto y la
+ * tarjeta tiene que encogerse, lo que se recorta es el texto (que se puede desplazar), nunca los
+ * botones: un paso sin «Siguiente» visible sería un callejón sin salida.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -20,7 +25,7 @@ import {
   type TourSize,
 } from './placement';
 import type { TourStep } from './types';
-import type { TourTargetFailure } from './targets';
+import type { TourStepFailure } from './TourProvider';
 import styles from './TourOverlay.module.css';
 
 export interface TourOverlayProps {
@@ -31,8 +36,8 @@ export interface TourOverlayProps {
   /** Rectángulo medido del objetivo; `null` en la intro o cuando el objetivo no está. */
   readonly targetRect: TourRect | null;
   readonly viewport: TourSize;
-  /** Motivo del fallo de resolución, cuando el paso prometió un objetivo y no llegó. */
-  readonly failure: TourTargetFailure | null;
+  /** Fallo de resolución con el paso y la condición que no se cumplió, si lo hay. */
+  readonly failure: TourStepFailure | null;
   readonly onNext: () => void;
   readonly onPrevious: () => void;
   readonly onClose: () => void;
@@ -57,6 +62,20 @@ export function placementFor(
   return placeCard(targetRect, { width: 0, height: cardHeight }, viewport, preferred);
 }
 
+/** Texto del error: nombra el paso, el anclaje y —si es condicional— la condición que falta. */
+function failureText(failure: TourStepFailure): string {
+  if (failure.kind === 'duplicate') {
+    return `El anclaje «${failure.target}» está declarado más de una vez en la pantalla.`;
+  }
+  const head = `No encuentro el elemento «${failure.target}» del paso «${failure.stepTitle}».`;
+  if (failure.condition === undefined) return `${head} No está en la vista actual.`;
+  const attempted =
+    failure.attempted.length === 0
+      ? ''
+      : ` El tutorial lo intentó con su acción segura (${failure.attempted.join(', ')}) y no bastó.`;
+  return `${head} La vista no está en el estado que el paso necesita: ${failure.condition}.${attempted}`;
+}
+
 export function TourOverlay({
   step,
   stepNumber,
@@ -70,6 +89,9 @@ export function TourOverlay({
   onRetry,
 }: TourOverlayProps) {
   const card = useRef<HTMLDivElement | null>(null);
+  const head = useRef<HTMLDivElement | null>(null);
+  const content = useRef<HTMLDivElement | null>(null);
+  const actions = useRef<HTMLDivElement | null>(null);
   // Alto real del contenido: se mide tras pintar y se vuelve a colocar. En jsdom no hay layout
   // (`scrollHeight` = 0), así que queda la estimación del runtime del baseline.
   const [cardHeight, setCardHeight] = useState(CARD_HEIGHT_ESTIMATE);
@@ -84,10 +106,28 @@ export function TourOverlay({
     card.current?.focus({ preventScroll: true });
   }, [step.id]);
 
+  /**
+   * Medida del contenido natural: cabecera + cuerpo + acciones. Se repite cuando cambia el ancho
+   * de la colocación (el texto puede pasar a más líneas), cuando llegan las fuentes o cuando algo
+   * de dentro cambia de tamaño (`ResizeObserver`), de modo que la segunda pasada converge en vez de
+   * quedarse con la estimación de 200 px.
+   */
   useLayoutEffect(() => {
-    const measured = card.current?.scrollHeight ?? 0;
-    if (measured > 0) setCardHeight(measured);
-  }, [step.id, targetRect, viewport]);
+    const measure = (): void => {
+      const natural =
+        (head.current?.offsetHeight ?? 0) +
+        (content.current?.scrollHeight ?? 0) +
+        (actions.current?.offsetHeight ?? 0);
+      if (natural > 0) setCardHeight(natural);
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    for (const node of [head.current, content.current, actions.current]) {
+      if (node !== null) observer?.observe(node);
+    }
+    void document.fonts?.ready.then(measure).catch(() => undefined);
+    return () => observer?.disconnect();
+  }, [step.id, placement.width, targetRect, viewport, failure]);
 
   function containTab(event: KeyboardEvent<HTMLDivElement>): void {
     if (event.key !== 'Tab') return;
@@ -145,23 +185,27 @@ export function TourOverlay({
         }}
         onKeyDown={containTab}
       >
-        <p className={styles.progress}>{`Paso ${stepNumber} de ${stepCount} · ${step.section}`}</p>
-        <h2 className={styles.title} id="tour-step-title">
-          {step.title}
-        </h2>
-        <p className={styles.body}>{step.body}</p>
-        {step.note === undefined ? null : <p className={styles.note}>{step.note}</p>}
-        {step.interactive === true ? (
-          <p className={styles.hint}>Puedes probarlo aquí: el tutorial no bloquea el control.</p>
-        ) : null}
-        {failure === null ? null : (
-          <p className={styles.error} role="alert">
-            {failure === 'duplicate'
-              ? `El anclaje «${step.target ?? ''}» está declarado más de una vez en la pantalla.`
-              : `No encuentro el elemento «${step.target ?? ''}» de este paso en la vista actual.`}
-          </p>
-        )}
-        <div className={styles.actions}>
+        <div ref={head} className={styles.head}>
+          <p
+            className={styles.progress}
+          >{`Paso ${stepNumber} de ${stepCount} · ${step.section}`}</p>
+        </div>
+        <div ref={content} className={styles.content}>
+          <h2 className={styles.title} id="tour-step-title">
+            {step.title}
+          </h2>
+          <p className={styles.body}>{step.body}</p>
+          {step.note === undefined ? null : <p className={styles.note}>{step.note}</p>}
+          {step.interactive === true ? (
+            <p className={styles.hint}>Puedes probarlo aquí: el tutorial no bloquea el control.</p>
+          ) : null}
+          {failure === null ? null : (
+            <p className={styles.error} role="alert" data-testid="tour-error">
+              {failureText(failure)}
+            </p>
+          )}
+        </div>
+        <div ref={actions} className={styles.actions} data-testid="tour-actions">
           {failure === null ? null : (
             <button type="button" className={styles.button} onClick={onRetry}>
               Reintentar

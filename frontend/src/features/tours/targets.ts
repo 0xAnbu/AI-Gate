@@ -8,9 +8,17 @@
  */
 
 import type { TourRect } from './placement';
+import type { SafeStepAction } from './types';
 
 /** Plazo máximo para que aparezca el objetivo de un paso (4 s: cubre carga de datos local). */
 export const TARGET_TIMEOUT_MS = 4000;
+
+/**
+ * Plazo de un paso `conditional`: el objetivo depende de un estado de la vista, así que no tiene
+ * sentido esperar cuatro segundos a algo que puede no llegar. Primero se intenta alcanzar el
+ * estado; si no aparece en este plazo, el motor lo dice nombrando la condición que falta.
+ */
+export const CONDITIONAL_TIMEOUT_MS = 1200;
 
 /** Cadencia de sondeo mientras el objetivo no está. */
 export const TARGET_POLL_MS = 50;
@@ -60,6 +68,33 @@ export function measureTarget(element: Element): TourRect {
     width: Math.round(rect.width),
     height: Math.round(rect.height),
   };
+}
+
+/**
+ * Lleva la vista al estado que un paso `conditional` necesita, con la acción segura que el propio
+ * paso declara. Devuelve `true` si la acción cambió el estado de la vista (y por tanto merece otro
+ * intento de resolución).
+ *
+ * Nada de esto escribe: `select-first-event` elige el primer evento del inspector, que es estado
+ * local de la vista (el detalle se pinta con el evento elegido). No hay petición, ni mutación, ni
+ * clic en un botón que guarde algo. Si el control no está, devuelve `false` y el motor falla
+ * nombrando la condición en vez de fingir que la alcanzó.
+ */
+export function performTourAction(action: SafeStepAction): boolean {
+  switch (action) {
+    case 'select-first-event': {
+      const select = document.querySelector<HTMLSelectElement>('[data-testid="detail-event"]');
+      if (select === null || select.disabled) return false;
+      const option = Array.from(select.options).find((candidate) => candidate.value !== '');
+      if (option === undefined) return false;
+      // El setter nativo es el que React observa: asignar `value` a secas no dispara su `onChange`.
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      if (setter === undefined) return false;
+      setter.call(select, option.value);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+  }
 }
 
 /** Tamaño del viewport de layout (`innerWidth/innerHeight`, sin barras de scroll). */

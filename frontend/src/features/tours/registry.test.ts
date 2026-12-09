@@ -233,12 +233,23 @@ describe('validación del catálogo de tutoriales', () => {
     expect(codes(invented)).toContain('unknown-action');
   });
 
-  it('admite las acciones de revelado declaradas como seguras', () => {
-    const revealing = catalog({
+  it('admite la acción segura declarada y rechaza cualquier otra', () => {
+    const reachable = catalog({
       features: [FEATURE],
-      tours: [tour({ steps: [step({ act: ['reveal-target', 'focus-target'] })] })],
+      tours: [tour({ steps: [step({ act: ['select-first-event'] })] })],
     });
-    expect(validateCatalog(revealing)).toEqual([]);
+    expect(validateCatalog(reachable)).toEqual([]);
+  });
+
+  it('solo la intro y la sección pueden ofrecerse al entrar', () => {
+    const flow = catalog({
+      features: [FEATURE],
+      tours: [tour({ level: 3, view: undefined, offered: true })],
+    });
+    expect(codes(flow)).toContain('offered-level');
+
+    const intro = catalog({ features: [FEATURE], tours: [tour({ level: 1, offered: true })] });
+    expect(validateCatalog(intro)).toEqual([]);
   });
 
   it('rechaza cobertura de funcionalidades desconocidas y funcionalidades sin cubrir', () => {
