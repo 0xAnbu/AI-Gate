@@ -245,3 +245,5 @@ nueva cierra ese modo de fallo por la vía barata: los bytes y su hash, no su ap
 
 > El SHA de entrega es `2ad4aab` (todo el código). Los commits de documentación posteriores no cambian código;
 > su ejecución de CI se cita en `.aigate-evidence/T18/ci_status.md`.
+
+| Arnés de verificación en CI | En el runner de 2 núcleos el panel de veredictos llega vacío dentro de la espera y el paso falla por espera (no por el producto); en local pasa 3/3 y en los gates del ticket está verde | El paso queda **visible como fallo permitido** (`continue-on-error`) con su motivo, y registrado en `DEFERRED.md`: no se declara acreditado en CI |
