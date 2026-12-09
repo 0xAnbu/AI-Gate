@@ -18,7 +18,15 @@ import path from 'node:path';
  */
 
 const REPO = path.resolve(import.meta.dirname, '../../..');
-export const PYTHON = path.join(REPO, '.venv/bin/python');
+/**
+ * Intérprete con el que se arranca la API real de las pruebas de integración.
+ *
+ * Por defecto es el entorno del repositorio (`.venv/bin/python`, el que crea
+ * `linux-launcher.sh`). `AIGATE_PYTHON` permite apuntar a otro intérprete ya preparado: el job
+ * `frontend` del CI crea un venv en la raíz y lo pasa en la variable, para que la prueba no dependa
+ * de una ruta implícita ni de que el entorno esté en el PATH.
+ */
+export const PYTHON = process.env.AIGATE_PYTHON ?? path.join(REPO, '.venv/bin/python');
 const DEMO_STORE = path.join(REPO, 'var/demo/policy');
 export const REPO_ROOT = REPO;
 

@@ -16,11 +16,47 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------------------------
+  # Artefacto de la consola: se construye **una sola vez** y lo consumen los jobs que lo sirven o lo
+  # verifican. `frontend/dist` está en `.gitignore`, así que sin este job ni el launcher Linux ni el
+  # job E2E tendrían artefacto: el servidor único sirve siempre el artefacto compilado.
+  # ---------------------------------------------------------------------------------------------
+  bundle:
+    name: Console artifact (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies (npm ci)
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build console artifact
+        working-directory: frontend
+        run: npm run build
+
+      - name: Upload console artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 3
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------------------------
   # Calidad Python: las dos plataformas soportadas ejecutan la misma suite y los mismos controles.
   # ---------------------------------------------------------------------------------------------
   python:
     name: Python quality (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    needs: bundle
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +69,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # El launcher Linux arranca el servidor único, que sólo publica el artefacto compilado: lo
+      # construye el job `bundle` y aquí se descarga en `frontend/dist` (no hay Node en este job).
+      - name: Download console artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -90,7 +134,7 @@ jobs:
           fi
           export PATH="$node_free_path"
           if [[ ! -f frontend/dist/aigate-build.json ]]; then
-            echo "::error::falta el artefacto de la consola (frontend/dist); lo construye el job frontend"
+            echo "::error::falta el artefacto de la consola (frontend/dist); lo construye el job bundle y este job lo descarga"
             exit 1
           fi
           bash linux-launcher.sh --port 8611 --no-demo > launcher.log 2>&1 &
@@ -149,6 +193,16 @@ jobs:
             requirements.txt
             requirements-dev.txt
 
+      # Las pruebas de integración arrancan la API real con un intérprete propio: aquí se crea el
+      # entorno y `npm test` recibe `AIGATE_PYTHON` para que no dependa de una ruta implícita
+      # (`frontend/tests/integration/server.ts` cae a `.venv/bin/python` si la variable falta).
+      - name: Set up Python environment for integration tests
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements-dev.txt
+          .venv/bin/python -m pip install -e .
+
       - name: Install frontend dependencies (npm ci)
         working-directory: frontend
         run: npm ci
@@ -176,6 +230,8 @@ jobs:
 
       - name: Frontend tests (vitest)
         working-directory: frontend
+        env:
+          AIGATE_PYTHON: ${{ github.workspace }}/.venv/bin/python
         run: npm test -- --maxWorkers=2
 
       - name: Frontend contract drift (check:api)
@@ -189,10 +245,7 @@ jobs:
         run: npm run build
 
       - name: Artifact integrity and currency (check:bundle)
-        run: |
-          python -m pip install -r requirements-dev.txt
-          python -m pip install -e .
-          python -m aigate.api --check-bundle
+        run: .venv/bin/python -m aigate.api --check-bundle
 
       - name: Upload frontend logs
         if: always()
@@ -254,9 +307,22 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      # El control es estático (lee el mapa y comprueba que los sustitutos existen), pero necesita
+      # `pytest` y el paquete instalado: mismo entorno que los demás jobs Python.
+      - name: Set up Python environment
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements-dev.txt
+          .venv/bin/python -m pip install -e .
 
       - name: Coverage map covers every original module (pytest)
-        run: python -m pytest -ra -p no:cacheprovider tests/unit/test_coverage_mapping.py
+        run: .venv/bin/python -m pytest -ra -p no:cacheprovider tests/unit/test_coverage_mapping.py
 
   # ---------------------------------------------------------------------------------------------
   # E2E real: instalación → dependencias de navegador → artefacto → arranque → salud → arneses.
@@ -266,6 +332,7 @@ jobs:
   e2e:
     name: E2E browser (ubuntu-latest)
     runs-on: ubuntu-latest
+    needs: bundle
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -295,10 +362,14 @@ jobs:
         working-directory: frontend
         run: npx playwright install --with-deps chromium
 
-      - name: Install Python dependencies
+      # Los arneses y el launcher arrancan la API con `<repo>/.venv/bin/python`
+      # (`frontend/e2e/stack.mjs`), así que el entorno de este job es un venv en la raíz.
+      - name: Install Python dependencies (venv)
         run: |
-          python -m pip install -r requirements-dev.txt
-          python -m pip install -e .
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements-dev.txt
+          .venv/bin/python -m pip install -e .
 
       # Estado local de la demo (var/ no se versiona): el fixture de tests/fixtures/demo/ deja el
       # almacén demo y la bandeja de cargas que necesitan las pruebas de integración y los arneses.
@@ -306,9 +377,13 @@ jobs:
       - name: Seed demo state (versioned fixture)
         run: python scripts/seed_demo_state.py
 
-      - name: Build console artifact
-        working-directory: frontend
-        run: npm run build
+      # El artefacto lo construye el job `bundle`: aquí se descarga ya compilado. Los arneses y el
+      # launcher arrancan la API con `python -m aigate.api`, que sólo publica `frontend/dist`.
+      - name: Download console artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
 
       # Arranque de un comando, sin Node en PATH, con el artefacto ya compilado.
       - name: Start console (single command, no Node)
