@@ -36,7 +36,6 @@ afterAll(async () => {
   if (api !== undefined) await api.stop();
 }, 120_000);
 
-
 const setMode = (mode: string): void => {
   // El doble lee el modo en cada llamada: así la misma API publica los cuatro veredictos.
   writeFileSync(MODE_FILE, `${mode}\n`);
