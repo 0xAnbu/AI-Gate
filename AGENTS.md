@@ -42,7 +42,7 @@ El main agent verifica; un subagente no ejecuta suites por su cuenta.
 | **Nunca edites a mano** `frontend/dist/**` ni `frontend/src/api/generated/**` | el artefacto lo escribe `make bundle` y el manifiesto `aigate-build.json` fija la procedencia; el cliente generado sale del contrato |
 | Ningún endpoint nuevo sin actualizar la instantánea OpenAPI | `python -m aigate.api.contract --update` y `tests/unit/test_api_contract_snapshot.py` |
 | Nada fuera de `application` escribe el almacén ni el journal | `src/aigate/policy/store.py` y `src/aigate/application/services/operations.py` son los únicos escritores |
-| No menciones ni escribas comandos de la consola retirada (`streamlit run`, `python -m aigate.dashboard`, `/_stcore/`) | se retiró en T17 (ADR-09, `docs/refactor/DECISIONS.md`); nombrarlo como historia, una línea como mucho |
+| No añadas una segunda interfaz ni comandos de la que se retiró en T17 | una sola interfaz (ADR-09, `docs/refactor/DECISIONS.md`); el gate `no_streamlit` falla si vuelve un rastro operativo |
 | `PYTHONPATH=<repo>/src` en los arneses y E2E | el paquete está instalado en modo editable en `.venv`; una copia instalada más vieja no puede ganar a este árbol |
 | Nunca `sudo` para arrancar el servidor ni para verificarlo | el arranque rechaza la elevación fuera de un sandbox autorizado |
 

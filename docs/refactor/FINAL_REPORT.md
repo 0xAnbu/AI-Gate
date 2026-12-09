@@ -9,11 +9,11 @@ razón (§13). Registro de aplazamientos: `/home/kali/Development/.aigate-contro
 | Dato | Valor |
 |---|---|
 | Baseline congelado (no modificado) | `1f8e06bc0770dc84d8db8bbcf9b8cc3dad4ffc9c` (`main`) |
-| Código entregado | `afd8a31` (rama `refactor/react-controlled-migration-pr`) |
+| Código entregado | **`dbb2ba5`** (rama `refactor/react-controlled-migration-pr`): `afd8a31` + este ticket (documentación y las texturas restauradas, §16) |
 | Diff acumulado | 136 commits · 346 ficheros · +71 653 / −11 163 |
 | Este informe | se publica en el commit de documentación de T18 (`git log -1 --format=%h -- docs/refactor/FINAL_REPORT.md`) |
 | PR | #30 (abierta, base `main`; **sin merge**) |
-| CI de referencia | run **48377204014** en `afd8a31` — 8 jobs, ubuntu + windows, E2E con Chromium real |
+| CI de referencia | run **48377204014** en `afd8a31` — 8 jobs, ubuntu + windows, E2E con Chromium real. El commit de documentación sólo añade `docs/`, `README.md`, `AGENTS.md` y las texturas de `frontend/src/assets/` (§16); el run de este SHA se lanza al publicarlo |
 | Gates de la campaña | `/home/kali/Development/.aigate-evidence/T00…T18/` |
 
 La PR #29 (`9fca40c`, 20 commits) **no se ha fusionado ni se fusionará**: se auditó entera en T01 y
@@ -120,7 +120,7 @@ Cada columna es una acreditación **distinta**. Tener una no implica la siguient
 | Capacidad | Escrito | Compilado | Unitario | Mock | Integración | Navegador | Paridad | Enforcement real |
 |---|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | API `/api/v1` + contrato | sí | n/a | 1004 tests (suite completa) | — | sí | sí | Q04 (`check:api`) | — |
-| SPA Tráfico/Reglas | sí | sí (`make bundle`) | 442 tests vitest | sí (modo aislado) | sí | sí (Chromium) | V01–V15, F01–F38 | — |
+| SPA Tráfico/Reglas | sí | sí (`make bundle`) | 446 tests vitest | sí (modo aislado) | sí | sí (Chromium) | V01–V15, F01–F38 | — |
 | Tutoriales (10 / 88 pasos) | sí | sí | sí | — | — | **87/88** (`r-conflict` declarado) | F35–F37 | — |
 | Journal y operaciones | sí | n/a | sí | doble del helper | sí | sí (interfaz) | F25–F30 | **sí** (userns, nftables kernel) |
 | APPLY / verificación / rollback | sí | n/a | sí | doble del helper | sí | interfaz con doble | F27–F31 | **sí** (userns, 20 comprobaciones) |
@@ -187,7 +187,7 @@ El workflow completo está publicado en `.github/workflows/tests.yml` desde `a92
 
 **40/40 módulos**, **452/452 funciones** declaradas: **36 EQUIVALENT** · **4 PARTIAL** · **0 LOST**
 (`docs/refactor/TEST_COVERAGE_MAPPING.md`, verificado por `tests/unit/test_coverage_mapping.py`).
-Suite actual: **1004 tests pytest** verdes y **442 tests vitest** (34 ficheros) verdes en `afd8a31`.
+Suite actual: **1004 tests pytest** verdes y **446 tests vitest** (35 ficheros) verdes en `dbb2ba5`.
 
 ## 14. Riesgos y límites
 

@@ -137,11 +137,11 @@
 
 ## 7. Estado de paridad (T16)
 
-> Generado por `.aigate-evidence/T16/parity.sh` a partir de `parity-status.tsv`; no se edita a mano.
+> Generado por `.aigate-evidence/T18/parity.sh` a partir de `parity-status.tsv`; no se edita a mano.
 > `VALIDATED` = ejecutado en la campaña de T16 con la evidencia que se cita; `IMPLEMENTED` = existe y
 > se usa, sin aserción propia en esta campaña; `BLOCKED` = garantía que no se puede ejecutar aquí, con
 > su causa; `REJECTED` = descartado con motivo. El detalle de gates, garantías acreditadas y gaps
-> con dueño está en `.aigate-evidence/T16/report-T16.md`.
+> con dueño está en `.aigate-evidence/T18/report-T16.md`.
 
 | Eje | VALIDATED | IMPLEMENTED | BLOCKED | REJECTED | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -186,7 +186,7 @@
 | F30 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh`<br>`test:tests/unit/test_application_operations.py` | Journal: persistencia, idempotencia y recuperación. |
 | F31 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh` | Verificación independiente con sondas reales de bloqueo. |
 | F32 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Vigencia de evidencias: histórica ≠ vigente en la UI. |
-| F33 | VALIDATED | `test:tests/unit/test_dashboard_execution.py`<br>`run:bash .aigate-evidence/T16/lab.sh` | Contexto de ejecución: chip y estados degradados; scope por namespace real. |
+| F33 | VALIDATED | `test:tests/unit/test_application_execution_view.py`<br>`run:bash .aigate-evidence/T16/lab.sh` | Contexto de ejecución: chip y estados degradados; scope por namespace real (módulo renombrado al retirar la consola). |
 | F34 | VALIDATED | `run:bash .aigate-evidence/T16/security.sh`<br>`test:tests/unit/test_api_system.py` | Capacidades de plataforma publicadas por el servidor. |
 | F35 | VALIDATED | `run:bash .aigate-evidence/T16/tours.sh` | Contenido de los 10 tutoriales / 88 pasos ejercitado en Chromium. |
 | F36 | VALIDATED | `run:bash .aigate-evidence/T16/tours.sh` | Objetivos del tutorial resueltos en el DOM de React. |
@@ -201,7 +201,7 @@
 | Q04 | VALIDATED | `run:bash .aigate-evidence/T16/parity-frontend.sh` | Contrato OpenAPI: el snapshot publicado no deriva del servidor (check-api-drift). |
 | Q05 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | E2E Chromium del recorrido operativo contra el servidor único. |
 | Q06 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Regresión visual por estado y viewport con informe y piso de ruido. |
-| Q07 | VALIDATED | `test:tests/unit/test_dashboard_services.py`<br>`test:tests/unit/test_application_rules.py` | Los módulos sustitutos pasan con las aserciones equivalentes; renombrados en el historial. |
+| Q07 | VALIDATED | `test:tests/unit/test_application_console.py`<br>`test:tests/unit/test_application_rules.py` | Los módulos sustitutos pasan con las aserciones equivalentes; el módulo de la consola heredada se retiró con ella. |
 | Q08 | BLOCKED | `file:.aigate-evidence/T15/ci_status.md` | BLOCKED: el artefacto estático se sirve y se mide en Linux, pero Windows real (WFP, helper, launcher) no está acreditado; solo -WhatIf en CI. Owner: T17 con CI windows-latest. |
 | S01 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh`<br>`run:bash .aigate-evidence/T16/security.sh` | Frontera privilegiada ejercitada de verdad en el userns (token, generación, reconciliación). La regla sudo/sudoers y el helper instalado por root siguen pendientes (T17). |
 | S02 | VALIDATED | `run:bash .aigate-evidence/T16/security.sh` | Host/Origin/CSRF/sesión, traversal, cuerpos enormes y lecturas puras. |
