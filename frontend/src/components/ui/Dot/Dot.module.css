@@ -1,0 +1,28 @@
+/* `.dot`, `.dot.ok|.warn|.fail` de `aigate.css`. */
+.dot {
+  display: inline-block;
+  flex: none;
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: var(--radius-pill);
+  background: var(--color-dot-idle);
+}
+
+.idle {
+  background: var(--color-dot-idle);
+}
+
+.ok {
+  background: var(--color-dot-ok);
+  box-shadow: var(--shadow-glow-ok);
+}
+
+.warn {
+  background: var(--color-dot-warn);
+  box-shadow: var(--shadow-glow-warn);
+}
+
+.fail {
+  background: var(--color-dot-fail);
+  box-shadow: var(--shadow-glow-fail);
+}

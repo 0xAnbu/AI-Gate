@@ -1,0 +1,63 @@
+/* `.btn` de `aigate.css` ([data-testid^="stBaseButton-"]): radio 8, borde rosa, capa textil. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  min-height: var(--control-height);
+  padding: var(--control-padding-block) var(--control-padding-inline);
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-button);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-label);
+  line-height: var(--line-height-tight);
+  /* La etiqueta de un botón no se parte (el baseline tampoco la partía): si no cabe, el que decide
+   * es el contenedor, no un salto de línea que cambia el alto del control. */
+  white-space: nowrap;
+  color: var(--color-ink-strong);
+  cursor: pointer;
+  background-color: var(--color-surface-field);
+  background-image: var(--overlay-button), var(--texture-button);
+  background-size:
+    100% 100%,
+    var(--texture-size-button);
+  background-position: center, var(--texture-position-button);
+  box-shadow: var(--shadow-button);
+  transition: var(--transition-properties);
+}
+
+.button:hover:not(:disabled) {
+  filter: brightness(1.23);
+  transform: var(--transform-hover-lift);
+}
+
+.button:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+  filter: saturate(0.5);
+}
+
+.primary {
+  border-color: var(--color-line-active);
+  color: var(--color-text-clip-solid);
+  background-image: var(--overlay-button-primary), var(--texture-button);
+  background-position: center, var(--texture-position-button-primary);
+  box-shadow: var(--shadow-button-primary);
+}
+
+/* `use_container_width=True` del baseline. */
+.block {
+  width: 100%;
+}
+
+/* `stBaseButton-tertiary`: más bajo, sin realce de superficie. */
+.tertiary {
+  min-height: var(--control-height-sm);
+  border-color: transparent;
+  background-color: transparent;
+  background-image: var(--overlay-button-ghost), var(--texture-button);
+  background-position:
+    center,
+    8% 82%;
+  box-shadow: none;
+}

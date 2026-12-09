@@ -1,0 +1,193 @@
+/* Ritmo y rejillas de la vista Reglas, con las mismas proporciones que el baseline. */
+.grid {
+  display: grid;
+  grid-template-columns: 1.9fr 1fr;
+  gap: var(--layout-gap);
+  align-items: start;
+}
+
+.gridWide {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: var(--layout-gap);
+  align-items: start;
+}
+
+.gridHistory {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: var(--layout-gap);
+  align-items: start;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--layout-gap);
+  min-width: 0;
+}
+
+.columnNarrow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--layout-gap);
+  min-width: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 2fr 1.3fr;
+  gap: var(--spacing-md);
+  align-items: end;
+}
+
+.rowActions {
+  display: grid;
+  grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-sm);
+  align-items: end;
+}
+
+.rowThree {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-md);
+  /* `st.columns(3)` alinea las tres por su borde superior: con `end`, la columna que lleva el
+   * botón bajo el selector empujaba el selector 44 px hacia abajo (medido en `reglas-historial`). */
+  align-items: start;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  align-items: stretch;
+}
+
+.rowSim {
+  display: grid;
+  grid-template-columns: 1.4fr 1.4fr 1fr;
+  gap: var(--spacing-md);
+  align-items: end;
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--spacing-md);
+  align-items: end;
+}
+
+.muted {
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+}
+
+.fieldError {
+  color: var(--color-block);
+  font-size: var(--font-size-xs-plus);
+}
+
+.sub {
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-2xs);
+  margin-top: 3px;
+}
+
+.name {
+  color: var(--color-ink-strong);
+  font-weight: var(--font-weight-label);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+  align-items: flex-start;
+}
+
+.code {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs-plus);
+  color: var(--color-code-ink);
+}
+
+.json {
+  max-height: 300px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-callout);
+  background: var(--color-code-surface);
+  color: var(--color-code-ink);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  align-items: center;
+}
+
+/* Las dos acciones del hero, en una fila de dos columnas como `st.columns(2)`. */
+/* `stHorizontalBlock` del hero: las dos acciones en fila, cada una con su ancho natural y el alto
+ * del botón. `flex: 0 0 auto` en los hijos es lo que impide que el contenedor los estire (en
+ * columna, un `flex: 1 1 …` se convierte en alto) o los comprima hasta partir la etiqueta. */
+.heroActions {
+  display: flex;
+  flex-direction: row;
+  gap: var(--spacing-sm);
+  align-items: center;
+  height: auto;
+}
+
+.heroActions > * {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+/* `aigate.css:534-535`: a ≤1180 px las acciones se apilan, con el ancho de la columna y sin
+ * crecer en alto. */
+@media (max-width: 1180px) {
+  .heroActions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-sm);
+    height: auto;
+  }
+
+  .heroActions > * {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+}
+
+/* Igual que en Tráfico: a ≤1180 px se compacta el ritmo, no se colapsan las columnas que el
+ * baseline mantiene (1024×768 es el ancho mínimo soportado). */
+@media (max-width: 1180px) {
+  .grid,
+  .gridWide,
+  .gridHistory {
+    gap: var(--spacing-md);
+  }
+
+  .rowThree,
+  .rowSim {
+    gap: var(--spacing-sm);
+  }
+}
+
+/* Rejilla de una columna solo donde el baseline también lo hace (≤700 px). */
+@media (max-width: 700px) {
+  .row,
+  .rowActions,
+  .rowThree,
+  .rowSim {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

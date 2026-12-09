@@ -1,0 +1,41 @@
+/* `[data-testid="stTabs"] [role="tablist"]` y `[data-testid="stTab"]` de `aigate.css`. */
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2xs);
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--spacing-2xs);
+  border: 1px solid var(--color-line-tablist);
+  border-radius: var(--radius-tablist);
+  background: var(--color-surface-sunken);
+}
+
+.tab {
+  height: auto;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-chip);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-label);
+  letter-spacing: 0.2px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--color-ink-nav-active);
+  background: var(--color-selection-surface);
+}
+
+.active {
+  border-color: var(--color-line-active);
+  color: var(--color-ink-nav-active);
+  background-image: var(--overlay-tab-active), var(--texture-chip);
+  background-size: 100%, 330px;
+  background-position:
+    center,
+    55% 9%;
+  background-repeat: no-repeat;
+}

@@ -24,8 +24,8 @@ from pathlib import Path
 import pytest
 
 from aigate import platform
-from aigate.dashboard import __main__ as dashboard_entry
-from aigate.dashboard import services
+from aigate.api import __main__ as api_entry
+from aigate.application import config as services
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts" / "windows"
@@ -234,23 +234,23 @@ def test_console_capabilities_add_platform_and_chosen_transport(tmp_path) -> Non
 # --- arranque de la consola -------------------------------------------------------------------
 
 
-def test_console_refuses_anything_but_loopback(monkeypatch) -> None:
+def test_console_refuses_anything_but_loopback(monkeypatch, capsys) -> None:
     monkeypatch.setattr(platform, "elevated", lambda: False)
     monkeypatch.setattr(platform, "sandboxed", lambda: False)
 
-    with pytest.raises(SystemExit):
-        dashboard_entry.command("10.0.0.1", 8501)
-    assert dashboard_entry.command("127.0.0.1", 8501)[:3] == [sys.executable, "-m", "streamlit"]
+    assert api_entry.main(["--address", "10.0.0.1", "--port", "8501"]) == 2
+    assert "loopback" in capsys.readouterr().err
+    # Fuera de rango no se arranca nada: el contrato es el mismo en las dos plataformas.
+    assert api_entry.main(["--address", "127.0.0.1", "--port", "0"]) == 2
+    args = api_entry.build_parser().parse_args([])
+    assert (args.address, args.port) == ("127.0.0.1", 8501)
 
 
-def test_console_refuses_privileges_outside_a_user_namespace(monkeypatch) -> None:
+def test_console_refuses_privileges_outside_a_user_namespace(monkeypatch, capsys) -> None:
     monkeypatch.setattr(platform, "elevated", lambda: True)
     monkeypatch.setattr(platform, "sandboxed", lambda: False)
-    with pytest.raises(SystemExit, match="usuario ordinario"):
-        dashboard_entry.command("127.0.0.1", 8501)
-
-    monkeypatch.setattr(platform, "sandboxed", lambda: True)  # laboratorio ``unshare -r``
-    assert dashboard_entry.command("127.0.0.1", 8501)[-2:] == ["--server.port", "8501"]
+    assert api_entry.main(["--address", "127.0.0.1", "--port", "8501"]) == 2
+    assert "usuario ordinario" in capsys.readouterr().err
 
 
 # --- scripts de PowerShell ---------------------------------------------------------------------

@@ -1,0 +1,186 @@
+/* ============================================================================
+ * themes/burgundy.css — tema «abrigo burdeos» (único tema disponible).
+ *
+ * Es el ÚNICO archivo, junto con `tokens.css`, autorizado a contener colores
+ * literales. Todo componente consume los nombres semánticos definidos aquí
+ * (`--color-allow`, `--color-surface`, `--texture-card`, …).
+ *
+ * Los significados de seguridad son estables y no negociables (DESIGN_SYSTEM §7):
+ *   allow   verde   — permitido, instalado, comprobación correcta
+ *   block   rojo    — decisión BLOCK, fallo, bloqueo verificado
+ *   alert   ámbar   — alerta, incertidumbre, obsoleto
+ *   review  ámbar   — revisión pendiente (tono propio, misma familia cálida)
+ *   info    rosa    — información y navegación
+ *
+ * Las texturas del abrigo los derechos no están confirmados (D-059): uso local,
+ * no redistribuir. Viven en `frontend/src/assets/` y el plugin `aigate-textures`
+ * las emite en el build como `/assets/textures/*.webp`. Si faltan, la capa textil
+ * no se pinta y quedan el degradado y el color de superficie de cada componente:
+ * la consola se lee igual, solo sin tejido.
+ * ========================================================================== */
+
+:root,
+[data-theme='burgundy'] {
+  color-scheme: dark;
+
+  /* ---- Texturas locales (derechos sin confirmar: uso local) ------------- */
+  --texture-cloth-source: url('/assets/textures/cloth.webp');
+  --texture-rose-source: url('/assets/textures/rose.webp');
+  --texture-metric-source: url('/assets/textures/metric-cloth.webp');
+
+  --texture-background: var(--texture-rose-source);
+  --texture-card: var(--texture-cloth-source);
+  --texture-card-alt: var(--texture-rose-source);
+  --texture-sidebar: var(--texture-cloth-source);
+  --texture-panel: var(--texture-cloth-source);
+  --texture-panel-side: var(--texture-rose-source);
+  --texture-button: var(--texture-rose-source);
+  --texture-field: var(--texture-rose-source);
+  --texture-badge: var(--texture-rose-source);
+  --texture-chip: var(--texture-rose-source);
+  --texture-dialog: var(--texture-rose-source);
+  --texture-metric: var(--texture-metric-source);
+  --texture-row: var(--texture-rose-source);
+  --texture-row-alt: var(--texture-cloth-source);
+  --texture-brandmark: var(--texture-rose-source);
+
+  /* ---- Base y superficies ---------------------------------------------- */
+  --color-background: #17090d;
+  --color-background-overlay: linear-gradient(115deg, #100509c9, #240c14b8 48%, #100509d9);
+  --color-surface: #1f0a12;
+  --color-surface-raised: #210d14;
+  --color-surface-sunken: #13060b;
+  --color-surface-field: #1b0a10;
+  --color-surface-inert: #14060b;
+  --color-surface-note: #2a050ea8;
+  /* Caja del formulario de regla (`aigate.css` `[data-testid="stForm"]`). */
+  --color-surface-form: #1a0910a0;
+  /* Borde discontinuo de la zona de arrastre (`aigate.css:504`, `.drop` del prototipo). */
+  --color-line-drop: #cc90a080;
+  --color-surface-metric: #460710;
+
+  /* ---- Tinta ----------------------------------------------------------- */
+  --color-ink: #f7e6e9;
+  --color-ink-strong: #f8e6eb;
+  --color-ink-heading: #f8e3e9;
+  --color-ink-muted: #d9b9c2;
+  --color-ink-subtle: #d3aeba;
+  --color-ink-faint: #b88f9c;
+  --color-ink-on-texture: #fbe4ea;
+  --color-ink-note: #ffe9ee;
+  --color-ink-nav: #ecd3da;
+  --color-ink-nav-active: #fff4f6;
+  --color-ink-eyebrow: #efbfcc;
+  --color-ink-subtitle: #ecd2da;
+  --color-link: #f3c4d1;
+  --color-code-ink: #ffd9e2;
+  --color-code-surface: #2c0f1bcc;
+
+  /* ---- Líneas, foco y selección ---------------------------------------- */
+  --color-line: #c7859638;
+  --color-line-strong: #d28da044;
+  --color-line-input: #cc90a055;
+  --color-line-badge: #f3a5b850;
+  --color-line-active: #f2b5c6;
+  --color-line-topbar: #d28ba42b;
+  --color-line-hero: #d59bad51;
+  --color-line-metric: #c99bad65;
+  --color-line-tablist: #d08da044;
+  --color-line-sidebar: #d88da044;
+  --color-line-node: #c7859638;
+  --color-ink-version: #cfa7b3;
+  --color-focus: #edb3c2;
+  --color-selection-surface: #2c0f1b;
+
+  /* ---- Primario y acentos ---------------------------------------------- */
+  --color-primary: #e7a3b6;
+  --color-primary-strong: #f2b5c6;
+  --color-gold: #e5c4a0;
+
+  /* ---- Estados de seguridad (color + borde + superficie) --------------- */
+  --color-allow: #cfe8d1;
+  --color-allow-border: #9bbf9d66;
+  --color-allow-surface: #18291ad0;
+  --color-block: #ffd0da;
+  --color-block-border: #ff9fb270;
+  --color-block-surface: #4a0d1ed8;
+  --color-alert: #f6dcb8;
+  --color-alert-border: #dec19766;
+  --color-alert-surface: #3a2512d8;
+  --color-review: #f6dcb8;
+  --color-review-border: #dec19770;
+  --color-info: #f3d9e1;
+  --color-info-border: #e0b3c055;
+  --color-info-surface: #2c0f1bd0;
+  --color-neutral: #ecd3da;
+  --color-neutral-border: #dca2b343;
+  --color-neutral-surface: #220910b8;
+
+  /* Puntos de estado (menú lateral y cabeceras) */
+  --color-dot-idle: #c9a3ae;
+  --color-dot-ok: #a9d8b2;
+  --color-dot-ok-glow: #a5e5b580;
+  --color-dot-warn: #ebc79b;
+  --color-dot-warn-glow: #ebc79b80;
+  --color-dot-fail: #ff9fb2;
+  --color-dot-fail-glow: #ff9fb280;
+
+  /* ---- Capas de oscurecimiento sobre textura --------------------------- */
+  --overlay-background: var(--color-background-overlay);
+  --overlay-sidebar: linear-gradient(#25091070, #12050bd9);
+  --overlay-card: linear-gradient(#1d080d70, #17070bc0);
+  --overlay-panel: linear-gradient(#19090de0, #14070be9);
+  --overlay-panel-side: linear-gradient(#210910c8, #14070ce6);
+  --overlay-panel-head: linear-gradient(90deg, #3b0d1a8c, #1d080fc4);
+  --overlay-hero:
+    linear-gradient(90deg, #1d070de0 0%, #2c0915a0 49%, #24071336 100%),
+    linear-gradient(0deg, #19070d91, transparent);
+  --overlay-node: linear-gradient(#220710b8, #1a070ae0);
+  --overlay-brandmark: linear-gradient(#6f183638, #2e08118c);
+  --overlay-nav-active: linear-gradient(105deg, #9b3b5760, #34101a75);
+  --overlay-row: linear-gradient(90deg, #2c101aa8, #190a0fe0);
+  --overlay-row-alt: linear-gradient(90deg, #210b14c4, #1b0a10e6);
+  --overlay-table-head: #2c0f1bf2;
+  --overlay-field: linear-gradient(#17070cdd, #17070cdd);
+  --overlay-button: linear-gradient(#3a101ab8, #260a12b8);
+  --overlay-button-primary: linear-gradient(#a1445d4a, #53132778);
+  --overlay-button-ghost: linear-gradient(#22090fcb, #18070ac9);
+  --overlay-button-net: linear-gradient(#8a3f2a55, #4a1a1488);
+  --overlay-badge: linear-gradient(#5e142d70, #320b17b0);
+  --overlay-badge-allow: linear-gradient(#35433498, #172819c0);
+  --overlay-badge-alert: linear-gradient(#68472b90, #342012c0);
+  --overlay-badge-info: linear-gradient(#3d1424a0, #250b15c0);
+  --overlay-chip: linear-gradient(#220910b8, #220910b8);
+  --overlay-empty: linear-gradient(#22091199, #17070ccc);
+  --overlay-tab-active: linear-gradient(#74304c70, #2c0b18a8);
+  --overlay-tablist: linear-gradient(#13060bc0, #13060bc0);
+  --overlay-dialog: linear-gradient(#290b16b8, #18070dec);
+  --overlay-scrim: #080105bb;
+  --overlay-pop: #23101a;
+  --overlay-progress-track: #ffffff14;
+  --overlay-metric-note: #2a050ea8;
+
+  /* ---- Sombras --------------------------------------------------------- */
+  --shadow-card: 0 12px 32px #08000472;
+  --shadow-panel: 0 12px 32px #08000472;
+  --shadow-sidebar: 8px 0 30px #0e02065e;
+  --shadow-button: 0 3px 8px #10040968, inset 0 1px 0 #ffbcc51e;
+  --shadow-button-primary: 0 4px 15px #1a000a80, inset 0 1px 0 #ffbccc6a;
+  --shadow-button-net: 0 0 0 1px #e5c4a040, 0 4px 15px #1a000a80, inset 0 1px 0 #ffd9b040;
+  --shadow-dialog: 0 25px 90px #000b;
+  --shadow-inset-edge: inset 0 1px 0 #f7a5bc20, inset 0 -1px 0 #08000440;
+  --shadow-brandmark: 0 5px 16px #0c0207aa, inset 0 0 12px #f6a0ad18;
+  --shadow-text: 0 1px 2px #1a0309;
+  --shadow-text-strong: 0 1px 3px #2a0008;
+  --shadow-glow-ok: 0 0 8px var(--color-dot-ok-glow);
+  --shadow-glow-warn: 0 0 8px var(--color-dot-warn-glow);
+  --shadow-glow-fail: 0 0 8px var(--color-dot-fail-glow);
+  --shadow-glow-active: 0 0 9px #f0a3b8;
+  --shadow-focus-ring: 0 0 0 1px var(--color-focus);
+  --shadow-swatch-active: inset 0 0 0 1px currentColor;
+  --shadow-select-glow: 0 3px 10px #0b02065c;
+
+  /* ---- Texto recortado sobre textura (`textcloth`) --------------------- */
+  --texture-text-clip-ink: linear-gradient(115deg, #fff0f4b0, #f0bccaa0);
+  --color-text-clip-solid: #ffeef4;
+}

@@ -1,0 +1,8 @@
+/* `.tablefoot` de `aigate.css`. */
+.foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-xs-plus);
+}

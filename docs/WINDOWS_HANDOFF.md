@@ -42,7 +42,7 @@ contratos:
 | Enforcement | nftables | WFP (Fwpuclnt) | `WfpEngine` / `NftEngine` |
 | Operaciones privilegiadas | helper con `sudo` (stdin/stdout JSON) | helper por Named Pipe | `helper.Enforcer` común |
 | Instalación | `linux-launcher.sh` | `windows-launcher.ps1` (+ `scripts/windows/*.ps1`) |
-| Consola | Streamlit | Streamlit | misma |
+| Consola | motor heredado | servidor único (API + SPA) | misma |
 
 Criterio de diseño: **un solo núcleo de estado** (`aigate.enforcement.helper.Enforcer`: token
 `{epoch, generation, revision, digest}`, idempotencia por `request_id`, reconciliación tras fallo,
@@ -259,14 +259,14 @@ Todo con `.venv` (Python 3.14.8) en Linux:
 | `tests/unit/test_capture_windows.py` | 46 passed (PCAP, PCAPNG, Pktmon, ETW CSV, observación) |
 | `tests/unit/test_platform_windows.py` | 35 passed (confianza, bloqueos, capacidades, los seis `.ps1` parseados con el parser real de `pwsh`) |
 | `tests/unit/test_enforcement_engine.py` | 7 passed (selección por plataforma, config Windows, `pin` rechaza SID de host) |
-| `python -m aigate.dashboard --port 8599` + navegador | consola en `/_stcore/health` = `ok`, sin errores de consola, barra lateral con la tarjeta **Backend activo** (plataforma, transporte, ejecución, enforcement, ámbito) |
+| `python -m aigate.api --port 8599` + navegador | consola en `/api/v1/system/health` = `ok`, sin errores de consola, barra lateral con la tarjeta **Backend activo** (plataforma, transporte, ejecución, enforcement, ámbito) |
 | CI `windows-latest` (GitHub Actions, Windows Server 2025, Python 3.14) | **476 passed, 26 skipped**, 0 fallos: `ruff check` y `ruff format --check` limpios |
 | CI `ubuntu-latest` | 542 passed, `ruff check` y `ruff format --check` limpios |
 | `python -m aigate.execution --help` / `show` | operativos; salida con `backend` |
 
 Sí se ha ejecutado la suite completa en Windows real (runner `windows-latest` del CI): imports de
 `ctypes`, `GetProcessTimes`, lectura de ACL con `GetNamedSecurityInfo`/`GetAce`, `CheckTokenMembership`,
-bloqueos `msvcrt`, LockDir de Streamlit, CLI en consola cp1252, `pcap2conn` y los adaptadores. Lo que
+bloqueos `msvcrt`, LockDir del motor heredado, CLI en consola cp1252, `pcap2conn` y los adaptadores. Lo que
 **no** se ejecuta ni allí son las operaciones que exigen Administrador o un kernel concreto: instalar
 filtros WFP, crear Job Objects, servir el Named Pipe y lanzar `pktmon`/ETW (las pruebas las cubren con
 dobles). No hay VM, WSL, Docker ni host Windows propio; tampoco privilegios durante el desarrollo.
@@ -307,7 +307,7 @@ Todo lo que exige Windows real sigue `UNVERIFIED`:
 - sesión ETW de `Microsoft-Windows-Kernel-Network` y el CSV de `tracerpt`;
 - ACL del Named Pipe, ACL del directorio de estado y `GetNamedPipeClientProcessId`;
 - `New-LocalUser`, tarea programada y `enforcer.json` consumido por `winhelper` (los `.ps1` solo se
-  han parseado, nunca ejecutado); Streamlit sí se ejecuta en el runner (AppTest) con sus rutas.
+  han parseado, nunca ejecutado); el motor heredado ya no se ejecuta en el runner tras T17.
 
 ## 7. Problemas conocidos
 

@@ -1,0 +1,52 @@
+/* `.callout` de `aigate.css`: 11/13 px, radio 9, borde del tono y superficie del tono. */
+.callout {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 11px 13px;
+  border: 1px solid;
+  border-radius: var(--radius-callout);
+  font-size: var(--font-size-sm-plus);
+  line-height: var(--line-height-relaxed);
+}
+
+.callout > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.content {
+  min-width: 0;
+}
+
+.title {
+  font-weight: var(--font-weight-label);
+}
+
+.detail {
+  overflow-wrap: anywhere;
+}
+
+.info {
+  border-color: var(--color-info-border);
+  background: var(--color-info-surface);
+  color: var(--color-info);
+}
+
+.ok {
+  border-color: var(--color-allow-border);
+  background: var(--color-allow-surface);
+  color: var(--color-allow);
+}
+
+.warn {
+  border-color: var(--color-alert-border);
+  background: var(--color-alert-surface);
+  color: var(--color-alert);
+}
+
+.fail {
+  border-color: var(--color-block-border);
+  background: var(--color-block-surface);
+  color: var(--color-block);
+}

@@ -4,9 +4,9 @@
 
 > Documento persistente de contexto. Debe permitir retomar el proyecto sin depender del historial de conversaciones.
 >
-> Última actualización: 2026-12-06
-> Entrega en curso: 8 — Consola web operativa con identidad visual «Abrigo burdeos» (rama `entrega-8-consola-web` sobre `main` `aebd615`; implementada, validada con kernel real en namespace de usuario y navegador real; validación con el helper instalado vía sudo pendiente del operador). E7 (`0534bde`) y su correctivo E7.1 (`aebd615`, PR #7) integrados.
-> Estado: E5 integrada (PR #4, `db94b0c`): RF con pesos por sesión, test congelado (FPR 29/88, FNR 5/271), bundle privado e inferencia verificada (`docs/MODEL_CARD.md`). E6 integrada (`08fc74b`, correctivo `cb7a816`): motor común de CLI y consola (`docs/POLICY.md`). E7/E7.1: helper privilegiado mínimo y fachada `aigate.enforcement.client` (`docs/POLICY.md` §10). E8: consola Streamlit sobre esos contratos (`docs/DASHBOARD.md`, `docs/DESIGN_SYSTEM.md`). ISCXVPN2016 (3.3) sigue pendiente de decisión.
+> Última actualización: 2026-12-09
+> Entrega en curso: migración de la consola **cerrada** en la rama de entrega `refactor/react-controlled-migration-pr` (`afd8a31` + documentación de T18 en `8e737ef`): una sola interfaz —cliente React/TypeScript compilado— servida por `python -m aigate.api` en `http://127.0.0.1:8501`, mismo origen que la API `/api/v1`, usuario ordinario y sin Node en ejecución. Matriz de paridad 68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED (`docs/refactor/MIGRATION_MATRIX.md`); aplazamientos con dueño en `/home/kali/Development/.aigate-control/DEFERRED.md`. La validación con el helper instalado vía sudo y el arranque real en Windows siguen pendientes del operador (filas F40 y Q08, BLOCKED).
+> Estado: E5 integrada (PR #4, `db94b0c`): RF con pesos por sesión, test congelado (FPR 29/88, FNR 5/271), bundle privado e inferencia verificada (`docs/MODEL_CARD.md`). E6 integrada (`08fc74b`, correctivo `cb7a816`): motor común de CLI y consola (`docs/POLICY.md`). E7/E7.1: helper privilegiado mínimo y fachada `aigate.enforcement.client` (`docs/POLICY.md` §10). **E8 retirado**: la consola de E8 se sustituyó por el cliente React/TypeScript y su motor se eliminó en T17 (`docs/refactor/DECISIONS.md`, ADR-09); la guía vigente del cliente es `docs/FRONTEND_GUIDE.md`. ISCXVPN2016 (3.3) sigue pendiente de decisión.
 
 ---
 
@@ -98,7 +98,8 @@ AIGate v2).
 | `fixtures/` | Prompts, workspace inicial y servidor local de F3. | Implementado y con 3 tests del servidor. |
 | `tests/` | Tests unitarios, de integración, de pipeline, de políticas y de firewall. | 25 tests: 10 de infraestructura, 12 del manifiesto y 3 del fixture local. |
 | `execution/` | Identidad del contexto de ejecución: cgroup v2, proceso, descendientes y namespace. | Implementado (E9): `cgroup.py` (detección, unidades propias, `systemd-run --user --scope`, UID real fuera del userns), `identity.py` (contrato `schema_version: 1` y observación actual por `/proc`), CLI `python -m aigate.execution`. Complementa al namespace; **no** atribuye conexiones. Ver `docs/PROCESS_IDENTITY.md` (D-062, D-063). |
-| `dashboard/` | Consola web: monitorización, gestión de reglas y aplicación verificable. | Implementado (E8, rama `entrega-8-consola-web`): `app.py` (navegación), `traffic.py` y `rules.py` (vistas), `services.py` (única integración con E5/E6/E7.1), `operations.py` (confirmaciones y operaciones persistentes e idempotentes), `verification.py` (sondas fijas y veredicto correlacionado), `theme.py` + `aigate.css` + `static/` (sistema visual Abrigo). `make dashboard`. Propuestas P-35…P-40. Ver `docs/DASHBOARD.md` y `docs/DESIGN_SYSTEM.md`. |
+| `api/` | Transporte y presentación servida: rutas `/api/v1`, sesión/CSRF y cabeceras, instantánea del contrato y entrega del artefacto del cliente. | Implementado (T14–T17): `app.py`, `routes/{traffic,rules,enforcement,system}.py`, `schemas/`, `security.py`, `contract.py` + `openapi-v1.json`, `frontend.py`. Ver `docs/refactor/CONTRACT_CHANGES.md`. |
+| `frontend/` | Cliente único: SPA React + TypeScript estricto (Vite, React Router, TanStack Query, CSS Modules) que **pinta** lo que decide el servidor. | Implementado (rama `refactor/react-controlled-migration-pr`): `src/{api,app,pages,components/{shell,ui},features/tours,layouts,presentation,styles,hooks,mocks}` y artefacto en `frontend/dist` con manifiesto `aigate-build.json`. `make bundle` compila; `make bundle-check` valida. Ver `docs/FRONTEND_GUIDE.md` y `docs/DESIGN_SYSTEM.md`. |
 
 ### 3.2. Invariantes de diseño
 
@@ -129,7 +130,11 @@ AIGate v2).
 | scikit-learn | 1.9.1 | Modelos y métricas. |
 | joblib | 1.6.0 | Serialización. |
 | PyYAML | 6.0.3 | Configuración y políticas. |
-| Streamlit | 1.67.0 | Dashboard. |
+| React | 19.3.1 | Cliente único: SPA servida por la API en el mismo origen. |
+| TypeScript | 5.9.3 | Tipos estrictos del cliente (`npm run typecheck`). |
+| Vite | 7.3.8 | Servidor de desarrollo y compilación del artefacto. |
+| TanStack Query | 5.108.7 | Caché de las lecturas del servidor en el cliente. |
+| Node.js | ≥ 22 | Solo para construir el artefacto (`make bundle`); no se usa en ejecución. |
 | pytest | 9.2.0 | Testing. |
 | Ruff | 0.17.5 | Linting y formato. |
 | pre-commit | 4.7.0 | Hooks de Git configurados e instalados. |
@@ -210,7 +215,7 @@ Comprobado el 2026-11-15:
 
 - Entorno virtual `.venv` creado con Python 3.14.8; `include-system-site-packages = false`.
 - Dependencias de ejecución instaladas desde `requirements.txt`; herramientas de desarrollo desde `requirements-dev.txt`.
-- `requirements.txt` contiene solo runtime (pandas, NumPy, scikit-learn, joblib, PyYAML, Streamlit) y sus dependencias transitivas, con versiones fijas.
+- `requirements.txt` contiene solo runtime (pandas, NumPy, scikit-learn, joblib, PyYAML, FastAPI, Pydantic, Uvicorn, jsonschema) y sus dependencias transitivas, con versiones fijas. El motor de la consola heredada ya no está declarado ni se instala (T17).
 - `requirements-dev.txt` incluye `-r requirements.txt` y añade pytest, Ruff, pre-commit y setuptools.
 - `pyproject.toml` declara dependencias estáticas en `[project].dependencies`, configura setuptools (`packages.find`), pytest (`testpaths`, `pythonpath`) y Ruff (`line-length`, `target-version`, reglas `E`, `F`, `I`, `B`, `UP`).
 - El paquete está instalado en modo editable: `aigate 0.1.0`, apuntando a `src/aigate`.
@@ -258,7 +263,7 @@ Comprobado el 2026-12-07 (Entrega 9):
   (run 47844257373); rama de trabajo `entrega-9-validacion-demo`.
 - `bash linux-launcher.sh` (`make up`) instala y arranca la consola en `127.0.0.1:8501`
   como usuario ordinario; verificado desde un `git clone` local sin `.venv` ni `var/`, con `/` y
-  `/_stcore/health` a `200` y segunda ejecución idempotente.
+  `/api/v1/system/health` a `200` y segunda ejecución idempotente.
 - `python scripts/e9_demo.py prepare` genera la demo pública desde una captura real de laboratorio
   (veth en `unshare -rnm`, `tcpdump`, `zeek -C`): 1 sesión, 4 flujos, 11 features, `ml: ok` con el
   bundle instalado; PCAPNG verificado con `editcap` y reproceso.
@@ -274,15 +279,39 @@ Comprobado el 2026-12-07 (Entrega 9):
 - `zeek 9.0.1`, `tcpdump 4.99.6`, `nftables 1.1.7`, `iproute2 7.2.0`, `Python 3.14.8` siguen siendo
   las versiones efectivas; `chromium` disponible para verificación visual.
 
+Comprobado el 2026-12-09 (cierre de la migración de la consola):
+
+- Rama de entrega `refactor/react-controlled-migration-pr` en `afd8a31`; CI real
+  (run 48400374829 en `8e737ef`) con 8 jobs, ubuntu y windows, y E2E con Chromium real.
+- Una sola interfaz: `bash linux-launcher.sh` (`make up`) deja el servidor único en
+  `http://127.0.0.1:8501` (API `/api/v1` + SPA compilada en `frontend/dist`). Health real:
+  `GET /api/v1/system/health` (devuelve `instance_id`); no hay endpoint de salud fuera de `/api/v1`.
+- El artefacto se compila con `make bundle` (`npm run build`, escribe
+  `frontend/dist/aigate-build.json`) y se valida con `make bundle-check`
+  (`python -m aigate.api --check-bundle`: 0 íntegro, 3 ausente, 4 incoherente, 5 obsoleto),
+  sin Node.
+- Matriz de paridad: 68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED sobre 76 filas
+  (`docs/refactor/MIGRATION_MATRIX.md`). BLOCKED: F40 (launcher Windows real), Q08
+  (multiplataforma Windows/WFP), X02 (corpus privado E4) y X03 (bundle E5).
+- Visual: 11 estados × 4 viewports = 44 capturas contra las congeladas de T00, con criterio
+  estructural/geométrico y no píxel a píxel (`docs/refactor/VISUAL_PROTOCOL.md`).
+- Tutoriales: 10 recorridos / 88 pasos declarados, 87 ejecutados en Chromium; el paso
+  `r-conflict` exige un 409 real y queda declarado en `DEFERRED.md`.
+- Enforcement acreditado dentro del laboratorio userns sin sudo (nftables del kernel, 20
+  comprobaciones). Sigue pendiente la frontera sudo/sudoers con el helper instalado por root, el
+  enforcement Windows/WFP por named pipe y `systemd-run` real.
+
 ## 8. Estado documental
 
-La Entrega 1 se completó según el prompt maestro, pero sus artefactos no están presentes en `docs/`; el contexto disponible es `context/MASTER-PROMPT.md`. No se deben inventar documentos de planificación que no existan.
+La Entrega 1 se completó según el prompt maestro, cuyos artefactos no están versionados en este repositorio; el contexto para retomar el proyecto es este documento, `README.md` y `docs/HANDOFF.md`. No se deben inventar documentos de planificación que no existan.
 
 La Entrega 2 deja creados `PROJECT_CONTEXT.md`, `PROJECT_STATUS.md`, `DECISIONS.md` y `HANDOFF.md`, y actualiza `README.md`. También incorpora `Makefile`, `.pre-commit-config.yaml`, `.github/workflows/tests.yml`, `requirements-dev.txt` y los tests de infraestructura. Los documentos de entregas posteriores (`PROJECT_SPEC.md`, `ARCHITECTURE.md`, `DATASET_CARD.md`, `MODEL_CARD.md`, `TEST_PLAN.md`, `DEMO_RUNBOOK.md`) se crearán cuando exista contenido real que documentar.
 
 La sub-entrega 3.1 añade `DATA_CAPTURE.md`, que contiene el diseño experimental completo y **no** datos. El 2026-11-18 el usuario aprobó las propuestas P-01…P-08 y P-10, rechazó P-09 y seleccionó ISCXVPN2016 Non-VPN; esas decisiones están registradas como D-013…D-020 en `DECISIONS.md`.
 
 La recogida del 2026-12-01 añade `DATASET_CARD.md` con datos reales y D-021. La muestra externa ISCXVPN2016 Non-VPN sigue sin obtenerse, por lo que la sub-entrega 3.3 permanece abierta. La Entrega 5 añade `MODEL_CARD.md`. La Entrega 8 añadió `DASHBOARD.md` y `DESIGN_SYSTEM.md`. La **Entrega 9** añade `DEMO.md` (runbook de la demo pública, que cubre la función prevista de `DEMO_RUNBOOK.md`), `VALIDATION.md` (capacidades demostradas, evidencias, fallos y límites: cubre la función prevista de `TEST_PLAN.md`) y `PROCESS_IDENTITY.md` (identidad de ejecución por cgroups v2). `docs/evidence/e9/` contiene las evidencias sanitizadas. No se crean documentos de planificación adicionales.
+
+El cierre de la migración (T18) añade `FRONTEND_GUIDE.md` (guía del cliente vigente: estructura, tablas «quiero cambiar X → archivo Y», fronteras y arneses) y `frontend/AGENTS.md` (reglas operativas para editar el cliente). `docs/DASHBOARD.md` y `docs/DESIGN_SYSTEM.md` se conservan como historia de la consola de E8; el registro de la campaña está en `docs/refactor/`.
 
 ## 9. Documentos relacionados
 
@@ -291,13 +320,13 @@ La recogida del 2026-12-01 añade `DATASET_CARD.md` con datos reales y D-021. La
 - `docs/DATA_CAPTURE.md` — diseño experimental del dataset (Entrega 3): clientes, costes, aislamiento, captura, escenarios, etiquetado, manifiestos y riesgos.
 - `docs/DATA_PROCESS.md` — pasos reproducibles desde las capturas aceptadas hasta el artefacto de features (cierre de E3 y Entrega 4) y el modelo (Entrega 5, §12): `sanitize_dataset.py`, `make features`, `make train`, inferencia y verificación.
 - `docs/MODEL_CARD.md` — modelo de E5: protocolo, métricas, D-036, proveedor no visto, limitaciones y contrato para E6.
-- `docs/DASHBOARD.md` — consola web E8: arquitectura, fuentes, reglas, simulación, aplicación y pruebas.
 - `docs/DEMO.md` — demo pública E9 desde captura real: requisitos, comando, artefactos y límites.
 - `docs/VALIDATION.md` — E9: qué está demostrado, con qué evidencia, fallos corregidos y condiciones de validez.
 - `docs/PROCESS_IDENTITY.md` — cgroups v2: contrato de identidad, estados, operación y relación con el enforcement.
 - `docs/POLICY.md` — motor de políticas de E6: reglas, precedencia, evidencia y ámbito, aplicabilidad para E7, simulación, revisiones y CLI; aplicación E7/E7.1 (§10) y su consumo desde la consola (§11).
-- `docs/DASHBOARD.md` — consola web E8: arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación, pruebas y limitaciones.
-- `docs/DESIGN_SYSTEM.md` — identidad visual «Abrigo burdeos»: texturas originales y hashes, tokens, superficies, estados, contraste, anchos y selectores de Streamlit.
+- `docs/DASHBOARD.md` — histórico: consola de E8 (arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación, pruebas y limitaciones); su superficie se sustituyó por el cliente React/TypeScript en T17.
+- `docs/DESIGN_SYSTEM.md` — identidad visual «Abrigo burdeos»: texturas originales y hashes, tokens, superficies, estados, contraste y anchos. Su implementación vigente son `frontend/src/styles/tokens.css`, `frontend/src/styles/themes/burgundy.css`, `frontend/src/styles/typography.css` y `frontend/src/styles/globals.css`.
+- `docs/FRONTEND_GUIDE.md` — guía del cliente vigente: estructura real, tablas «quiero cambiar X → archivo Y» y fronteras con su prueba.
+- `docs/TOURS.md` — tutoriales interactivos: contenido, anclajes, motor y verificación en navegador.
 - `docs/HANDOFF.md` — reanudación y recuperación del entorno.
 - `README.md` — presentación, estructura, instalación y estado.
-- `context/MASTER-PROMPT.md` — prompt maestro del proyecto.

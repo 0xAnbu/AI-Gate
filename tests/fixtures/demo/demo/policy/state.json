@@ -1,0 +1,40 @@
+{
+  "applied": null,
+  "draft": {
+    "base": "r0002",
+    "rules": [
+      {
+        "action": "BLOCK",
+        "enabled": true,
+        "id": "blk-demo-blocked",
+        "kind": "blacklist",
+        "match": {
+          "domain": [
+            "demo-blocked.lab.invalid"
+          ]
+        },
+        "priority": 100,
+        "reason": "endpoint de prueba bloqueado por nombre exacto",
+        "scope": "agent:lab-demo"
+      },
+      {
+        "action": "ALLOW",
+        "enabled": true,
+        "id": "wl-demo-api",
+        "kind": "whitelist",
+        "match": {
+          "domain": [
+            "demo-api.lab.invalid"
+          ]
+        },
+        "priority": 100,
+        "reason": "endpoint de demo permitido por nombre exacto",
+        "scope": "agent:lab-demo"
+      }
+    ],
+    "version": 4
+  },
+  "format": 1,
+  "head": "r0002",
+  "seq": 2
+}

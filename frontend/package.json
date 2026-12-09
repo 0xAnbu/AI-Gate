@@ -1,0 +1,62 @@
+{
+  "name": "aigate-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Consola AIGate: presentación React sobre el contrato HTTP local /api/v1.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build && node scripts/build-manifest.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:integration": "vitest run tests/integration",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "gen:api": "node scripts/gen-api.mjs",
+    "check:api": "node scripts/check-api-drift.mjs",
+    "mock:fixtures": "node scripts/mock-contract.mjs --write",
+    "e2e:visual": "node e2e/run.mjs",
+    "e2e:tours": "node e2e/tours.mjs",
+    "e2e:traffic": "node e2e/traffic.mjs",
+    "e2e:trafico": "node e2e/trafico-detalle.mjs",
+    "e2e:reglas": "node e2e/reglas.mjs",
+    "e2e:simulacion": "node e2e/simulacion.mjs",
+    "e2e:enforcement": "node e2e/enforcement.mjs",
+    "dev:mock": "vite --mode mock",
+    "check:mock": "node scripts/mock-contract.mjs"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.108.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.7"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.14",
+    "@types/node": "24.10.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "eslint": "9.39.5",
+    "eslint-plugin-react": "7.37.5",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "jsdom": "27.4.0",
+    "msw": "^2.15.0",
+    "openapi-typescript": "7.13.0",
+    "playwright": "1.56.1",
+    "prettier": "3.10.2",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0",
+    "vite": "7.3.8",
+    "vitest": "5.1.2"
+  }
+}

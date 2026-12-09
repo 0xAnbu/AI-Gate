@@ -1,0 +1,168 @@
+{
+  "sources": {
+    "endpoint": "GET /api/v1/sources",
+    "status": "200",
+    "body": [
+      {
+        "id": "capture:zeek-2026-01-12",
+        "kind": "capture",
+        "label": "zeek 2026-01-12",
+        "detail": "3 conexiones · capturadas en el laboratorio"
+      },
+      {
+        "id": "upload:demo-e6.jsonl",
+        "kind": "upload",
+        "label": "demo-e6.jsonl",
+        "detail": "120 eventos · subido por el operador"
+      }
+    ]
+  },
+  "sourcesNone": {
+    "endpoint": "GET /api/v1/sources",
+    "status": "200",
+    "body": []
+  },
+  "monitor": {
+    "endpoint": "POST /api/v1/traffic/monitor",
+    "status": "200",
+    "body": {
+      "key": {
+        "source": "sim:fuente-zeek",
+        "ref": { "ref": "r0002", "digest": "0f0f0f0f0f0f0f0f" },
+        "model": null
+      },
+      "counts": {
+        "PROVIDER_API": 1,
+        "CLOUD_METADATA": 1,
+        "UNKNOWN": 1
+      },
+      "actions": { "ALLOW": 1, "BLOCK": 1, "REVIEW": 1 },
+      "decisions": [
+        {
+          "event_id": "ev-0001",
+          "ts": 1768212000.1,
+          "action": "ALLOW",
+          "rule_id": "r-proveedor-allow",
+          "flow": {
+            "orig_h": "10.0.0.5",
+            "orig_p": 51000,
+            "resp_h": "160.79.104.10",
+            "resp_p": 443,
+            "proto": "tcp"
+          },
+          "scope": { "agent": "claude-code", "provenance": "live", "evidence": "namespace" },
+          "enforcement": { "state": "not_applied", "meaning": "monitor: sin efecto de red" },
+          "ml": { "status": "absent", "score": null },
+          "basis": "regla whitelist del proveedor",
+          "reason": "tráfico del agente hacia el proveedor declarado"
+        },
+        {
+          "event_id": "ev-0002",
+          "ts": 1768212002.4,
+          "action": "BLOCK",
+          "rule_id": "r-metadata-block",
+          "flow": {
+            "orig_h": "10.0.0.5",
+            "orig_p": 51002,
+            "resp_h": "169.254.169.254",
+            "resp_p": 80,
+            "proto": "tcp"
+          },
+          "scope": { "agent": "claude-code", "provenance": "live", "evidence": "namespace" },
+          "enforcement": { "state": "not_applied", "meaning": "monitor: sin efecto de red" },
+          "ml": { "status": "absent", "score": null },
+          "basis": "regla determinista de metadatos",
+          "reason": "metadatos del proveedor de nube: nunca desde el agente"
+        },
+        {
+          "event_id": "ev-0003",
+          "ts": 1768212005.9,
+          "action": "REVIEW",
+          "rule_id": "r-comportamiento-review",
+          "flow": {
+            "orig_h": "10.0.0.5",
+            "orig_p": 51004,
+            "resp_h": "203.0.113.9",
+            "resp_p": 8443,
+            "proto": "tcp"
+          },
+          "scope": { "agent": "claude-code", "provenance": "live", "evidence": "namespace" },
+          "enforcement": { "state": "not_applied", "meaning": "monitor: sin efecto de red" },
+          "ml": { "status": "review", "score": 0.91 },
+          "basis": "umbral ML del borrador",
+          "reason": "comportamiento agent-like: exige revisión humana"
+        }
+      ],
+      "facets": {
+        "action": ["ALLOW", "BLOCK", "REVIEW"],
+        "protocol": ["tcp"],
+        "category": ["CLOUD_METADATA", "PROVIDER_API", "UNKNOWN"]
+      },
+      "notes": [],
+      "provenance": { "kind": "capture", "session_id": null },
+      "session": null,
+      "events": 3,
+      "revision": "r0002",
+      "unit": "conexiones",
+      "effective_state": "applied",
+      "ml": {
+        "states": { "absent": 2, "review": 1 },
+        "reasons": ["umbral ML 0.82"],
+        "model_versions": []
+      }
+    }
+  },
+  "monitorEmpty": {
+    "endpoint": "POST /api/v1/traffic/monitor",
+    "status": "200",
+    "body": {
+      "key": {
+        "source": "sim:sin-fuente",
+        "ref": { "ref": "draft", "digest": "0000000000000000" },
+        "model": null
+      },
+      "counts": {},
+      "actions": {},
+      "decisions": [],
+      "facets": {},
+      "notes": ["sin fuentes publicadas: no hay eventos que evaluar"],
+      "provenance": null,
+      "session": null,
+      "events": 0,
+      "revision": null,
+      "unit": "eventos",
+      "effective_state": "not_applied",
+      "ml": { "states": {}, "reasons": [], "model_versions": [] }
+    }
+  },
+  "replay": {
+    "endpoint": "GET /api/v1/traffic/replay",
+    "status": "200",
+    "body": {
+      "position": 0.5,
+      "speed": 1,
+      "key": {
+        "source": "sim:fuente-zeek",
+        "ref": { "ref": "r0002", "digest": "0f0f0f0f0f0f0f0f" }
+      },
+      "visible": [],
+      "frame": { "revealed": [], "duration": 6.5, "untimed": 0, "done": false }
+    }
+  },
+  "evidence": {
+    "endpoint": "GET /api/v1/traffic/evidence",
+    "status": "200",
+    "body": {
+      "event_id": "ev-0002",
+      "key": {
+        "source": "sim:fuente-zeek",
+        "ref": { "ref": "r0002", "digest": "0f0f0f0f0f0f0f0f" }
+      },
+      "provenance": { "kind": "capture", "session_id": null },
+      "classes": [
+        { "class": "CLOUD_METADATA", "basis": "destino 169.254.169.254/32" },
+        { "class": "AGENT_INITIATED", "basis": "origen dentro del namespace del agente" }
+      ]
+    }
+  }
+}

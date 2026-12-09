@@ -9,16 +9,20 @@ description = "AI-Aware Network Security Gateway"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "fastapi==0.128.0",
     "joblib==1.6.0",
     "numpy==2.5.4",
     "pandas==3.1.1",
+    "pydantic==2.14.4",
+    "python-multipart==0.0.33",
     "PyYAML==6.0.3",
     "scikit-learn==1.9.1",
-    "streamlit==1.67.0",
+    "uvicorn==0.54.0",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "httpx==0.28.1",
     "pre-commit==4.7.0",
     "pytest==9.2.0",
     "ruff==0.17.5",
@@ -30,8 +34,8 @@ where = ["src"]
 include = ["aigate*"]
 
 [tool.setuptools.package-data]
+"aigate.api" = ["openapi-v1.json"]
 "aigate.capture" = ["*.json"]
-"aigate.dashboard" = ["*.css", "*.js", "assets.json", "static/*.webp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -44,10 +48,3 @@ target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-
-# Contenido de los tutoriales (E10): son datos declarativos en español; partir frases o
-# inventarios largos por el límite de columna solo empeora la revisión del texto.
-[tool.ruff.lint.per-file-ignores]
-"src/aigate/dashboard/tour_content.py" = ["E501"]
-# El guion de navegador evalúa fragmentos JS largos: partirlos los vuelve ilegibles.
-"scripts/tour_browser_check.py" = ["E501"]

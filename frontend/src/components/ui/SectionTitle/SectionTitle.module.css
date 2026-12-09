@@ -1,0 +1,10 @@
+/* `.section-title` de `aigate.css`: 12 px/700, versalitas, 1,2 px de interletraje. */
+.title {
+  margin-top: var(--spacing-2xs);
+  color: var(--color-ink-note);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+  line-height: var(--line-height-tight);
+}

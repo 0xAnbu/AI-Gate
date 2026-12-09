@@ -2,7 +2,7 @@ PYTHON ?= .venv/bin/python
 RUFF ?= .venv/bin/ruff
 PRE_COMMIT ?= .venv/bin/pre-commit
 
-.PHONY: install install-dev lint format format-check test check features train up dashboard dashboard-lab pre-commit-install pre-commit clean
+.PHONY: install install-dev lint format format-check test check features train up bundle bundle-check dashboard dashboard-compat dashboard-lab pre-commit-install pre-commit clean
 
 install:
 	$(PYTHON) -m pip install -e .
@@ -38,9 +38,28 @@ train:
 up:
 	bash linux-launcher.sh $(UP_ARGS)
 
-# Consola web E8 en 127.0.0.1:8501, como usuario ordinario (sin helper, modelo ni corpus: MONITOR/SIMULATE).
+# Consola única (API + SPA compilada, mismo origen y puerto) en 127.0.0.1:8501, como usuario
+# ordinario (sin helper, modelo ni corpus: MONITOR/SIMULATE). El artefacto tiene que estar
+# compilado: `make bundle` (Node) o la versión empaquetada.
 dashboard:
-	$(PYTHON) -m aigate.dashboard $(DASHBOARD_ARGS)
+	$(PYTHON) -m aigate.api $(DASHBOARD_ARGS)
+
+# La consola heredada y su alias de módulo se retiraron en T17 (ADR-09).
+# Este target falla a propósito, con el sustituto, en vez de arrancar una segunda interfaz.
+dashboard-compat:
+	@echo "make dashboard-compat: la consola heredada se retiró (T17)." >&2
+	@echo "Usa 'make dashboard' (API + SPA en un proceso) o 'make up' (instala y arranca)." >&2
+	@exit 2
+
+# Artefacto de la consola: compila el frontend y escribe dist/aigate-build.json con los
+# hashes de cada fichero y la huella de las fuentes. Sólo se necesita Node para construir.
+bundle:
+	cd frontend && npm run build
+
+# Integridad y vigencia del artefacto ya compilado, sin Node:
+# 0 íntegro y vigente · 3 ausente · 4 incoherente · 5 obsoleto.
+bundle-check:
+	$(PYTHON) -m aigate.api --check-bundle
 
 # Consola E8 dentro del laboratorio userns sin sudo (kernel y nft reales): http://127.0.0.1:8599
 dashboard-lab:

@@ -1,0 +1,44 @@
+/* `.topbar` / `.crumb` / `.top-actions` de `aigate.css` (136-139): 62 px de alto fijo, 12 px de
+ * separación, borde inferior tenue y 16 px de margen inferior. El alto NO crece al estrecharse: el
+ * baseline solo lo suelta por debajo de 701 px (`aigate.css:552`), y ahí el prototipo apila. */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  height: var(--layout-topbar-height);
+  min-height: var(--layout-topbar-height);
+  border-bottom: 1px solid var(--color-line-topbar);
+  margin-bottom: var(--spacing-lg);
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-sm-plus);
+}
+
+.crumb strong {
+  color: var(--color-ink-heading);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* `.top-actions`: gap 9 px y las acciones se envuelven sin recortar ningún chip. */
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+@media (max-width: 700px) {
+  .topbar {
+    height: auto;
+    padding: 8px 0;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -1,0 +1,6 @@
+/* `.ic` de `aigate.css`: máscara sobre `currentColor`, que en SVG es el propio trazo. */
+.icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}

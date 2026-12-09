@@ -1,0 +1,92 @@
+/* ============================================================================
+ * globals.css — reinicio mínimo y superficies globales (fondo de la aplicación).
+ *
+ * Ningún color literal: todo viene del tema vigente. Corresponde a
+ * `[data-testid="stApp"]` de `aigate.css`: tejido rosado oscurecido, fijo.
+ * ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--color-ink);
+  background-color: var(--color-background);
+  background-image: var(--overlay-background), var(--texture-background);
+  background-size: cover, cover;
+  background-position: center, center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--color-line-strong);
+  margin: var(--spacing-md) 0;
+}
+
+::selection {
+  background: var(--color-primary);
+  color: var(--color-surface-sunken);
+}
+
+*:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
+}
+
+/* Barra de desplazamiento discreta, coherente con las superficies. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+/* Utilidad de accesibilidad: visible para lectores de pantalla, invisible en pantalla. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

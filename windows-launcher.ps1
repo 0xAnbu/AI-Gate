@@ -10,11 +10,18 @@
     2. comprueba el puerto de la consola: si ya responde la de este checkout, no duplica;
     3. busca un Python 3.14 y crea ``.venv`` con ``install.ps1`` si no existe, si está
        incompleto o si cambian ``requirements.txt``/``pyproject.toml``;
-    4. prepara el demostrador con ``lab.ps1 -NoServer`` (almacén de políticas y fixtures)
+    4. verifica el artefacto de la consola con ``python -m aigate.api --check-bundle``: si
+       falta o no coincide con su manifiesto no arranca, y si las fuentes del frontend son
+       más nuevas que la compilación avisa y sigue con lo compilado;
+    5. prepara el demostrador con ``lab.ps1 -NoServer`` (almacén de políticas y fixtures)
        solo si el almacén no tiene revisiones, para no añadir ruido al trabajo del operador;
-    5. avisa de las herramientas opcionales que falten (``zeek``, ``pktmon``) sin instalar
+    6. avisa de las herramientas opcionales que falten (``zeek``, ``pktmon``) sin instalar
        nada;
-    6. arranca la consola con ``run.ps1`` en ``127.0.0.1:<puerto>`` y anuncia la URL.
+    7. arranca el servidor único (API ``/api/v1`` + consola compilada, mismo origen y puerto)
+       con ``run.ps1`` en ``127.0.0.1:<puerto>`` y anuncia la URL.
+
+    Node no participa en el arranque: el artefacto se sirve ya compilado y sólo hace falta
+    Node para construirlo (``make bundle``).
 
     No usa privilegios, no toca el firewall, no aplica reglas de red y no descarga ni ejecuta
     scripts remotos. La preparación privilegiada (WFP, cuenta dedicada, Named Pipe) es un paso
@@ -59,7 +66,7 @@ $VenvRoot = Join-Path $RepoRoot '.venv'
 $VenvPython = Join-Path $VenvRoot 'Scripts\python.exe'
 $StampPath = Join-Path $VenvRoot '.aigate-requirements.sha256'
 $RequiredVersion = '3.14'
-$HealthPath = '/_stcore/health'
+$HealthPath = '/api/v1/system/health'
 
 function Stop-Launcher {
     param([string]$Message)
@@ -122,7 +129,7 @@ function Get-Python314 {
 function Test-VenvComplete {
     param([string]$Python)
     if (-not (Test-Path $Python)) { return $false }
-    & $Python -c 'import joblib, numpy, pandas, sklearn, streamlit, yaml, aigate' 2>$null | Out-Null
+    & $Python -c 'import joblib, numpy, pandas, sklearn, yaml, aigate' 2>$null | Out-Null
     return $LASTEXITCODE -eq 0
 }
 
@@ -163,7 +170,7 @@ function Install-Environment {
         Invoke-Install -Python $python
         if ($WhatIfPreference) { return }
         if (-not (Test-VenvComplete -Python $VenvPython)) {
-            Stop-Launcher 'tras instalar, el entorno no importa joblib/numpy/pandas/scikit-learn/streamlit/PyYAML/aigate. Revisa el error de pip anterior; si persiste, borra .venv y repite.'
+            Stop-Launcher 'tras instalar, el entorno no importa joblib/numpy/pandas/scikit-learn/PyYAML/aigate. Revisa el error de pip anterior; si persiste, borra .venv y repite.'
         }
         Write-Step 'entorno Python listo'
         return
@@ -191,9 +198,67 @@ function Install-Environment {
     }
     Invoke-Install -Python $VenvPython
     if (-not (Test-VenvComplete -Python $VenvPython)) {
-        Stop-Launcher 'tras instalar, el entorno no importa joblib/numpy/pandas/scikit-learn/streamlit/PyYAML/aigate. Revisa el error de pip anterior; si persiste, borra .venv y repite.'
+        Stop-Launcher 'tras instalar, el entorno no importa joblib/numpy/pandas/scikit-learn/PyYAML/aigate. Revisa el error de pip anterior; si persiste, borra .venv y repite.'
     }
     Write-Step 'entorno Python listo'
+}
+
+# --- artefacto de la consola -------------------------------------------------------------------
+
+function Assert-Bundle {
+    <#
+        Integridad (manifiesto ↔ ficheros) y vigencia (fuentes ↔ built_at) del artefacto.
+        Códigos de ``--check-bundle``: 0 íntegro y vigente · 3 ausente · 4 incoherente ·
+        5 obsoleto. Ausente o incoherente no arranca; obsoleto avisa y sigue con lo compilado.
+        Con ``-WhatIf`` no se arranca nada: el resultado se informa, no se impone.
+    #>
+    $python = if (Test-Path $VenvPython) { $VenvPython } else { '' }
+    if (-not $python) {
+        if (Get-Command python -ErrorAction SilentlyContinue) { $python = 'python' }
+    }
+    if (-not $python) {
+        if ($WhatIfPreference) {
+            Write-Warning2 'sin intérprete todavía: la comprobación del artefacto se hará en el arranque real'
+            return
+        }
+        Stop-Launcher 'no hay intérprete Python para verificar el artefacto de la consola'
+    }
+    $output = (& $python -m aigate.api --check-bundle 2>&1) -join "`n"
+    $code = $LASTEXITCODE
+    switch ($code) {
+        0 {
+            Write-Step 'artefacto de la consola: íntegro y vigente'
+            return
+        }
+        5 {
+            Write-Warning2 'artefacto de la consola OBSOLETO: las fuentes del frontend cambiaron después de compilarlo. Arranco con lo compilado; para publicar los cambios: make bundle (Node sólo para construir, nunca al arrancar).'
+            return
+        }
+        3 {
+            if ($WhatIfPreference) {
+                Write-Warning2 'falta el artefacto de la consola: en un arranque real el launcher no arrancaría (make bundle o la versión empaquetada)'
+                return
+            }
+            Write-Host $output -ForegroundColor Red
+            Stop-Launcher 'no arranco sin la consola compilada. Recuperación: instala la versión empaquetada de AIGate, o reconstruye el artefacto con make bundle (Node sólo para construir).'
+        }
+        4 {
+            if ($WhatIfPreference) {
+                Write-Warning2 'el artefacto no coincide con su manifiesto: en un arranque real el launcher no arrancaría (make bundle)'
+                return
+            }
+            Write-Host $output -ForegroundColor Red
+            Stop-Launcher 'el artefacto de la consola no coincide con su manifiesto: reconstruye con make bundle o instala la versión empaquetada.'
+        }
+        default {
+            if ($WhatIfPreference) {
+                Write-Warning2 "la comprobación del artefacto devolvió $code"
+                return
+            }
+            Write-Host $output -ForegroundColor Red
+            Stop-Launcher "la comprobación del artefacto de la consola falló (código $code): $output"
+        }
+    }
 }
 
 # --- puerto y consola -------------------------------------------------------------------------
@@ -247,8 +312,8 @@ function Test-OurConsole {
     if ($ProcessId -le 0) { return $false }
     $commandLine = Get-ProcessCommandLine -ProcessId $ProcessId
     if (-not $commandLine) { return $false }
-    return ($commandLine -match 'aigate[\\/]dashboard[\\/]app\.py' -or
-        $commandLine -match 'aigate\.dashboard')
+    # Servidor único (`python -m aigate.api`) de este checkout.
+    return ($commandLine -match 'aigate\.api' -and $commandLine -match [regex]::Escape($RepoRoot))
 }
 
 function Assert-PortAvailable {
@@ -356,6 +421,7 @@ if (-not (Assert-PortAvailable)) {
     exit 0
 }
 Install-Environment
+Assert-Bundle
 Show-SystemTools
 Initialize-Demo
 

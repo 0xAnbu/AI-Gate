@@ -1,0 +1,25 @@
+/* `[data-testid="stMainBlockContainer"] { padding: 0 26px 26px }` de `aigate.css`. */
+.shell {
+  display: flex;
+  align-items: stretch;
+  min-height: 100vh;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--layout-content-padding) var(--layout-content-padding);
+}
+
+@media (max-width: 1180px) {
+  .main {
+    padding: 0 var(--layout-content-padding-compact) var(--layout-content-padding-compact);
+  }
+}
+
+/* Degradación controlada por debajo de 970 px: el menú se queda en iconos, nunca desaparece. */
+@media (max-width: 700px) {
+  .shell {
+    flex-direction: column;
+  }
+}

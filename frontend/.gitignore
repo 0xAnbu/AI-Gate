@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+.vite/
+
+# El `.gitignore` de la raíz ignora `index.html` en cualquier nivel (visor de markdown):
+# el documento de la SPA es fuente, no artefacto.
+!index.html
