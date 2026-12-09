@@ -93,7 +93,7 @@
 | ID | Capacidad | Baseline (símbolo) | Candidato `[candidato]` | Ticket | Verificación hoy | Gap / nota |
 |---|---|---|---|---|---|---|
 | Q01 | Lint/formato Python | `[tool.ruff]` en `pyproject.toml`, `Makefile:lint/format/format-check`, `.pre-commit-config.yaml` | `.github/workflows/tests.yml` modificado | por asignar | INTEGRATION (CI Linux+Windows) | `line-length 100`, `target-version py314` |
-| Q02 | Pytest | `[tool.pytest.ini_options]` (`testpaths = ["tests"]`, `pythonpath = ["src"]`), 40 módulos de test | `tests/unit/test_api_*`, `test_application_*`, `test_architecture_boundaries.py` (nuevos) | por asignar | INTEGRATION | 5 módulos de test del baseline se renombran (2) o eliminan (3) en el candidato: ver Q07 |
+| Q02 | Pytest | `[tool.pytest.ini_options]` (`testpaths = ["tests"]`, `pythonpath = ["src"]`), 40 módulos de test | `tests/unit/test_api_*`, `test_application_*`, `test_application_boundaries.py` (nuevos) | por asignar | INTEGRATION | 5 módulos de test del baseline se renombran (2) o eliminan (3) en el candidato: ver Q07 |
 | Q03 | Lint/types/tests React | **no existe** (no hay frontend en el baseline) | `frontend/eslint.config.js`, `frontend/package.json`, `frontend/tests/**` y los `*.test.ts(x)` junto a cada módulo [candidato citaba `src/**/*.test.tsx`, que no es la disposición del árbol] | por asignar | NINGUNA | Capacidad nueva; el baseline no tiene equivalente que preservar |
 | Q04 | OpenAPI | **no existe**: el baseline no declara FastAPI ni expone API HTTP (`BASELINE.md` §4) | `frontend/openapi/openapi.json`, `frontend/scripts/{gen-api,snapshot-openapi,check-api-drift}.mjs`, `src/aigate/api/app.py` | por asignar | NINGUNA | Contrato nuevo; debe derivarse del comportamiento real, no del candidato |
 | Q05 | E2E Chromium | `scripts/tour_browser_check.py` (Chromium real, 24/24), recorrido H.1 manual (`DASHBOARD.md` §10) | `frontend/playwright.config.ts`, `frontend/e2e/console.spec.ts` | por asignar | BROWSER | El baseline no tiene runner E2E del recorrido operativo completo |
@@ -107,7 +107,7 @@
 |---|---|---|---|---|---|---|
 | S01 | Frontera privilegiada | `enforcement.helper.Enforcer` (token `{epoch,generation,revision,digest}`, `request_id`, reconciliación); `client.{SudoTransport,PipeTransport,LocalTransport}`; `POLICY.md` §10 | `src/aigate/api/routes/enforcement.py` | por asignar | ENFORCEMENT_REAL + MOCK | Autoridad = backend/helper; sin mutaciones privilegiadas en lecturas ni montajes |
 | S02 | Seguridad HTTP | `.streamlit/config.toml` (loopback, XSRF, CORS, `allowedHosts`, `enableAgentApi=false`); `docs/evidence/e8/web-security.txt` | `src/aigate/api/security.py`, `api/app.py`, `api/frontend.py` | por asignar | MANUAL (evidencia E8) + UNIT | Loopback **no** aísla de procesos locales hostiles |
-| S03 | Datos compatibles | `capture.migrate` (v1→v2 idempotente), `capture/manifest-v2.schema.json`, `capture.routes` | `tests/unit/test_architecture_boundaries.py` | por asignar | UNIT | Migración no destructiva |
+| S03 | Datos compatibles | `capture.migrate` (v1→v2 idempotente), `capture/manifest-v2.schema.json`, `capture.routes` | `tests/unit/test_application_boundaries.py` | por asignar | UNIT | Migración no destructiva |
 | S04 | Integridad/vigencia del bundle | `models.inference._check_compatible_versions`, `features.export.content_fingerprint`, `capture.integrity.{hash_logs,verify_logs}` | `application/services/sources.py` | por asignar | UNIT + MOCK | Bundle ausente en el baseline |
 | S05 | Aislamiento de mocks | `fixtures/{agent_probe.py,fixture_server.py}`; procedencia `LAB_DEMO` distinguida en la consola | `frontend/src/mocks/**` (MSW) + `frontend/src/mocks/MockBanner.tsx` [candidato citaba `components/feedback/MockBadge/`, inexistente] | por asignar | UNIT | Mocks explícitos y excluidos de producción; nunca declarar enforcement validado por dobles |
 
@@ -141,7 +141,7 @@
 > `VALIDATED` = ejecutado en la campaña de T16 con la evidencia que se cita; `IMPLEMENTED` = existe y
 > se usa, sin aserción propia en esta campaña; `BLOCKED` = garantía que no se puede ejecutar aquí, con
 > su causa; `REJECTED` = descartado con motivo. El detalle de gates, garantías acreditadas y gaps
-> con dueño está en `.aigate-evidence/T18/report-T16.md`.
+> con dueño está en `.aigate-evidence/T16/report-T16.md`.
 
 | Eje | VALIDATED | IMPLEMENTED | BLOCKED | REJECTED | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |

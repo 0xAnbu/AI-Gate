@@ -215,9 +215,17 @@ async function main() {
       '[data-testid="verify-verdicts"]',
     );
     verified.ok('bloqueo verificado', bloqueoVisible, verifiedText);
-    const conectividadVisible = await waitForText(page, 'conectividad verificada');
+    const conectividadVisible = await waitForText(
+      page,
+      'conectividad verificada',
+      '[data-testid="verify-verdicts"]',
+    );
     verified.ok('conectividad verificada', conectividadVisible, verifiedText);
-    const controlVisible = await waitForText(page, 'control externo conserva conectividad');
+    const controlVisible = await waitForText(
+      page,
+      'control externo conserva conectividad',
+      '[data-testid="verify-verdicts"]',
+    );
     verified.ok('control externo verificado', controlVisible, verifiedText);
     const head = await text(page, '[data-testid="verify-evidence-head"]');
     verified.ok('evidencia por event_id', /[0-9a-f]{20}/.test(head), head.slice(0, 300));
