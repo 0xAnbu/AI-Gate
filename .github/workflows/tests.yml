@@ -330,8 +330,11 @@ jobs:
   # con un fallo de la prueba de navegador.
   # ---------------------------------------------------------------------------------------------
   e2e:
-    name: E2E browser (ubuntu-latest)
-    runs-on: ubuntu-latest
+    # `ubuntu-latest` ya resuelve a 26.04 y Playwright 1.56.1 no soporta esa imagen: el paso
+    # `npx playwright install --with-deps chromium` aborta antes de ejecutar ninguna prueba.
+    # Se fija 24.04, que el navegador declara soportada.
+    name: E2E browser (ubuntu-24.04)
+    runs-on: ubuntu-24.04
     needs: bundle
     timeout-minutes: 45
     steps:
