@@ -171,6 +171,11 @@ describe('carga de eventos', () => {
     });
     renderApp(['/']);
     await screen.findByTestId('upload-dropzone');
+    // La lista publicada se aplica antes de cargar: así «creada» frente a «reutilizada» no
+    // depende de en qué orden lleguen la primera lectura y la carga.
+    await waitFor(() =>
+      expect(screen.getByLabelText('Fuente de tráfico')).toHaveValue(SOURCES[0]?.id),
+    );
 
     await dropFile('../../etc/passwd.json', 2048);
 

@@ -153,13 +153,17 @@ describe('inventario de anclajes del shell', () => {
     stubApi({ '/api/v1/traffic/monitor': { body: { ...MONITOR, decisions: MANY_DECISIONS } } });
     renderApp(['/']);
 
-    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    // Plazo propio: la suite entera corre en paralelo y esta vista pide más lecturas que una
+    // consola en reposo (fuentes, MONITOR, salud, sesión). El aserto es el mismo.
+    await screen.findByRole('table', { name: 'Eventos y decisiones' }, { timeout: 5000 });
     for (const id of ['events-pagination', 'replay-panel', 'replay-controls', 'summary-panel']) {
-      await waitFor(() => expect(anchors(id), `falta el anclaje «${id}»`).toHaveLength(1));
+      await waitFor(() => expect(anchors(id), `falta el anclaje «${id}»`).toHaveLength(1), {
+        timeout: 5000,
+      });
     }
 
     await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'lab-agent-18080-1');
-    await waitFor(() => expect(anchors('detail-panel')).toHaveLength(1));
+    await waitFor(() => expect(anchors('detail-panel')).toHaveLength(1), { timeout: 5000 });
   });
 
   it('los anclajes condicionales declaran cuándo existen', () => {
