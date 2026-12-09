@@ -17,11 +17,15 @@
  *  3. por recorrido ejerce `Siguiente`, `Anterior`, `Cerrar` + reanudación desde el centro de ayuda,
  *     desplazamiento y cambio de viewport (recolocación) y el final del recorrido;
  *  4. no acepta ni una mutación de red (POST/PUT/PATCH/DELETE) durante un paso;
- *  5. guarda una captura por paso en `<evidencia>/steps/<recorrido>/<paso>.png` y escribe
- *     `tours-report.json` / `tours-report.md` con el resultado por paso;
- *  6. sale con 1 si algo falla. Con `--negative` se ejecuta un **control negativo** sobre una copia
- *     de trabajo del navegador (renombrar el anclaje del paso, o empujar la tarjeta fuera del
- *     viewport): el arnés tiene que detectarlo y salir con 1.
+ *  5. guarda **capturas representativas** (un paso por recorrido en `shots/`) y **todas las de
+ *     error** (`errors/<recorrido>-<paso>.png`), más el ofrecimiento de primer acceso; el aserto
+ *     automático de cada paso es la garantía, la captura es la muestra (directiva de aceleración);
+ *  6. comprueba el **ofrecimiento de primer acceso** (`tour_runtime.js:376-405`): tarjeta, marca
+ *     `offered` persistida al pintarla, descarte sin arrancar nada y sin repetición al recargar;
+ *  7. sale con 1 si algo falla. Con `--negative` se ejecuta un **control negativo** sobre una copia
+ *     de trabajo (renombrar el anclaje del paso, empujar la tarjeta fuera del viewport, un objetivo
+ *     ficticio presente en el contenido y ausente del DOM, o una mutación de red): el arnés tiene
+ *     que detectarlo y salir con 1 por **ese** aserto.
  */
 
 import { build } from 'esbuild';
@@ -77,7 +81,7 @@ function parseArgs(argv) {
   }
   if (
     args.negative !== null &&
-    !['missing-anchor', 'clipped-card', 'mutation'].includes(args.negative)
+    !['missing-anchor', 'clipped-card', 'fictitious-target', 'mutation'].includes(args.negative)
   ) {
     problems.push(`control negativo desconocido: ${args.negative}`);
   }
@@ -102,6 +106,27 @@ async function loadCatalog() {
     `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
   );
   return module.TOUR_CATALOG;
+}
+
+/**
+ * Objetivo ficticio: el contenido declara un `data-tour-id` que el DOM no tiene.
+ *
+ * Es el control negativo que demuestra que el arnés mide el DOM real y no se cree la lista de
+ * pasos: si aceptara el identificador del contenido, un tutorial con un anclaje inventado pasaría
+ * la evidencia sin resaltar nada. El aserto que tiene que fallar es «anclaje único».
+ */
+const FICTITIOUS_TARGET = 'tour-fictitious-anchor';
+
+function withFictitiousTarget(catalog, stepId) {
+  return {
+    ...catalog,
+    tours: catalog.tours.map((tour) => ({
+      ...tour,
+      steps: tour.steps.map((step) =>
+        step.id === stepId ? { ...step, target: FICTITIOUS_TARGET } : step,
+      ),
+    })),
+  };
 }
 
 /** Espera a que el layout se estabilice (fuentes y firma de geometría repetida). */
@@ -629,10 +654,18 @@ async function runTour(page, base, tour, options) {
         ? await readStep(page, step.target)
         : facts;
     const { issues, checks } = assessStep(step, measured);
-    const screenshot = await capture(
-      page,
-      path.join(options.evidence, 'steps', tour.id, `${step.id}.png`),
-    );
+    // Capturas representativas: la del primer paso de cada recorrido muestra el estado típico de
+    // la tarjeta y el objetivo; el resto de pasos se acredita con sus asertos. Cualquier fallo deja
+    // su propia captura, que es la que hay que mirar cuando algo se rompe.
+    let screenshot = null;
+    if (issues.length > 0) {
+      screenshot = await capture(
+        page,
+        path.join(options.evidence, 'errors', `${tour.id}-${step.id}.png`),
+      );
+    } else if (index === 0) {
+      screenshot = await capture(page, path.join(options.evidence, 'shots', `${tour.id}.png`));
+    }
 
     result.steps.push({
       step: step.id,
@@ -835,7 +868,7 @@ async function runTour(page, base, tour, options) {
   return result;
 }
 
-function reportMarkdown(meta, negative) {
+function reportMarkdown(meta, negative, offer) {
   const lines = [];
   lines.push('# T05 · evidencia por paso en Chromium');
   lines.push('');
@@ -844,6 +877,10 @@ function reportMarkdown(meta, negative) {
     `- Viewport base: ${VIEWPORT.width}×${VIEWPORT.height} · resize a ${NARROW.width}×${NARROW.height}`,
   );
   lines.push(`- Recorridos: ${tourResults.length} · pasos ejecutados: ${stepResults.length}`);
+  lines.push(
+    `- Capturas: ${stepResults.filter((step) => step.screenshot !== null).length} representativas/de error` +
+      (offer === null ? '' : ' + el ofrecimiento de primer acceso'),
+  );
   lines.push(`- Resultado: **${problems.length === 0 ? 'OK' : `${problems.length} problema(s)`}**`);
   if (negative !== null) lines.push(`- Control negativo: \`${negative}\``);
   lines.push('');
@@ -858,9 +895,19 @@ function reportMarkdown(meta, negative) {
           anchor === undefined ? '—' : anchor.ok ? 'ok' : 'FALLA'
         } | ${card === undefined ? '—' : card.ok ? 'ok' : 'FALLA'} | ${
           step.networkMutations.length === 0 ? 'sin mutaciones' : step.networkMutations.join(', ')
-        } | \`${path.relative(meta.evidence, step.screenshot)}\` |`,
+        } | ${step.screenshot === null ? '—' : `\`${path.relative(meta.evidence, step.screenshot)}\``} |`,
       );
     }
+  }
+  if (offer !== null) {
+    lines.push('');
+    lines.push('## Ofrecimiento de primer acceso (`tour_runtime.js:376-405`)');
+    lines.push('');
+    for (const check of offer.checks) {
+      lines.push(`- ${check.ok ? 'ok' : '**FALLA**'} · \`${check.check}\` · ${check.detail}`);
+    }
+    lines.push('');
+    lines.push(`Captura: \`${path.relative(meta.evidence, offer.screenshot)}\``);
   }
   lines.push('');
   lines.push('## Interacciones por recorrido');
@@ -886,11 +933,124 @@ function reportMarkdown(meta, negative) {
   return `${lines.join('\n')}\n`;
 }
 
+/**
+ * Ofrecimiento de primer acceso (`tour_runtime.js:376-405`): la tarjeta aparece sola una vez, no
+ * arranca ningún recorrido, se descarta y no vuelve tras recargar. Se comprueba con el almacén
+ * vacío, que es el único estado en el que el original ofrecía algo.
+ */
+async function checkFirstAccessOffer(page, base, evidence) {
+  const checks = [];
+  const issues = [];
+  const add = (check, ok, detail) => {
+    checks.push({ check, ok, detail });
+    if (!ok) issues.push(`${check}: ${detail}`);
+  };
+  const mutations = [];
+  const watch = (request) => {
+    if (MUTATING_METHODS.has(request.method()))
+      mutations.push(`${request.method()} ${request.url()}`);
+  };
+  page.on('request', watch);
+
+  await page.evaluate(() => window.localStorage.clear());
+  await openRoute(page, base, '/');
+  await page.waitForSelector('[data-testid="tour-offer"]', { state: 'visible', timeout: 15000 });
+  const facts = await page.evaluate(() => {
+    const node = document.querySelector('[data-testid="tour-offer"]');
+    const rect = node.getBoundingClientRect();
+    const stored = JSON.parse(window.localStorage.getItem('aigate.tours.v2') ?? '{}');
+    return {
+      role: node.getAttribute('role'),
+      label: node.getAttribute('aria-label'),
+      text: node.textContent ?? '',
+      box: { top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom },
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      buttons: Array.from(node.querySelectorAll('button')).map((button) =>
+        (button.textContent ?? '').trim(),
+      ),
+      running: document.querySelector('[data-tour-card]') !== null,
+      stored: stored.tours ?? {},
+    };
+  });
+
+  add(
+    'tarjeta de primer acceso',
+    facts.role === 'dialog' && (facts.label ?? '').includes('Primera vez'),
+    `${facts.role} · «${facts.label}»`,
+  );
+  add(
+    'acciones del ofrecimiento',
+    facts.buttons.length === 2 &&
+      facts.buttons[0] === 'Empezar tutorial' &&
+      facts.buttons[1] === 'Ahora no',
+    facts.buttons.join(' / '),
+  );
+  add(
+    'ofrecimiento dentro del viewport',
+    facts.box.top >= 0 &&
+      facts.box.left >= 0 &&
+      facts.box.right <= facts.viewport.width &&
+      facts.box.bottom <= facts.viewport.height,
+    `${JSON.stringify(facts.box)} · viewport ${facts.viewport.width}×${facts.viewport.height}`,
+  );
+  add('no arranca nada solo', facts.running === false, `tarjeta del paso: ${facts.running}`);
+  add(
+    'marca `offered` guardada al pintar',
+    facts.stored.intro?.offered === true,
+    JSON.stringify(facts.stored.intro ?? null),
+  );
+  const screenshot = await capture(page, path.join(evidence, 'shots', 'first-access-offer.png'));
+
+  await page.locator('[data-testid="tour-offer-dismiss"]').click();
+  await page.waitForSelector('[data-testid="tour-offer"]', { state: 'detached', timeout: 15000 });
+  const dismissed = await page.evaluate(
+    () =>
+      document.querySelector('[data-tour-card]') === null &&
+      document.querySelector('[data-testid="tour-offer"]') === null,
+  );
+  add(
+    'descartar cierra sin empezar el recorrido',
+    dismissed,
+    'sin tarjeta de ofrecimiento ni de paso',
+  );
+
+  await openRoute(page, base, '/');
+  await page.waitForTimeout(1200);
+  const again = await page.evaluate(
+    () => document.querySelector('[data-testid="tour-offer"]') !== null,
+  );
+  add('no se repite tras recargar', again === false, `tarjeta tras recargar: ${again}`);
+  add('sin mutaciones de red', mutations.length === 0, mutations.join(', ') || 'ninguna');
+
+  page.off('request', watch);
+  return { checks, issues, screenshot };
+}
+
+/**
+ * Marca todos los recorridos como ofrecidos antes de recorrerlos: los pasos se recorren desde el
+ * centro de ayuda y una tarjeta de ofrecimiento taparía el objetivo de turno. Es preparación, no un
+ * paso: el ofrecimiento ya se comprobó por separado.
+ */
+async function seedOffersSeen(page, catalog) {
+  await page.evaluate(
+    ({ content, tours }) => {
+      const entries = Object.fromEntries(
+        tours.map((id) => [id, { status: 'skipped', step: 0, offered: true }]),
+      );
+      window.localStorage.setItem(
+        'aigate.tours.v2',
+        JSON.stringify({ schema: 2, content, tours: entries }),
+      );
+    },
+    { content: catalog.version, tours: catalog.tours.map((tour) => tour.id) },
+  );
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const catalog = await loadCatalog();
   const only = args.only === null ? null : new Set(args.only);
-  const tours = catalog.tours.filter((tour) => only === null || only.has(tour.id));
+  const tours = runCatalog.tours.filter((tour) => only === null || only.has(tour.id));
 
   buildIfNeeded();
   const storeDigest = prepareState(STATE_DIR);
@@ -899,10 +1059,14 @@ async function main() {
   const api = startApi({ port, stateDir: STATE_DIR });
   const evidence = args.evidence;
   rmSync(path.join(evidence, 'steps'), { recursive: true, force: true });
+  rmSync(path.join(evidence, 'shots'), { recursive: true, force: true });
+  rmSync(path.join(evidence, 'errors'), { recursive: true, force: true });
   mkdirSync(evidence, { recursive: true });
 
   const negative = args.negative;
   const negativeStep = args.negativeStep ?? 't-hero';
+  const runCatalog =
+    negative === 'fictitious-target' ? withFictitiousTarget(catalog, negativeStep) : catalog;
 
   let browser;
   try {
@@ -920,6 +1084,15 @@ async function main() {
     const page = await context.newPage();
     const pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(String(error)));
+
+    // Primer acceso: solo en la pasada normal (los controles negativos son de un aserto concreto).
+    let offer = null;
+    if (negative === null) {
+      log('ofrecimiento de primer acceso');
+      offer = await checkFirstAccessOffer(page, base, evidence);
+      for (const issue of offer.issues) problems.push(`primer acceso: ${issue}`);
+      await seedOffersSeen(page, catalog);
+    }
 
     // Una fuente de más de una página: el paginador (`events-pagination`) solo existe así y el
     // catálogo tiene un paso que lo resalta. Se sube por la zona de arrastre, como el operador.
@@ -956,11 +1129,13 @@ async function main() {
           narrow: NARROW,
           negative,
           negativeStep,
+          offer,
           totals: {
             tours: tourResults.length,
             steps: stepResults.length,
             problems: problems.length,
             checks: stepResults.reduce((sum, step) => sum + step.checks.length, 0),
+            captures: stepResults.filter((step) => step.screenshot !== null).length,
           },
           tours: tourResults,
           problems,
@@ -971,7 +1146,7 @@ async function main() {
     );
     writeFileSync(
       path.join(evidence, 'tours-report.md'),
-      reportMarkdown({ sha, browser: browser.version(), evidence }, negative),
+      reportMarkdown({ sha, browser: browser.version(), evidence }, negative, offer),
     );
     log(
       `${tourResults.length} recorridos · ${stepResults.length} pasos · ${problems.length} problema(s)`,

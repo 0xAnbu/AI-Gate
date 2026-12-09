@@ -68,8 +68,10 @@ export const PENDING_STEPS: readonly PendingStep[] = [
     owner: 'T08',
     baselineTargets: ['conflict'],
     anchorsToAdd: ['rules-conflict'],
-    // El aviso solo existe después de un 409 real: el motor de tutoriales no ejecuta mutaciones,
-    // así que no puede provocarlo. El paso espera a que el operador lo tenga delante.
+    // El aviso existe (`ConflictDialog` en `pages/reglas/RuleDialogs.tsx`), pero solo después de
+    // que el almacén rechace una escritura por concurrencia (409). Un tutorial no escribe, así que
+    // no puede provocarlo, y el aviso es un modal: publicar el paso obligaría a resaltar un
+    // objetivo tapado. Se queda declarado con su dueño en lugar de fingirse ejecutable.
     blocker: 'missing-state',
     covers: ['r-conflict'],
   },
@@ -369,6 +371,702 @@ export const BASELINE_TOURS: readonly BaselineTour[] = [
   },
 ];
 
+/**
+ * Los 88 pasos del baseline, uno por fila y en su orden: recorrido, índice, id, objetivo de
+ * Streamlit (`TARGETS`) o `null` cuando el original centraba la tarjeta, lado preferido y las
+ * funcionalidades que el paso explica. Copiado literalmente de `tour_content.py`; la matriz de
+ * cobertura lo cruza con el contenido publicado, así que un paso perdido o un objetivo sustituido
+ * por otro se ven en el acto.
+ */
+export interface BaselineStep {
+  readonly tour: string;
+  readonly index: number;
+  readonly id: string;
+  /** Clave de `TARGETS` del baseline; `null` en los pasos sin objetivo. */
+  readonly target: string | null;
+  readonly position: 'auto' | 'top' | 'bottom' | 'left' | 'right' | 'center';
+  readonly covers: readonly string[];
+}
+
+export const BASELINE_STEPS: readonly BaselineStep[] = [
+  { tour: 'intro', index: 1, id: 'intro-que-es', target: null, position: 'center', covers: [] },
+  {
+    tour: 'intro',
+    index: 2,
+    id: 'intro-sidebar',
+    target: 'sidebar',
+    position: 'right',
+    covers: ['brand', 'sidebar-lab'],
+  },
+  {
+    tour: 'intro',
+    index: 3,
+    id: 'intro-nav',
+    target: 'nav-trafico',
+    position: 'right',
+    covers: ['nav-trafico', 'nav-reglas'],
+  },
+  {
+    tour: 'intro',
+    index: 4,
+    id: 'intro-topbar',
+    target: 'topbar',
+    position: 'bottom',
+    covers: ['t-topbar'],
+  },
+  {
+    tour: 'intro',
+    index: 5,
+    id: 'intro-metrics',
+    target: 'metrics-trafico',
+    position: 'bottom',
+    covers: ['t-metrics'],
+  },
+  { tour: 'intro', index: 6, id: 'intro-help', target: 'help', position: 'left', covers: [] },
+  { tour: 'intro', index: 7, id: 'intro-seguridad', target: null, position: 'center', covers: [] },
+  { tour: 'intro', index: 8, id: 'intro-fin', target: null, position: 'center', covers: [] },
+  {
+    tour: 'seccion-trafico',
+    index: 1,
+    id: 't-hero',
+    target: 'hero-trafico',
+    position: 'bottom',
+    covers: ['t-hero', 't-reload'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 2,
+    id: 't-source',
+    target: 'source-select',
+    position: 'left',
+    covers: ['t-source'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 3,
+    id: 't-manifest',
+    target: 'manifest-agent',
+    position: 'left',
+    covers: ['t-manifest-agent'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 4,
+    id: 't-model',
+    target: 'use-model',
+    position: 'left',
+    covers: ['t-model'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 5,
+    id: 't-monitor-ref',
+    target: 'monitor-ref',
+    position: 'left',
+    covers: ['t-monitor-ref'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 6,
+    id: 't-upload',
+    target: 'upload',
+    position: 'left',
+    covers: ['t-upload'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 7,
+    id: 't-filters',
+    target: 'filters',
+    position: 'bottom',
+    covers: ['t-filters'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 8,
+    id: 't-time',
+    target: 'time-filter',
+    position: 'bottom',
+    covers: ['t-time'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 9,
+    id: 't-table',
+    target: 'table',
+    position: 'top',
+    covers: ['t-table'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 10,
+    id: 't-pager',
+    target: 'pager',
+    position: 'top',
+    covers: ['t-pager', 't-inspect'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 11,
+    id: 't-detail',
+    target: 'detail',
+    position: 'left',
+    covers: ['t-detail'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 12,
+    id: 't-trace',
+    target: 'trace',
+    position: 'left',
+    covers: ['t-trace'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 13,
+    id: 't-summary',
+    target: 'summary',
+    position: 'left',
+    covers: ['t-summary'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 14,
+    id: 't-replay',
+    target: 'replay',
+    position: 'top',
+    covers: ['t-replay', 't-replay-speed', 't-replay-start', 't-replay-pause', 't-replay-reset'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 15,
+    id: 't-context',
+    target: 'context',
+    position: 'top',
+    covers: ['t-context'],
+  },
+  {
+    tour: 'seccion-trafico',
+    index: 16,
+    id: 't-cierre',
+    target: null,
+    position: 'center',
+    covers: [],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 1,
+    id: 'r-topbar',
+    target: 'topbar',
+    position: 'bottom',
+    covers: ['r-topbar'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 2,
+    id: 'r-metrics',
+    target: 'metrics-reglas',
+    position: 'bottom',
+    covers: ['r-metrics'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 3,
+    id: 'r-header-actions',
+    target: 'new-rule',
+    position: 'bottom',
+    covers: ['r-new-rule', 'r-save-rev'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 4,
+    id: 'r-tabs',
+    target: 'tabs',
+    position: 'bottom',
+    covers: ['r-tabs'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 5,
+    id: 'r-query',
+    target: 'rules-query',
+    position: 'bottom',
+    covers: ['r-query', 'r-kinds'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 6,
+    id: 'r-selected',
+    target: 'rules-selected',
+    position: 'left',
+    covers: ['r-selected'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 7,
+    id: 'r-edit',
+    target: 'rule-edit',
+    position: 'left',
+    covers: ['r-edit'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 8,
+    id: 'r-toggle-delete',
+    target: 'rule-toggle',
+    position: 'left',
+    covers: ['r-toggle', 'r-delete', 'd-delete'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 9,
+    id: 'r-panel-rules',
+    target: 'rules-panel',
+    position: 'top',
+    covers: ['r-panel-rules'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 10,
+    id: 'r-validation',
+    target: 'validation',
+    position: 'left',
+    covers: ['r-validation'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 11,
+    id: 'r-revisions',
+    target: 'revisions',
+    position: 'left',
+    covers: ['r-revisions'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 12,
+    id: 'r-conflict',
+    target: 'conflict',
+    position: 'left',
+    covers: ['r-conflict'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 13,
+    id: 'e-open',
+    target: 'dialog',
+    position: 'left',
+    covers: ['e-kind', 'e-id', 'e-action'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 14,
+    id: 'e-scope',
+    target: 'ed-scope',
+    position: 'left',
+    covers: ['e-scope', 'e-priority', 'e-enabled', 'e-reason'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 15,
+    id: 'e-selectors',
+    target: 'ed-dst',
+    position: 'left',
+    covers: ['e-dst', 'e-protocol', 'e-domain', 'e-ml', 'e-ack'],
+  },
+  {
+    tour: 'seccion-reglas-borrador',
+    index: 16,
+    id: 'e-submit',
+    target: 'ed-submit',
+    position: 'left',
+    covers: ['e-submit', 'd-save'],
+  },
+  {
+    tour: 'seccion-reglas-simulacion',
+    index: 1,
+    id: 's-panel',
+    target: 'sim-panel',
+    position: 'bottom',
+    covers: ['s-panel'],
+  },
+  {
+    tour: 'seccion-reglas-simulacion',
+    index: 2,
+    id: 's-inputs',
+    target: 'sim-source',
+    position: 'bottom',
+    covers: ['s-source', 's-base'],
+  },
+  {
+    tour: 'seccion-reglas-simulacion',
+    index: 3,
+    id: 's-run',
+    target: 'sim-run',
+    position: 'bottom',
+    covers: ['s-run'],
+  },
+  {
+    tour: 'seccion-reglas-simulacion',
+    index: 4,
+    id: 's-impact',
+    target: 'sim-impact',
+    position: 'left',
+    covers: ['s-impact'],
+  },
+  {
+    tour: 'seccion-reglas-simulacion',
+    index: 5,
+    id: 's-plan',
+    target: 'sim-plan',
+    position: 'left',
+    covers: ['s-plan'],
+  },
+  {
+    tour: 'seccion-reglas-simulacion',
+    index: 6,
+    id: 's-plan-table',
+    target: 'plan-table',
+    position: 'top',
+    covers: ['s-plan-table'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 1,
+    id: 'a-status',
+    target: 'apply-status',
+    position: 'bottom',
+    covers: ['a-status'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 2,
+    id: 'a-status-btn',
+    target: 'ap-status',
+    position: 'bottom',
+    covers: ['a-status-btn'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 3,
+    id: 'a-resolve',
+    target: 'resolve',
+    position: 'bottom',
+    covers: ['a-resolve'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 4,
+    id: 'a-ops',
+    target: 'apply-ops',
+    position: 'top',
+    covers: ['a-ops', 'a-rev'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 5,
+    id: 'a-preview',
+    target: 'ap-preview',
+    position: 'left',
+    covers: ['a-preview'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 6,
+    id: 'a-confirm',
+    target: 'net-confirm',
+    position: 'left',
+    covers: ['a-confirm'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 7,
+    id: 'a-ack',
+    target: 'ack-rm',
+    position: 'left',
+    covers: ['a-ack'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 8,
+    id: 'a-rollback',
+    target: 'ap-rollback',
+    position: 'left',
+    covers: ['a-rollback'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 9,
+    id: 'a-cleanup',
+    target: 'ap-cleanup',
+    position: 'left',
+    covers: ['a-cleanup'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 10,
+    id: 'a-rebind',
+    target: 'ap-rebind',
+    position: 'left',
+    covers: ['a-rebind'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 11,
+    id: 'a-verify',
+    target: 'verify',
+    position: 'left',
+    covers: ['a-verify', 'a-verify-btn'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 12,
+    id: 'a-evidence',
+    target: 'evidence-json',
+    position: 'left',
+    covers: ['a-evidence'],
+  },
+  {
+    tour: 'seccion-reglas-aplicacion',
+    index: 13,
+    id: 'a-lastop',
+    target: 'last-op',
+    position: 'left',
+    covers: ['a-lastop'],
+  },
+  {
+    tour: 'seccion-reglas-historial',
+    index: 1,
+    id: 'h-panel',
+    target: 'history',
+    position: 'bottom',
+    covers: ['h-panel'],
+  },
+  {
+    tour: 'seccion-reglas-historial',
+    index: 2,
+    id: 'h-compare',
+    target: 'compare-old',
+    position: 'bottom',
+    covers: ['h-old', 'h-new'],
+  },
+  {
+    tour: 'seccion-reglas-historial',
+    index: 3,
+    id: 'h-restore',
+    target: 'restore-rev',
+    position: 'bottom',
+    covers: ['h-restore-rev', 'h-restore-open', 'd-restore'],
+  },
+  {
+    tour: 'seccion-reglas-historial',
+    index: 4,
+    id: 'h-ops',
+    target: 'history-ops',
+    position: 'top',
+    covers: ['h-ops'],
+  },
+  {
+    tour: 'seccion-reglas-historial',
+    index: 5,
+    id: 'h-recoveries',
+    target: 'recoveries',
+    position: 'left',
+    covers: ['h-recoveries'],
+  },
+  {
+    tour: 'flujo-investigar-trafico',
+    index: 1,
+    id: 'fi-fuente',
+    target: 'source-select',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-investigar-trafico',
+    index: 2,
+    id: 'fi-filtra',
+    target: 'filters',
+    position: 'bottom',
+    covers: [],
+  },
+  {
+    tour: 'flujo-investigar-trafico',
+    index: 3,
+    id: 'fi-inspecciona',
+    target: 'inspect',
+    position: 'top',
+    covers: [],
+  },
+  {
+    tour: 'flujo-investigar-trafico',
+    index: 4,
+    id: 'fi-razona',
+    target: 'detail',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-investigar-trafico',
+    index: 5,
+    id: 'fi-replay',
+    target: 'replay',
+    position: 'top',
+    covers: [],
+  },
+  {
+    tour: 'flujo-investigar-trafico',
+    index: 6,
+    id: 'fi-siguiente',
+    target: null,
+    position: 'center',
+    covers: [],
+  },
+  {
+    tour: 'flujo-crear-regla',
+    index: 1,
+    id: 'fc-abrir',
+    target: 'new-rule',
+    position: 'bottom',
+    covers: [],
+  },
+  {
+    tour: 'flujo-crear-regla',
+    index: 2,
+    id: 'fc-nueva',
+    target: 'new-rule',
+    position: 'bottom',
+    covers: [],
+  },
+  {
+    tour: 'flujo-crear-regla',
+    index: 3,
+    id: 'fc-tipo',
+    target: 'ed-kind',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-crear-regla',
+    index: 4,
+    id: 'fc-selectores',
+    target: 'ed-dst',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-crear-regla',
+    index: 5,
+    id: 'fc-guardar-borrador',
+    target: 'ed-submit',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-crear-regla',
+    index: 6,
+    id: 'fc-revision',
+    target: 'save-rev',
+    position: 'bottom',
+    covers: [],
+  },
+  {
+    tour: 'flujo-crear-regla',
+    index: 7,
+    id: 'fc-fin',
+    target: null,
+    position: 'center',
+    covers: [],
+  },
+  {
+    tour: 'flujo-simular',
+    index: 1,
+    id: 'fs-panel',
+    target: 'sim-panel',
+    position: 'bottom',
+    covers: [],
+  },
+  {
+    tour: 'flujo-simular',
+    index: 2,
+    id: 'fs-fuente',
+    target: 'sim-source',
+    position: 'bottom',
+    covers: [],
+  },
+  {
+    tour: 'flujo-simular',
+    index: 3,
+    id: 'fs-ejecuta',
+    target: 'sim-run',
+    position: 'bottom',
+    covers: [],
+  },
+  {
+    tour: 'flujo-simular',
+    index: 4,
+    id: 'fs-lee',
+    target: 'sim-impact',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-simular',
+    index: 5,
+    id: 'fs-plan',
+    target: 'sim-plan',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-aplicar-revertir',
+    index: 1,
+    id: 'fa-prepara',
+    target: 'ap-status',
+    position: 'bottom',
+    covers: [],
+  },
+  {
+    tour: 'flujo-aplicar-revertir',
+    index: 2,
+    id: 'fa-previsualiza',
+    target: 'ap-preview',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-aplicar-revertir',
+    index: 3,
+    id: 'fa-confirma',
+    target: 'net-confirm',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-aplicar-revertir',
+    index: 4,
+    id: 'fa-verifica',
+    target: 'verify-run',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-aplicar-revertir',
+    index: 5,
+    id: 'fa-revierte',
+    target: 'ap-rollback',
+    position: 'left',
+    covers: [],
+  },
+  {
+    tour: 'flujo-aplicar-revertir',
+    index: 6,
+    id: 'fa-historial',
+    target: 'history-ops',
+    position: 'top',
+    covers: [],
+  },
+];
+
 /** Las 87 funcionalidades del inventario, en su orden. */
 export const BASELINE_FEATURE_IDS: readonly string[] = [
   'brand',
@@ -470,8 +1168,13 @@ export interface PendingAnchor {
 /**
  * Los anclajes del baseline que aún faltan, con el motivo concreto. `anchorsToAdd` de cada paso
  * apunta aquí: quien abra el ticket sabe qué elemento anclar y por qué no se puede fingir antes.
- * `source-use-model` ya está publicado (T06): el interruptor ML existe y su disponibilidad la
- * declara el motor en la respuesta de MONITOR.
+ *
+ * Ninguno bloquea un paso publicado: los campos del editor y de los diálogos de borrado y guardado
+ * existen en el DOM, y los pasos que los explican resaltan el anclaje contenedor que T08 sí publicó
+ * (`rule-editor`, `rule-editor-kind`, `-scope`, `-selectors`, `-submit`, `rules-delete-trigger`,
+ * `rules-save-dialog`…). Se listan para que un anclaje por campo pueda añadirse sin inventario
+ * nuevo y sin duplicar el objetivo del paso. El único paso que sigue esperando es el del conflicto
+ * 409, y espera a su estado, no a un anclaje que pueda publicarse hoy.
  */
 export const PENDING_ANCHORS: readonly PendingAnchor[] = [
   {
@@ -518,36 +1221,6 @@ export const PENDING_ANCHORS: readonly PendingAnchor[] = [
     reason: 'Diálogo de guardado de revisión: sin anclaje; el motor no puede abrirlo.',
   },
   { anchor: 'rules-save-confirm', owner: 'T08', reason: 'Confirmación de guardado: sin anclaje.' },
-];
-
-/**
- * Comportamiento del baseline que no es un paso de ningún recorrido y tampoco está migrado.
- *
- * Vive aquí por la misma razón que los pasos pendientes: para que un hueco declarado no se
- * confunda con una decisión. Cada entrada dice qué hace el baseline, con su referencia, por qué no
- * está y qué hace falta para entregarlo.
- */
-export interface PendingBehaviour {
-  readonly id: string;
-  readonly title: string;
-  readonly owner: OwnerTicket;
-  /** Dónde está en el baseline, con fichero y líneas. */
-  readonly baseline: string;
-  readonly reason: string;
-  readonly blocker: string;
-}
-
-export const PENDING_BEHAVIOURS: readonly PendingBehaviour[] = [
-  {
-    id: 'first-access-offer',
-    title: 'Ofrecimiento de primer acceso',
-    owner: 'T12',
-    baseline: 'tour_runtime.js:376-405 (maybeOffer/showOffer) · entry(intro.id).offered persistido',
-    reason:
-      'El baseline ofrece la introducción en el primer acceso (a los 700 ms) y el tutorial de la sección al entrar en una vista, con la marca `offered` guardada en el navegador. Aquí la declaración existe y se valida en el registro (`offered`, solo nivel 1 y 2), pero la tarjeta no se pinta: es un elemento fijo nuevo y el criterio visual congelado de T04 («sin elementos fijos inesperados», `e2e/run.mjs`) solo admite la barra lateral y el botón de ayuda, así que no puede entrar sin extender ese criterio con autorización.',
-    blocker:
-      'Requiere ampliar el criterio de aceptación visual de T04; lo entrega T12 junto con la cobertura completa de tutoriales.',
-  },
 ];
 
 /** Cifras del baseline, verificadas sobre `tour_content.py` (10 / 88 / 87 / 92). */

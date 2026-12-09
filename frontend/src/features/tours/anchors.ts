@@ -29,6 +29,11 @@ export interface TourAnchor {
   readonly state: 'always' | 'conditional';
   /** Cuándo existe, para los condicionales. */
   readonly when?: string;
+  /**
+   * Por qué se publica un anclaje que ningún paso resalta todavía. Un anclaje sin paso y sin esta
+   * justificación es un huérfano (`scripts/tour_matrix.py` falla): o se usa o se explica.
+   */
+  readonly reserved?: string;
 }
 
 /**
@@ -112,6 +117,10 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
     element: 'Panel «Conexiones analizadas» (contenedor de la tabla)',
     view: 'trafico',
     state: 'always',
+    reserved:
+      'Contenedor de la tabla y su inspector: el tutorial resalta cada mitad por separado ' +
+      '(`events-table`, `events-inspector`) para no tapar la otra con la tarjeta. El anclaje se ' +
+      'conserva porque `tests/anchors.test.tsx` verifica que el panel existe en la vista.',
   },
   {
     id: 'events-filters',
@@ -168,6 +177,9 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
     view: 'trafico',
     state: 'conditional',
     when: 'hay eventos reproducibles',
+    reserved:
+      'Un único paso (`t-replay`) explica el panel entero con sus controles; el anclaje de detalle ' +
+      'queda para un paso específico de replay sin duplicar hoy el objetivo.',
   },
   {
     id: 'execution-panel',

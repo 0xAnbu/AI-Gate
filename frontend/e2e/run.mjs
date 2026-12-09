@@ -1045,6 +1045,31 @@ async function main() {
         colorScheme: 'dark',
         reducedMotion: 'reduce',
       });
+      // Estado de partida: el operador ya pasó por el primer acceso. Las capturas selladas de T00
+      // muestran la consola sin la tarjeta de ofrecimiento (solo el botón «?» en la esquina), así
+      // que el arnés reproduce ese mismo estado en lugar de comparar contra una pantalla que el
+      // baseline nunca fotografió. El ofrecimiento se evidencia aparte, en `e2e/tours.mjs`.
+      await context.addInitScript(() => {
+        try {
+          window.localStorage.setItem(
+            'aigate.tours.v2',
+            JSON.stringify({
+              schema: 2,
+              content: 1,
+              tours: {
+                intro: { status: 'skipped', step: 0, offered: true },
+                'seccion-trafico': { status: 'skipped', step: 0, offered: true },
+                'seccion-reglas-borrador': { status: 'skipped', step: 0, offered: true },
+                'seccion-reglas-simulacion': { status: 'skipped', step: 0, offered: true },
+                'seccion-reglas-aplicacion': { status: 'skipped', step: 0, offered: true },
+                'seccion-reglas-historial': { status: 'skipped', step: 0, offered: true },
+              },
+            }),
+          );
+        } catch {
+          /* sin almacén: la consola funciona igual, solo se repetiría el ofrecimiento */
+        }
+      });
       const page = await context.newPage();
       const requests = [];
       page.on('request', (request) => requests.push(request.url()));

@@ -18,13 +18,23 @@ export const PROGRESS_STORAGE_KEY = 'aigate.tours.v2';
 /** Versión del documento guardado. */
 export const PROGRESS_SCHEMA_VERSION = 2;
 
-/** Estados que se guardan. `running` no se persiste: una recarga nunca reabre sola. */
-export type PersistedStatus = 'paused' | 'finished';
+/**
+ * Estados que se guardan. `running` no se persiste: una recarga nunca reabre sola. `skipped` es la
+ * marca que deja el ofrecimiento de primer acceso cuando el operador lo descarta
+ * (`tour_runtime.js:376-405`: `setState(tour.id, "skipped", 0)`): el recorrido sigue sin empezar
+ * pero ya no se vuelve a ofrecer.
+ */
+export type PersistedStatus = 'paused' | 'finished' | 'skipped';
 
 export interface TourProgressEntry {
   readonly status: PersistedStatus;
   /** Índice del paso en el que se quedó. */
   readonly step: number;
+  /**
+   * El ofrecimiento de primer acceso ya pintó su tarjeta para este recorrido. Se guarda al
+   * mostrarla (no al responder), como el baseline: quien la ignora no la vuelve a ver.
+   */
+  readonly offered?: boolean;
 }
 
 export interface TourProgress {
@@ -77,7 +87,13 @@ export function readProgress(storage: ProgressStorage, content: number): TourPro
   for (const [id, entry] of Object.entries(document.tours)) {
     if (typeof entry !== 'object' || entry === null) continue;
     const candidate = entry as Partial<TourProgressEntry>;
-    if (candidate.status !== 'paused' && candidate.status !== 'finished') continue;
+    if (
+      candidate.status !== 'paused' &&
+      candidate.status !== 'finished' &&
+      candidate.status !== 'skipped'
+    ) {
+      continue;
+    }
     if (
       typeof candidate.step !== 'number' ||
       !Number.isInteger(candidate.step) ||
@@ -85,7 +101,10 @@ export function readProgress(storage: ProgressStorage, content: number): TourPro
     ) {
       continue;
     }
-    tours[id] = { status: candidate.status, step: candidate.step };
+    tours[id] =
+      candidate.offered === true
+        ? { status: candidate.status, step: candidate.step, offered: true }
+        : { status: candidate.status, step: candidate.step };
   }
   return { schema: PROGRESS_SCHEMA_VERSION, content, tours };
 }

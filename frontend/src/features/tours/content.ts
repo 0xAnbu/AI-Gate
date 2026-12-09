@@ -737,6 +737,8 @@ export const TOUR_CATALOG: TourCatalog = {
           body: 'Tráfico te dice qué pasó. El siguiente paso natural es decidir: abre Reglas y te explico el borrador, la simulación y la aplicación.',
           section: 'Tráfico · cierre',
           view: 'trafico',
+          // El baseline centraba este cierre; el motor de React solo admite tarjeta sin objetivo
+          // en la introducción, así que el cierre resalta el menú real que continúa el recorrido.
           target: 'sidebar-nav',
           position: 'right',
         },
@@ -1276,6 +1278,7 @@ export const TOUR_CATALOG: TourCatalog = {
           body: 'Si concluyes que hace falta una regla, ve a Reglas → Borrador. Si el problema es una regla existente, empieza por Simulación para ver qué cambiaría.',
           section: 'Flujo · investigación',
           view: 'trafico',
+          // Cierre del flujo: en el baseline iba centrado; aquí resalta el menú real que sigue.
           target: 'sidebar-nav',
           position: 'right',
         },
@@ -1356,6 +1359,7 @@ export const TOUR_CATALOG: TourCatalog = {
           body: 'Antes de aplicar, pasa por Simulación. Verás cuántas decisiones cambian y qué se podrá traducir a nftables.',
           section: 'Flujo · reglas',
           view: 'reglas',
+          // Cierre del flujo: en el baseline iba centrado; aquí resalta las pestañas reales.
           target: 'rules-tabs',
           position: 'bottom',
         },

@@ -55,7 +55,7 @@
   padding: var(--spacing-sm);
   background: var(--color-surface-raised);
   border: var(--border-strong);
-  border-radius: var(--radius-metric);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   font-family: var(--font-family-base);
 }
@@ -279,5 +279,85 @@
 @media (prefers-reduced-motion: reduce) {
   .help {
     transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Ofrecimiento de primer acceso (`tour_runtime.js:376-405` del baseline, `.tour-offer` de
+ * `aigate.css`): la misma tarjeta fija encima del botón «?», en el mismo sitio que el menú para
+ * que no tape contenido nuevo. Solo se pinta cuando el motor está en reposo y una vez por
+ * recorrido; en el resto de estados no existe en el DOM.
+ * ------------------------------------------------------------------------------------------- */
+.offer {
+  position: fixed;
+  right: 18px;
+  bottom: 68px;
+  z-index: var(--z-tooltip);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+  width: 336px;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-surface-raised);
+  border: var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  font-family: var(--font-family-base);
+}
+
+.offerTitle {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 720;
+  letter-spacing: -0.3px;
+  color: var(--color-ink);
+}
+
+.offerBody {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+}
+
+.offerActions {
+  display: flex;
+  gap: var(--spacing-xs);
+  margin-top: var(--spacing-3xs);
+}
+
+.offerPrimary,
+.offerGhost {
+  padding: var(--spacing-2xs) var(--spacing-md);
+  border-radius: var(--radius-button);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.offerPrimary {
+  background: var(--color-primary);
+  border: 1px solid var(--color-primary-strong);
+  color: var(--color-ink);
+}
+
+.offerGhost {
+  background: var(--color-surface-sunken);
+  border: var(--border-strong);
+  color: var(--color-ink);
+}
+
+.offerPrimary:focus-visible,
+.offerGhost:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .offer {
+    right: 12px;
+    left: 12px;
+    bottom: 60px;
+    width: auto;
   }
 }

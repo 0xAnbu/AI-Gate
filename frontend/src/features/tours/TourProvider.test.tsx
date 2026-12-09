@@ -5,8 +5,14 @@ import { Outlet, RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { routes } from '../../app/router';
+import { TOUR_CATALOG } from './content';
 import { CARD_HEIGHT_ESTIMATE, overlapArea, placeCard, type TourRect } from './placement';
-import { PROGRESS_STORAGE_KEY, readProgress, type ProgressStorage } from './storage';
+import {
+  PROGRESS_SCHEMA_VERSION,
+  PROGRESS_STORAGE_KEY,
+  readProgress,
+  type ProgressStorage,
+} from './storage';
 import { TourProvider, useTour, type TourContextValue } from './TourProvider';
 import type { TourCatalog } from './types';
 import { pendingResponse, stubApi } from '../../../tests/support';
@@ -518,5 +524,111 @@ describe('pasos condicionales', () => {
     await user.click(within(card).getByRole('button', { name: 'Salir del tutorial' }));
     await waitFor(() => expect(screen.queryByTestId('tour-card')).toBeNull());
     expect(tour.status).toBe('paused');
+  });
+});
+
+describe('ofrecimiento de primer acceso', () => {
+  // La consola monta su propio `TourProvider` (MainLayout) con el catálogo real y `localStorage`:
+  // el primer acceso se prueba tal y como lo ve el operador, sin dobles.
+  const OFFER_WAIT = { timeout: 5000 } as const;
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  function stored(): Record<string, { status: string; offered?: boolean }> {
+    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (raw === null) return {};
+    const document = JSON.parse(raw) as {
+      tours?: Record<string, { status: string; offered?: boolean }>;
+    };
+    return document.tours ?? {};
+  }
+
+  it('pinta la introducción a los 700 ms, guarda `offered` y no arranca nada', async () => {
+    stubApi();
+    renderTour(['/']);
+
+    const card = await screen.findByTestId('tour-offer', {}, OFFER_WAIT);
+    expect(card.textContent).toContain('¿Primera vez en AIGate?');
+    // Nada se abre solo: el botón «Empezar tutorial» sigue siendo la única entrada.
+    expect(screen.queryByTestId('tour-card')).toBeNull();
+    // La marca se guarda al pintar la tarjeta, como el baseline, y el recorrido sigue sin empezar.
+    expect(stored().intro).toEqual({ status: 'skipped', step: 0, offered: true });
+  });
+
+  it('descarta sin repetir en la misma vista y sin arrancar el recorrido', async () => {
+    stubApi();
+    renderTour(['/']);
+    await screen.findByTestId('tour-offer', {}, OFFER_WAIT);
+
+    await userEvent.setup().click(screen.getByTestId('tour-offer-dismiss'));
+    expect(screen.queryByTestId('tour-offer')).toBeNull();
+    expect(stored().intro?.status).toBe('skipped');
+    // Cumplido otra vez el plazo, la tarjeta no reaparece: ya quedó ofrecida.
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(screen.queryByTestId('tour-offer')).toBeNull();
+  });
+
+  it('aceptar empieza el recorrido ofrecido por su primer paso', async () => {
+    stubApi();
+    renderTour(['/']);
+    await screen.findByTestId('tour-offer', {}, OFFER_WAIT);
+
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByTestId('tour-offer-start'));
+    expect(screen.queryByTestId('tour-offer')).toBeNull();
+    const card = await screen.findByTestId('tour-card', {}, OFFER_WAIT);
+    expect(card.textContent).toContain('Paso 1 de 8');
+  });
+
+  it('la sección se ofrece después de la introducción y solo en su vista', async () => {
+    stubApi();
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        schema: PROGRESS_SCHEMA_VERSION,
+        content: TOUR_CATALOG.version,
+        tours: { intro: { status: 'skipped', step: 0, offered: true } },
+      }),
+    );
+    renderTour(['/reglas']);
+    const card = await screen.findByTestId('tour-offer', {}, OFFER_WAIT);
+    expect(card.textContent).toContain('Tutorial de Reglas · borrador');
+  });
+
+  it('no repite el ofrecimiento de la sección ya vista ni ofrece un flujo de trabajo', async () => {
+    stubApi();
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        schema: PROGRESS_SCHEMA_VERSION,
+        content: TOUR_CATALOG.version,
+        tours: {
+          intro: { status: 'finished', step: 0, offered: true },
+          'seccion-trafico': { status: 'skipped', step: 0, offered: true },
+        },
+      }),
+    );
+    renderTour(['/']);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(screen.queryByTestId('tour-offer')).toBeNull();
+  });
+
+  it('no ofrece un recorrido pausado: se reanuda desde el centro de ayuda', async () => {
+    stubApi();
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        schema: PROGRESS_SCHEMA_VERSION,
+        content: TOUR_CATALOG.version,
+        tours: {
+          intro: { status: 'finished', step: 0, offered: true },
+          'seccion-trafico': { status: 'paused', step: 2, offered: true },
+        },
+      }),
+    );
+    renderTour(['/']);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(screen.queryByTestId('tour-offer')).toBeNull();
   });
 });

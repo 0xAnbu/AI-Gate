@@ -45,7 +45,8 @@ import {
   type TourProgress,
 } from './storage';
 import { conditionFor } from './anchors';
-import { routeForView, buildRegistry } from './registry';
+import { nextOffer, OFFER_DELAY_MS } from './offer';
+import { routeForView, buildRegistry, viewForPath } from './registry';
 import { TourOverlay } from './TourOverlay';
 import {
   awaitTourTarget,
@@ -87,6 +88,15 @@ export interface TourContextValue {
   /** Recorridos disponibles, en el orden del catálogo. */
   readonly tours: readonly Tour[];
   readonly progress: TourProgress;
+  /**
+   * Recorrido que toca ofrecer al primer acceso (`tour_runtime.js:376-405`), o `null`. La tarjeta
+   * no arranca nada: empezar es una decisión del operador.
+   */
+  readonly offer: Tour | null;
+  /** Acepta el ofrecimiento: arranca ese recorrido por su primer paso. */
+  acceptOffer: () => void;
+  /** Descarta el ofrecimiento; la marca `offered` ya quedó guardada al pintarlo. */
+  dismissOffer: () => void;
   /** Empieza un recorrido en el paso indicado (el centro de ayuda reanuda en el paso guardado). */
   start: (tourId: string, step?: number) => void;
   /** Reanuda donde se quedó, incluso después de recargar (progreso del navegador). */
@@ -154,6 +164,9 @@ export function TourProvider({
   );
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const [failure, setFailure] = useState<TourStepFailure | null>(null);
+  const [offer, setOffer] = useState<Tour | null>(null);
+  /** Descarte del operador: silencia el ofrecimiento hasta el próximo cambio de vista. */
+  const offerSuspended = useRef(false);
   const { rect, viewport } = useTourGeometry(target);
 
   const tour = session.tourId === null ? null : (registry.tours.get(session.tourId) ?? null);
@@ -291,6 +304,60 @@ export function TourProvider({
     return () => document.removeEventListener('keydown', onKeyDown, true);
   }, [session.status]);
 
+  /**
+   * Deja constancia de que el recorrido ya se ofreció. Se escribe al **pintar** la tarjeta, como el
+   * baseline, así que ignorarla no la repite; el estado (`skipped` si aún no se empezó) y el paso
+   * guardado se conservan.
+   */
+  const markOffered = useCallback(
+    (tourId: string) => {
+      const current = progressRef.current.tours[tourId];
+      if (current?.offered === true) return;
+      const next = withEntry(progressRef.current, tourId, {
+        status: current?.status ?? 'skipped',
+        step: current?.step ?? 0,
+        offered: true,
+      });
+      progressRef.current = next;
+      if (store !== null) writeProgress(store, next);
+      setProgress(next);
+    },
+    [store],
+  );
+
+  // 5: ofrecimiento de primer acceso. Solo con el motor en reposo, una vez por vista, y el
+  // operador decide: aceptar arranca el recorrido, descartar no arranca nada.
+  useEffect(() => {
+    offerSuspended.current = false;
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (session.status !== 'not-started') {
+      setOffer(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (offerSuspended.current) return;
+      const candidate = nextOffer(registry, progressRef.current, viewForPath(location.pathname));
+      if (candidate === null) return;
+      markOffered(candidate.id);
+      setOffer(candidate);
+    }, OFFER_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [session.status, location.pathname, registry, markOffered]);
+
+  const acceptOffer = useCallback(() => {
+    const candidate = offer;
+    setOffer(null);
+    offerSuspended.current = true;
+    if (candidate !== null) dispatch({ kind: 'start', tourId: candidate.id });
+  }, [offer]);
+
+  const dismissOffer = useCallback(() => {
+    setOffer(null);
+    offerSuspended.current = true;
+  }, []);
+
   const start = useCallback(
     (tourId: string, step?: number) =>
       dispatch(step === undefined ? { kind: 'start', tourId } : { kind: 'start', tourId, step }),
@@ -330,6 +397,9 @@ export function TourProvider({
       failure,
       tours: [...registry.tours.values()],
       progress,
+      offer,
+      acceptOffer,
+      dismissOffer,
       start,
       resume,
       next,
@@ -346,6 +416,9 @@ export function TourProvider({
       failure,
       registry,
       progress,
+      offer,
+      acceptOffer,
+      dismissOffer,
       start,
       resume,
       next,

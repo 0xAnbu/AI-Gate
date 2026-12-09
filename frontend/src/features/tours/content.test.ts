@@ -14,6 +14,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { conditionFor, TOUR_ANCHORS, TOUR_ANCHOR_IDS, findAnchor } from './anchors';
+import { nextOffer } from './offer';
+import { emptyProgress } from './storage';
 import { TOUR_CATALOG, TOUR_REGISTRY } from './content';
 import {
   BASELINE_FEATURE_IDS,
@@ -21,7 +23,6 @@ import {
   BASELINE_TOURS,
   OWNER_SCOPE,
   PENDING_ANCHORS,
-  PENDING_BEHAVIOURS,
   PENDING_FEATURES,
   PENDING_STEPS,
   RECONCILIATION,
@@ -255,7 +256,7 @@ describe('catálogo ejecutable', () => {
     }
   });
 
-  it('el ofrecimiento de primer acceso está declarado donde el baseline lo hacía', () => {
+  it('el ofrecimiento de primer acceso está declarado y el motor ya lo resuelve', () => {
     // `tour_runtime.js:376-405`: la intro y el tutorial de cada sección, nunca un flujo de trabajo.
     const offered = TOUR_CATALOG.tours.filter((tour) => tour.offered === true);
     expect(offered.map((tour) => tour.id).sort()).toEqual(
@@ -269,10 +270,19 @@ describe('catálogo ejecutable', () => {
       ].sort(),
     );
     for (const tour of offered) expect(tour.level).toBeLessThan(3);
-    // La tarjeta de ofrecimiento es de T12: aquí se declara y se documenta, no se pinta.
-    const offer = PENDING_BEHAVIOURS.find((item) => item.id === 'first-access-offer');
-    expect(offer?.owner).toBe('T12');
-    expect(offer?.baseline).toContain('tour_runtime.js');
+    // T12: el motor resuelve el ofrecimiento contra el progreso real (una vez por recorrido, la
+    // introducción primero y la sección después), no lo deja como declaración. Si alguien borra
+    // `offer.ts` o el efecto del proveedor, esta prueba y las del proveedor fallan.
+    const empty = emptyProgress(RECONCILIATION.tours);
+    expect(nextOffer(TOUR_REGISTRY, empty, null)?.id).toBe('intro');
+    const sectionAfterIntro = {
+      ...empty,
+      tours: { intro: { status: 'skipped' as const, step: 0, offered: true } },
+    };
+    expect(nextOffer(TOUR_REGISTRY, sectionAfterIntro, 'reglas')?.id).toBe(
+      'seccion-reglas-borrador',
+    );
+    expect(nextOffer(TOUR_REGISTRY, empty, 'reglas')?.id).toBe('intro');
   });
 
   it('el catálogo no conoce anclajes que el shell no publique', () => {

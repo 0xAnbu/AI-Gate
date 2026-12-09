@@ -17,6 +17,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 
+import { offerContent } from './offer';
 import { viewForPath } from './registry';
 import { useTour } from './TourProvider';
 import type { Tour } from './types';
@@ -42,7 +43,7 @@ const CENTER_TITLES = {
 } as const;
 
 export function TourHelp() {
-  const { tours, progress, start, reset } = useTour();
+  const { tours, progress, start, reset, offer, acceptOffer, dismissOffer } = useTour();
   const location = useLocation();
   const [panel, setPanel] = useState<Panel>('closed');
   const [workflowsOnly, setWorkflowsOnly] = useState(false);
@@ -52,18 +53,23 @@ export function TourHelp() {
 
   const open = panel !== 'closed';
 
-  // `Esc` cierra y devuelve el foco al botón, que es de donde salió el operador.
+  // `Esc` cierra y devuelve el foco al botón, que es de donde salió el operador; con la tarjeta de
+  // primer acceso delante, la descarta (el recorrido sigue en el centro, sin empezar).
   useEffect(() => {
-    if (!open) return;
+    if (!open && offer === null) return;
     function onKeyDown(event: globalThis.KeyboardEvent): void {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      setPanel('closed');
-      trigger.current?.focus({ preventScroll: true });
+      if (open) {
+        setPanel('closed');
+        trigger.current?.focus({ preventScroll: true });
+        return;
+      }
+      dismissOffer();
     }
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [open]);
+  }, [open, offer, dismissOffer]);
 
   // El foco entra en la superficie abierta: el menú en su primera fila y el centro en su panel.
   useEffect(() => {
@@ -119,6 +125,9 @@ export function TourHelp() {
     const entry = progress.tours[tour.id];
     if (entry?.status === 'paused') return `en curso · paso ${entry.step + 1}`;
     if (entry?.status === 'finished') return 'completado';
+    // `skipped`: la tarjeta de primer acceso se pintó y el operador la descartó (baseline
+    // `statusLabel`: «omitido»). El recorrido sigue disponible desde aquí.
+    if (entry?.status === 'skipped') return 'omitido';
     return 'sin empezar';
   }
 
@@ -160,7 +169,15 @@ export function TourHelp() {
         aria-haspopup="menu"
         aria-expanded={open}
         title="Ayuda y tutoriales"
-        onClick={() => (open ? close() : setPanel('menu'))}
+        onClick={() => {
+          if (open) {
+            close();
+            return;
+          }
+          // Abrir la ayuda descarta el ofrecimiento sin arrancar nada (baseline: `openDialog`).
+          dismissOffer();
+          setPanel('menu');
+        }}
       >
         ?
       </button>
@@ -279,6 +296,38 @@ export function TourHelp() {
                   </div>
                 </div>
               )}
+            </div>,
+            document.body,
+          )}
+      {offer === null || panel !== 'closed'
+        ? null
+        : createPortal(
+            <div
+              className={styles.offer}
+              role="dialog"
+              aria-label={offerContent(offer).title}
+              data-testid="tour-offer"
+            >
+              <h3 className={styles.offerTitle}>{offerContent(offer).title}</h3>
+              <p className={styles.offerBody}>{offerContent(offer).body}</p>
+              <div className={styles.offerActions}>
+                <button
+                  type="button"
+                  className={styles.offerPrimary}
+                  data-testid="tour-offer-start"
+                  onClick={acceptOffer}
+                >
+                  Empezar tutorial
+                </button>
+                <button
+                  type="button"
+                  className={styles.offerGhost}
+                  data-testid="tour-offer-dismiss"
+                  onClick={dismissOffer}
+                >
+                  Ahora no
+                </button>
+              </div>
             </div>,
             document.body,
           )}

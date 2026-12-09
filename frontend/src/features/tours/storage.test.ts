@@ -193,3 +193,32 @@ describe('poda del progreso que ya no se puede reanudar', () => {
     expect(pruned).toEqual(progress);
   });
 });
+
+describe('marca de ofrecimiento en el progreso', () => {
+  it('conserva `offered` y el estado `skipped` del ofrecimiento de primer acceso', () => {
+    const storage = memoryStorage();
+    writeProgress(storage, {
+      schema: PROGRESS_SCHEMA_VERSION,
+      content: 1,
+      tours: { intro: { status: 'skipped', step: 0, offered: true } },
+    });
+    expect(readProgress(storage, 1).tours.intro).toEqual({
+      status: 'skipped',
+      step: 0,
+      offered: true,
+    });
+  });
+
+  it('descarta un estado que no existe y no inventa la marca', () => {
+    const storage = memoryStorage({
+      [PROGRESS_STORAGE_KEY]: JSON.stringify({
+        schema: PROGRESS_SCHEMA_VERSION,
+        content: 1,
+        tours: { intro: { status: 'started', step: 0 }, otra: { status: 'finished', step: 0 } },
+      }),
+    });
+    const progress = readProgress(storage, 1);
+    expect(progress.tours.intro).toBeUndefined();
+    expect(progress.tours.otra).toEqual({ status: 'finished', step: 0 });
+  });
+});
