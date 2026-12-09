@@ -476,6 +476,40 @@ describe('detalle del evento · evidencia y explicaciones', () => {
     expect(screen.getByRole('option', { name: 'icmp' })).toBeInTheDocument();
   });
 
+  it('con el modelo presente pinta clase, score y umbral tal como los publica el motor', async () => {
+    stubApi({
+      '/api/v1/traffic/monitor': {
+        body: {
+          ...MONITOR,
+          ml: { states: { ok: 6 }, reasons: [], model_versions: ['e5-2026-01-01'] },
+          decisions: DECISIONS.map((decision) => ({
+            ...decision,
+            ml: {
+              status: 'ok',
+              reason: 'clasificación ML disponible',
+              score: 0.812,
+              predicted_class: 1,
+              model_threshold: 0.5,
+              model_version: 'e5-2026-01-01',
+              contract_id: 'e5',
+            },
+          })),
+        },
+      },
+    });
+    renderApp(['/']);
+    await openFirstEvent();
+
+    const ml = screen.getByTestId('detail-ml');
+    expect(within(ml).getByText('ok')).toBeInTheDocument();
+    expect(ml).toHaveTextContent('0.8120');
+    expect(ml).toHaveTextContent('1 / 0.500');
+    expect(ml).toHaveTextContent('e5-2026-01-01');
+    // La identidad del cálculo publica la versión del bundle que entró en el cálculo.
+    const identity = await screen.findByTestId('source-identity');
+    expect(identity).toHaveTextContent('e5-2026-01-01');
+  });
+
   it('la evidencia que el contrato rechaza se declara con su código', async () => {
     stubApi({
       '/api/v1/traffic/evidence': {
