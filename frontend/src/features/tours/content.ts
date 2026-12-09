@@ -1129,7 +1129,6 @@ export const TOUR_CATALOG: TourCatalog = {
           view: 'reglas',
           tab: 'Aplicación',
           target: 'apply-verify-evidence',
-          reach: 'conditional',
           position: 'left',
           covers: ['a-evidence'],
         },

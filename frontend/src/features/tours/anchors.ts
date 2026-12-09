@@ -369,11 +369,11 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
   },
   {
     id: 'apply-verify-evidence',
-    element: 'Desplegable «Evidencia completa (JSON)» de la verificación seleccionada',
+    element:
+      'Desplegable «Evidencia completa (JSON)» de la verificación seleccionada (o su ausencia declarada)',
     view: 'reglas',
-    // Sin ninguna evidencia registrada el desplegable no existe: no se finge un JSON vacío.
-    state: 'conditional',
-    when: 'después de la primera verificación registrada',
+    // Siempre presente: con evidencia enseña el JSON y sin ella declara que no hay ninguna.
+    state: 'always',
   },
   {
     id: 'history-compare-from',

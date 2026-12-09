@@ -101,6 +101,23 @@ export function VerificationPanel() {
           executionStatus={execution.data?.status ?? null}
         />
       )}
+
+      {/*
+        La evidencia en crudo existe siempre: con una verificación registrada enseña su JSON y, sin
+        ninguna, declara que no hay nada. El anclaje del tutorial (`apply-verify-evidence`) es por
+        tanto un elemento real en todos los estados del panel, no uno que aparece a veces.
+      */}
+      <Expander
+        summary="Evidencia completa (JSON)"
+        testId="verify-evidence-json"
+        tourId="apply-verify-evidence"
+      >
+        {current === undefined ? (
+          <p className={styles.caption}>Sin verificaciones registradas todavía.</p>
+        ) : (
+          <pre className={styles.json}>{JSON.stringify(current.evidence, null, 2)}</pre>
+        )}
+      </Expander>
     </Panel>
   );
 }
@@ -276,14 +293,6 @@ function EvidenceDetail({
           ),
         )}
       />
-
-      <Expander
-        summary="Evidencia completa (JSON)"
-        testId="verify-evidence-json"
-        tourId="apply-verify-evidence"
-      >
-        <pre className={styles.json}>{JSON.stringify(evidence, null, 2)}</pre>
-      </Expander>
     </>
   );
 }
