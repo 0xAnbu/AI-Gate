@@ -1,8 +1,11 @@
 # DASHBOARD — Consola web operativa de AIGate (E8)
 
-> Código: `src/aigate/dashboard/`. Diseño visual: `docs/DESIGN_SYSTEM.md`. Contrato de políticas y
-> de aplicación consumido: `docs/POLICY.md` (§1–§8 motor E6, §10 helper E7.1). Evidencias del
-> recorrido: `docs/evidence/e8/`.
+> Código: transporte y contrato en `src/aigate/api/` (`routes/{traffic,rules,enforcement,system}.py`,
+> `frontend.py`, `security.py`), casos de uso en `src/aigate/application/` (`facade.py`,
+> `services/`), cliente en `frontend/src/`. Arquitectura y fronteras: `docs/ARCHITECTURE.md`.
+> Diseño visual: `docs/DESIGN_SYSTEM.md`. Contrato de políticas y de aplicación consumido:
+> `docs/POLICY.md` (§1–§8 motor E6, §10 helper E7.1). Contrato HTTP: `docs/API_CONTRACT.md`.
+> Evidencias del recorrido: `docs/evidence/e8/`.
 
 ## 1. Qué hace y qué no
 
@@ -21,7 +24,9 @@ de E7.1.
 
 | Comando | Para qué |
 |---|---|
+| `make up` (`bash linux-launcher.sh`) | Instalación y arranque en un comando: `.venv`, dependencias, estado de demo, verificación del artefacto y servidor único en `http://127.0.0.1:8501`. Opciones `--port N`, `--no-demo`, `--force-demo`; sin sudo y sin reglas de red |
 | `make dashboard` (`python -m aigate.api [--port N]`) | Consola real en `http://127.0.0.1:8501`. Sin helper, modelo ni corpus privado: MONITOR y SIMULATE funcionan; APPLY muestra por qué no está disponible |
+| `curl -s http://127.0.0.1:8501/api/v1/system/health` | Salud del servidor único: `instance_id`, `version`, `api_version` y estado del artefacto. No hay endpoint de salud fuera de `/api/v1` |
 | `make dashboard-lab` (`scripts/e8_userns_lab.py serve --port 8599`) | Consola **dentro** del laboratorio en namespace de usuario (kernel y nftables reales, sin sudo) accesible en `http://127.0.0.1:8599` por un puente local. Prueba del recorrido completo sin privilegios; no sustituye a la validación con sudo |
 | `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out F.json` | El mismo recorrido sin navegador, más los escenarios adversos (F17–F37) |
 
@@ -42,37 +47,40 @@ Configuración del servidor (nunca del navegador):
 
 ## 3. Arquitectura
 
+Un solo servidor sirve la API versionada y el SPA compilado en el mismo origen y puerto. La consola
+heredada (motor anterior con selectores internos) se retiró en T17 (ADR-09); el árbol completo de
+capas y las fronteras prohibidas están en `docs/ARCHITECTURE.md`.
+
 ```text
-Navegador (127.0.0.1)
+Navegador (127.0.0.1:8501)
    │  HTTP same-origin (sesión, cabeceras de seguridad, sin CORS abierto)
    ▼
-app.py ── traffic.py ── rules.py          presentación (sin lógica de negocio)
-   │            │            │
-   └──── state.py (cachés y selecciones de sesión)
-                 ▼
-services.py  Console ──────────────┬─ aigate.policy.api (load_source, run_monitor,
-   │   fuentes, correlación,       │     run_simulate, run_plan, run_validate) + PolicyStore
-   │   preparación/confirmación    ├─ aigate.policy.events.score_events (E5, bundle fijo)
-   │                               └─ aigate.enforcement.client.EnforcementClient
-operations.py  Journal (disco)              │ SudoTransport → sudo -n aigate-enforcer (root)
-verification.py sondas fijas                │ PipeTransport → Named Pipe del helper (Windows)
-                                            │ LocalTransport → Enforcer (solo userns-lab)
-                                            ▼
-                    ámbito del agente · estado propio · nftables (Linux) | WFP (Windows)
+frontend/src/            pages/, components/, hooks/ — vista, sin lógica de negocio
+   │  única puerta: frontend/src/api/*  →  /api/v1
+   ▼
+src/aigate/api/          routes/{traffic,rules,enforcement,system}.py — traduce HTTP ↔ caso de uso
+   │                     app.py (composición), security.py, frontend.py, errors.py, redaction.py
+   ▼
+src/aigate/application/  facade.Console + services/{sources,traffic,rules,revisions,
+   │                     simulation,operations,verification,execution}.py
+   ├─ aigate.policy      motor, eventos, almacén de revisiones (mismo código que la CLI)
+   └─ aigate.enforcement EnforcementClient → Transport
+                          ├─ SudoTransport  → `sudo -n aigate-enforcer` (root, Linux)
+                          ├─ PipeTransport  → Named Pipe del helper (Windows)
+                          └─ LocalTransport → núcleo en proceso (solo userns-lab)
 ```
 
-| Módulo | Responsabilidad |
-|---|---|
-| `app.py` | Página, navegación (Tráfico / Reglas), menú lateral, comprobaciones de arranque — **retirado en T17**; hoy lo aporta `frontend/src` |
-| `traffic.py` | Fuentes, resumen, filtros, tabla, detalle de evento, replay |
-| `rules.py` | Editor, borrador, revisiones, simulación, plan, aplicación, verificación, historial |
-| `services.py` | Única integración con E5/E6/E7.1; `Console` (estado, preparar, confirmar, despachar) |
-| `operations.py` | Registro persistente: confirmación → operación → envío idempotente (C03/C04) |
-| `verification.py` | Sondas del laboratorio con destinos fijos y veredicto correlacionado (C06) |
-| `theme.py`, `aigate.css`, `static/` | Sistema de diseño Abrigo; escapado de todo valor de datos |
-| `state.py` | (retirado en T17) estado por proceso de la consola heredada; hoy lo aportan los hooks del cliente |
+| Pieza | Responsabilidad | Dónde |
+|---|---|---|
+| Vistas Tráfico y Reglas | Página, navegación, filtros, tablas, editor, diálogos | `frontend/src/pages/{trafico,reglas}/`, `frontend/src/components/` |
+| Cliente del contrato | Prefijo único, sesión y CSRF, tipos del esquema | `frontend/src/api/` |
+| Rutas | Traducen HTTP ↔ caso de uso; 404/409/422 del contrato | `src/aigate/api/routes/` |
+| Casos de uso | Fuentes, monitor, simulación, reglas, revisiones, journal, verificación, ejecución | `src/aigate/application/services/` |
+| `Console` (fachada) | Composición explícita: estado, preparar, confirmar, despachar, vista de ejecución | `src/aigate/application/facade.py` |
+| Journal | Registro persistente: confirmación → operación → envío idempotente (C03/C04) | `src/aigate/application/services/operations.py` |
+| Verificación | Sondas del laboratorio con destinos fijos y veredicto correlacionado (C06) | `src/aigate/application/services/verification.py` |
 
-Todo `services`/`operations`/`verification` se prueba sin interfaz.
+Todo `services/` y `facade.Console` se prueba sin interfaz (`tests/unit/test_application_*.py`).
 
 ## 4. Vista Tráfico
 
@@ -82,8 +90,8 @@ Todo `services`/`operations`/`verification` se prueba sin interfaz.
 |---|---|---|
 | Fixture sintético | `fixtures/policy/events-*.json` | `events-lab-e7.json` reproduce la topología del laboratorio (FIXTURE) |
 | Fichero cargado | subida JSON/JSONL/YAML ≤ 5 MiB | Se valida con `load_events` y se guarda con nombre por contenido en `var/console/uploads/`; nunca Joblib ni código |
-| Replay | `data/processed/dataset_sessions.tsv` (inventario, D-029) | Privado; con manifiesto v2 el ámbito es `historical` (D-043); sin él, `unknown`/`declared` |
-| Modelo E5 | `models/flow-classifier` | Solo ese directorio y con su contrato de confianza; ausente o incompatible → MONITOR determinista |
+| Replay | `data/processed/dataset_sessions.tsv` (inventario, D-029); fichero del corpus privado, no versionado | Privado; con manifiesto v2 el ámbito es `historical` (D-043); sin él, `unknown`/`declared` |
+| Modelo E5 | `models/flow-classifier` (bundle privado, no versionado) | Solo ese directorio y con su contrato de confianza; ausente o incompatible → MONITOR determinista |
 
 La clave elegida en la web se revalida contra esa lista (una ruta forjada → error).
 
@@ -104,9 +112,10 @@ desconocido — cada una con su base), decisión, regla ganadora, reglas desplaz
 evidencia ausente, traducibilidad, impedimentos y traza. «Resultado de aplicación»: un evento
 histórico **no** se correlaciona con un filtro instalado después.
 
-**Replay** (`services.replay_frame`): orden e intervalos relativos de los timestamps, iniciar /
-pausar / reiniciar / velocidad, con `st.fragment(run_every=1 s)` (sin bucles bloqueantes). Muestra
-origen histórico, estado, tiempo reproducido y modo; nunca instala reglas.
+**Replay** (`services.traffic.replay_frame`): orden e intervalos relativos de los timestamps, iniciar
+/ pausar / reiniciar / velocidad. El fotograma lo decide el backend
+(`GET /api/v1/traffic/replay`); el cliente sólo pinta el que recibe y no ejecuta bucles
+bloqueantes. Muestra origen histórico, estado, tiempo reproducido y modo; nunca instala reglas.
 
 **Procedencia de la fuente (E9).** Si el documento de eventos declara `provenance.kind`, la vista lo
 muestra en «Fuente y modo» (campo «Procedencia») y añade un chip cuando es `LAB_DEMO`
@@ -139,12 +148,13 @@ kernel. Toda escritura lleva la versión del borrador que vio el operador
 conserva, se muestra junto a la versión actual y solo se reaplica con un clic explícito.
 Guardar una revisión no toca la red.
 
-**Simulación.** `api.run_simulate` (mismo código que la CLI; `test_web_simulation_equals_cli…`)
-del borrador frente a HEAD, vacía o una revisión histórica sobre la fuente elegida, más
-`api.run_plan(draft)`: instalables en orden, excluidas con motivo (`monitor_only`, conflictos,
-deshabilitadas) y advertencias. El resultado queda ligado a fuente, base, versión/huella del
-borrador y modelo, y se marca **obsoleto** si cambia cualquiera. Sin fuente se muestra solo el plan.
-La revisión efectiva solo se ofrece como base si está reconciliada.
+**Simulación.** `services.simulation.simulate` (llama a `aigate.policy.api.run_simulate`, el mismo
+código que la CLI; `test_web_simulation_equals_cli_and_goes_stale` en
+`tests/unit/test_application_console.py`) del borrador frente a HEAD, vacía o una revisión histórica
+sobre la fuente elegida, más `api.run_plan(draft)`: instalables en orden, excluidas con motivo
+(`monitor_only`, conflictos, deshabilitadas) y advertencias. El resultado queda ligado a fuente,
+base, versión/huella del borrador y modelo, y se marca **obsoleto** si cambia cualquiera. Sin fuente
+se muestra solo el plan. La revisión efectiva solo se ofrece como base si está reconciliada.
 
 **Historial.** Revisiones (HEAD, efectiva reconciliada), diferencias entre dos referencias,
 restauración lógica (crea una revisión nueva; con precondición de HEAD **y** versión del borrador),
@@ -254,30 +264,36 @@ con tokens, revisión, digest, plan, namespace, contadores antes/después, sonda
 muestra como «vigente» solo mientras el token del último estado coincide. `connection_verified` del
 helper no se usa (siempre `false`). Los procesos del laboratorio son FIXTURES, no agentes LLM.
 
-## 8. Superficie web (histórico del baseline)
+## 8. Superficie web
 
-La superficie del baseline (servidor del motor anterior: loopback, XSRF y CORS activos,
-`allowedHosts` de loopback, API de agentes desactivada, texturas locales y `maxUploadSize = 5`) se
-sustituye por `src/aigate/api/security.py` y `src/aigate/api/app.py`: sesión por cookie, cabeceras
-de seguridad, sin CORS abierto y límites de subida del servidor único. Comprobado en
-`docs/evidence/e8/web-security.txt`: WebSocket aceptado desde el propio origen (101), rechazado con
-Host u Origin ajenos (403), API de agentes 403, escucha solo en 127.0.0.1, proceso del usuario
-`kali`; el navegador no hizo peticiones a otros hosts durante el recorrido.
+La superficie del motor anterior (motor retirado en T17) se sustituyó por la del servidor único:
+`src/aigate/api/security.py` y `src/aigate/api/app.py` — sólo loopback, `Host`/`Origin` locales,
+sesión por cookie con testigo CSRF, cabeceras de seguridad, sin CORS abierto y tope de subida del
+servidor único (5 MiB de eventos). Detalle del contrato en `docs/API_CONTRACT.md` §6. Lo medido en
+`docs/evidence/e8/web-security.txt`, con el servidor del baseline: escucha sólo en `127.0.0.1`,
+peticiones con `Host`/`Origin` ajenos rechazadas (403) y el navegador sin peticiones a otros hosts
+durante el recorrido. Lo que hoy vigila esa superficie es `tests/unit/test_api_security.py` y
+`tests/unit/test_api_errors.py`.
 
 El navegador no decide comandos, ejecutables, argumentos privilegiados, rutas, tablas, namespaces,
-destinos de sonda ni procesos: todo eso sale de la configuración del servidor o de root. Todo valor
-de datos que entra en HTML pasa por `theme.esc`.
+destinos de sonda ni procesos: todo eso sale de la configuración del servidor o de root. React
+escapa por nodos de texto, así que ningún valor de dato se interpola como HTML:
+`frontend/tests/trafico.test.tsx` y `frontend/e2e/trafico-detalle.mjs` lo comprueban.
 
 ## 9. Pruebas y evidencias
 
 | Prueba | Qué cubre |
 |---|---|
-| `tests/unit/test_dashboard_operations.py` (8) | F17 doble confirmación, F18 consumo concurrente entre procesos, F19 reinicio, F20/F21 timeout antes/después, envío en curso, caducidad/invalidación/ids forjados, permisos |
-| `tests/unit/test_dashboard_services.py` (12) | Fuentes y rutas forjadas, subida, F05 evidencia ausente, F04 filtros, F12 web = CLI y F13 obsolescencia, F10 IP compartida, F11 ML BLOCK y F06 modelo incompatible, F24 sin helper, C05 correlación, F35 replay, escapado HTML, configuración |
-| `tests/unit/test_dashboard_ui.py` (3, `AppTest`) | F01 arranque sin helper ni modelo, sin acciones de red disponibles, texturas originales con hashes y sin URLs externas |
+| `tests/unit/test_application_journal.py` (8) | F17 doble confirmación, F18 consumo concurrente entre procesos, F19 reinicio, F20/F21 timeout antes/después, reenvío del mismo id, envío en curso, caducidad/invalidación/ids forjados, permisos |
+| `tests/unit/test_application_console.py` (10) | Fuentes listadas por el servidor y claves que no escapan, subida validada, F05 evidencia ausente, F04 filtros, F12 web = CLI y F13 obsolescencia, F10 IP compartida, F11 ML sin bloqueo y F06 modelo incompatible, F24 sin helper, C05 correlación, F35 replay, configuración |
+| `tests/unit/test_application_traffic.py` (5) | Fuentes, subida por contenido, monitor con clave de identidad, filtros y replay como funciones puras, casos de uso sin interfaz |
+| `tests/unit/test_application_verification.py` | Cuotas de fixtures, evidencia vigente sólo con el mismo token, vista de ejecución sin backend |
+| `tests/unit/test_application_execution_view.py` (7) | `UNSUPPORTED`/`NOT_RUNNING`/`STALE`/`UNAVAILABLE`/`VERIFIED` y procedencia de la demo |
+| `tests/unit/test_api_{traffic,rules,simulation,enforcement,system,frontend,security,errors}.py` | Contrato por recurso: cuerpo, estados y sobre de error |
 | `tests/unit/test_dashboard_userns.py` (2) | `scripts/e8_userns_lab.py walkthrough` con kernel real: 20 comprobaciones (H.1, F14, F17–F23, F25, F26, F28–F33, F37, C03, C05) |
 | `tests/unit/test_policy_store.py::test_restore_from_an_old_tab…` | C02 |
-| Navegador real (Chromium, `docs/evidence/e8/`) | Recorrido H.1 completo desde la web en el laboratorio userns (§10) |
+| `frontend/tests/integration/*.test.tsx` | Consola contra `python -m aigate.api` real: tráfico, reglas, simulación, verificación |
+| `frontend/e2e/*.mjs` (Chromium, `docs/evidence/e8/`) | Recorrido H.1 completo desde la web en el laboratorio userns (§10), tutoriales y paridad visual |
 
 ## 10. Recorrido en navegador (reproducible)
 
@@ -304,7 +320,8 @@ de datos que entra en HTML pasa por `theme.esc`.
   namespace acreditado (POLICY §10.3).
 - `request_id` se deduplica en una ventana de 500 peticiones mutantes. Operación antigua sin
   resolver: consultar y correlacionar antes de considerar un reenvío (D-053, POLICY §10.6).
-- Los selectores CSS del baseline quedaron fijados a la versión del motor retirado (DESIGN_SYSTEM §8); la consola actual no depende de ellos.
+- Los selectores internos del motor retirado ya no existen en el producto; la extensión visual se
+  hace por tokens y clases del SPA (`docs/DESIGN_SYSTEM.md` §8).
 - El replay reproduce MONITOR sobre eventos ya evaluados; la ingesta PCAP/PCAPNG completa es de E9.
 - Las texturas Abrigo se aprueban para uso local; no distribuir texturas o derivados sin derechos
-  confirmados (D-059 y DESIGN_SYSTEM §2).
+  confirmados (D-059 y `docs/DESIGN_SYSTEM.md` §2).

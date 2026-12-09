@@ -1,13 +1,14 @@
 # TEST COVERAGE MAPPING — pruebas existentes ↔ capacidades del baseline
 
-> Mapa de lo que **hoy** está probado en el SHA congelado
-> `1f8e06bc0770dc84d8db8bbcf9b8cc3dad4ffc9c`. No es un plan de pruebas: es el inventario que
-> permite saber, al tocar una capacidad, qué aserción existe y dónde. Los IDs de capacidad son los de
-> `reference/parity.md` (`MIGRATION_MATRIX.md`).
+> Mapa de las **pruebas originales** del baseline `1f8e06bc0770dc84d8db8bbcf9b8cc3dad4ffc9c` y de
+> dónde vive hoy cada aserción tras la migración. No es un plan de pruebas: es el inventario que
+> permite saber, al tocar una capacidad, qué prueba existe y dónde. Los IDs de capacidad son los de
+> `reference/parity.md` (`MIGRATION_MATRIX.md`); el estado por fila, en su §7.
 >
 > Recuento estático: **40 módulos**, **452 funciones de test** (`ast`, funciones `test_*` de nivel de
-> módulo; `parametrize` no se expande). El repositorio declara **542 casos** en Linux
-> (`docs/PROJECT_STATUS.md` §2). No se ha ejecutado la suite en este ticket.
+> módulo; `parametrize` no se expande). Estado final: **36 EQUIVALENT / 4 PARTIAL / 0 LOST**. La
+> comprobación de que este mapa sigue completo la ejecuta
+> `tests/unit/test_coverage_mapping.py` (gate `python_quality`: suite completa verde, 1004 tests).
 
 ## 1. Convenciones
 

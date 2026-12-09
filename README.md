@@ -6,15 +6,17 @@ No es un detector universal de tráfico generado por IA. Es un gateway experimen
 
 ## Estado actual
 
-- **Entrega 1 — Diseño y planificación:** completada.
-- **Entrega 2 — Entorno y estructura:** **completada.** Entorno Python, dependencias separadas, paquete instalado en modo editable, estructura de directorios, `Makefile`, pre-commit, CI, tests de infraestructura y documentación de cierre preparados.
-- **Entrega 3 — Dataset y exploración:** **3.1 y 3.2 completadas; 3.3 pendiente.** 88 sesiones aceptadas (60 de agente, 28 controles) y 1.341 flujos Zeek, en [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md). El dataset externo ISCXVPN2016 Non-VPN no está descargado. Diseño en [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md).
-- **Entrega 4 — Features:** **integrada.** Once features por flujo con ventanas de 60 s y artefacto privado reproducible (`make features`, [`docs/FEATURES.md`](docs/FEATURES.md)).
-- **Entrega 5 — Modelo:** **integrada** (PR #4, `db94b0c`). Random forest con pesos por sesión elegido en desarrollo; test por sesiones: FPR 29/88, FNR 5/271, ROC-AUC 0,963; no generaliza a un proveedor no visto. Bundle privado e inferencia por CLI (`make train`, [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md)). Procedimiento manual de datos y modelo en [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md).
-- **Entrega 6 — Motor de políticas:** **integrada** (PR #5, `08fc74b`; correctivo en `cb7a816`). Reglas whitelist/blacklist/deterministas/ML (D-039) con validación por campo, evaluación explicable (MONITOR), simulación entre revisiones (SIMULATE), plan de traducibilidad para E7 que excluye bloqueos en conflicto con excepciones no representables, y almacén de revisiones con historial y restauración (`python -m aigate.policy`, [`docs/POLICY.md`](docs/POLICY.md)).
-- **Entrega 7 — Enforcement:** **integrada**, incluido E7.1 (`aebd615`); recorrido privilegiado **19/19** con helper `e4bb55d55e63d4c1`. El helper aplica un plan tipado solo en el namespace de laboratorio acreditado; permite verificación, rollback y cleanup.
-- **Entrega 8 — Consola web:** **validación técnica cerrada** (`E8_DONE`, C01). Tráfico, edición y simulación de reglas, aplicación confirmada, verificación independiente e historial. Evidencia y correspondencia con los commits en [`docs/HANDOFF.md`](docs/HANDOFF.md).
-- **Entrega 9 — Validación integral, demo e instalación:** **implementada y validada** (incluida E9.1 y cgroups v2). Instalación con un comando, demo pública reproducible desde una captura real de laboratorio, análisis de errores del modelo y **identidad del contexto de ejecución** por cgroups v2. Estado real, procedencias y límites en [`docs/VALIDATION.md`](docs/VALIDATION.md); recorrido en [`docs/DEMO.md`](docs/DEMO.md); diseño de la identidad en [`docs/PROCESS_IDENTITY.md`](docs/PROCESS_IDENTITY.md).
+| Aspecto | Hoy |
+|---|---|
+| Interfaz | **una**: consola React/TypeScript servida por `python -m aigate.api` (API `/api/v1/**` + SPA compilada, mismo origen y puerto `http://127.0.0.1:8501`) |
+| Migración | controlada y **cerrada**, con paridad acreditada: 68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED ([informe final](docs/refactor/FINAL_REPORT.md), [matriz](docs/refactor/MIGRATION_MATRIX.md)) |
+| Pipeline | captura Zeek → features (`make features`) → modelo Random Forest (`make train`) → motor de políticas MONITOR/SIMULATE → plan de traducibilidad → nftables en laboratorio |
+| Acreditado | enforcement real en el laboratorio userns sin sudo (20 comprobaciones), 87 de 88 pasos de tutorial en Chromium real e identidad de ejecución por cgroups v2 en el laboratorio |
+| Pendiente | launcher Windows real (F40), Windows/WFP (Q08), corpus E4 y bundle E5 privados (X02/X03), helper root por `sudo`/`sudoers` y `systemd-run` real |
+
+Las entregas E1–E9 (diseño, entorno, dataset, features, modelo, motor de políticas, enforcement,
+consola y validación integral) siguen documentadas en [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md)
+y [`docs/HANDOFF.md`](docs/HANDOFF.md); la consola heredada se retiró en T17.
 
 **Alcance:** administración local por operador confiable. No hay aislamiento frente a un agente que
 comparta las capacidades del operador; loopback, CORS y XSRF no son autenticación. La identidad
@@ -48,7 +50,7 @@ El MVP previsto cubre:
 
 La distinción es deliberadamente estricta: que un destino sea un servicio de IA no demuestra que la conexión haya sido iniciada por un agente, y que el tráfico sea rápido o repetitivo no demuestra que sea de IA.
 
-## Arquitectura prevista
+## Arquitectura
 
 ```text
 AGENTE / HUMANO / AUTOMATIZACIÓN
@@ -109,7 +111,7 @@ Invariante de diseño: el modelo **no** ejecuta acciones. La política decide; e
 | pytest | 9.2.0 | Tests. |
 | Ruff | 0.17.5 | Linting y formato. |
 | pre-commit | 4.7.0 | Hooks de Git configurados e instalados. |
-| GitHub Actions | - | CI configurada en `.github/workflows/tests.yml`; se ejecutará al hacer push. |
+| GitHub Actions | - | CI en `.github/workflows/tests.yml`: 8 jobs, ubuntu + windows y E2E con Chromium real (run 48377204014 en `afd8a31`). |
 
 Zeek procede del repositorio oficial de paquetes de Zeek (`security:/zeek/Debian_Testing`), no del paquete `5.1.1-0kali3` de Kali, que presentaba incompatibilidad con la versión de glibc del sistema. El detalle está en [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
@@ -117,49 +119,30 @@ Zeek procede del repositorio oficial de paquetes de Zeek (`security:/zeek/Debian
 
 ```text
 aigate/
-├── config/                 # Configuración YAML (vacío por ahora)
-├── data/
-│   ├── raw/                # PCAP originales; privados e ignorados por Git
-│   ├── processed/          # Datos derivados y regenerables
-│   ├── external/           # Datasets de terceros
-│   ├── interim/            # Datos intermedios de transformación
-│   ├── manifests/          # Manifiestos de capturas y metadatos
-│   └── work/               # Copia del workspace por sesión; ignorada por Git
-├── docs/                   # Documentación persistente
-├── fixtures/
-│   ├── prompts/            # Prompts versionados de F1, F2 y F3
-│   ├── workspace/          # Estado inicial común de la tarea
-│   └── fixture_server.py   # Servicio HTTP local determinista para F3
-├── models/                 # Modelos serializados (ignorados por Git)
-├── scripts/
-│   ├── lab_session.sh      # Laboratorio aislado: up/down/status/exec
-│   ├── capture_session.sh  # tcpdump, límites, hashes y manifiesto
-│   ├── dataset.sh          # Orquesta captura, revisión, inventario y controles
-│   ├── _dataset_review.py  # Revisión de lotes e inventario por sesión
-│   ├── _isolate_capture_data.sh
-│   ├── _session_user.sh
-│   └── _write_capture_manifest.py
+├── config/                 # configuración YAML del entorno
+├── data/                   # raw/ (privado, ignorado), processed/, external/, interim/, manifests/, work/
+├── docs/                   # documentación persistente: guías, evidencia (evidence/) y refactor/
+├── fixtures/               # agent_probe.py, fixture_server.py, prompts/, workspace/, policy/, enforcement/
+├── frontend/               # cliente React/TypeScript: src/, e2e/ (montajes), tests/, dist/ (artefacto)
+├── models/                 # bundles de modelo serializados (privados, ignorados por Git)
+├── scripts/                # operativos: launcher, laboratorios userns, demo, captura y windows/
 ├── src/aigate/
-│   ├── __init__.py
-│   ├── capture/
-│   │   ├── __init__.py
-│   │   ├── manifest.py     # Carga y validación de manifiestos
-│   │   └── manifest-v1.schema.json
-│   ├── features/__init__.py # Extracción de características
-│   ├── models/__init__.py  # Entrenamiento, predicción y serialización
-│   ├── policy/             # Motor de políticas E6: rules, events, engine, store, api, CLI
-│   ├── enforcement/        # E7: nft, scope, helper (root, stdlib), client (E8), demo
-│   └── api/                # Servidor único: API /api/v1 + SPA compilada (frontend/dist)
+│   ├── api/                # servidor único: app, routes/, schemas/, security, frontend, contract, errors
+│   ├── application/        # casos de uso: facade (Console), services/, config, capabilities, ports
+│   ├── capture/            # manifiestos v1/v2, inventario, integridad, procedencia, captura Windows
+│   ├── enforcement/        # nft, engine_nft, wfp, scope, helper, client, winhelper, winpipe, demo
+│   ├── execution/          # identidad de ejecución: cgroups v2 en Linux y Job Objects en Windows
+│   ├── features/           # extracción de características, ventanas, calidad y export
+│   ├── models/             # entrenamiento, evaluación e inferencia
+│   ├── platform/           # costura de plataforma: bloqueos, elevación, job objects, procesos
+│   └── policy/             # reglas, motor, eventos, almacén, api y CLI (python -m aigate.policy)
 ├── tests/
-│   ├── __init__.py
-│   └── unit/
-│       ├── __init__.py
-│       ├── test_fixture_server.py
-│       ├── test_infrastructure.py
-│       └── test_manifest.py
+│   ├── unit/               # API, capa de aplicación, dominio, contrato, fronteras y distribución
+│   └── integration/        # recorrido E9 de la demo pública
+├── var/                    # estado local: policy/ (revisiones), console/ (journal), demo/
 ├── .github/workflows/tests.yml
-├── .gitignore
 ├── .pre-commit-config.yaml
+├── AGENTS.md               # reglas operativas para agentes
 ├── linux-launcher.sh       # comando único en Linux: instala lo que falte y arranca la consola
 ├── windows-launcher.ps1    # el mismo comando en Windows (delega en scripts/windows/)
 ├── Makefile
@@ -169,8 +152,6 @@ aigate/
 ├── README.md
 └── LICENSE
 ```
-
-Los subdirectorios de `src/aigate/` ya son paquetes importables porque contienen un `__init__.py` con docstring, pero **no tienen funcionalidad**: son parte del esqueleto de la Entrega 2. No deben confundirse con módulos implementados.
 
 
 ## Instalación y arranque en un comando
@@ -198,7 +179,7 @@ lo que falte:
 6. prepara los datos públicos de demo con `python scripts/e9_demo.py prepare` en `var/demo/`
    (captura local real → Zeek → manifiesto e inventario → features → eventos E6);
 7. arranca la consola en bucle local y anuncia la URL: <http://127.0.0.1:8501>
-   (salud: <http://127.0.0.1:8501/_stcore/health>).
+   (salud: <http://127.0.0.1:8501/api/v1/system/health>).
 
 Requisitos: Python 3.14 con el módulo `venv`, red hacia PyPI la primera vez (solo para las
 dependencias fijadas), y `zeek` 9.x, `tcpdump` e `iproute2` para preparar el demo desde tráfico real.
@@ -242,7 +223,7 @@ Un solo comando, como usuario ordinario —nunca con Administrador—, hace solo
 
 ```powershell
 pwsh -File windows-launcher.ps1
-# consola en http://127.0.0.1:8501  (salud: /_stcore/health)
+# consola en http://127.0.0.1:8501  (salud: /api/v1/system/health)
 ```
 
 Opciones: `-Port 8502`, `-NoDemo` (no prepara datos de demostración), `-ForceDemo` (los prepara
@@ -331,11 +312,11 @@ todo lo demás sigue funcionando igual. Detalle, contrato y estados en
 El entorno virtual ya existe en `.venv`. Para usarlo:
 
 ```bash
-cd /home/kali/Opencode/repos/aigate
+cd /ruta/a/tu/clon              # el checkout donde está este README
 source .venv/bin/activate
 python --version          # Python 3.14.8
 python -m pip check       # No broken requirements found.
-make check                # Ruff + formato + 25 tests
+make check                # Ruff + formato + pytest (toda la suite)
 ```
 
 Para recrearlo desde cero en otra máquina compatible:
@@ -356,32 +337,38 @@ Notas:
 - El paquete está instalado en modo editable (`aigate 0.1.0`), por lo que `import aigate` funciona desde cualquier directorio del entorno.
 - `setuptools 84.2.1` está instalado en `.venv`; el build declara `setuptools>=75`.
 - El `Makefile` invoca directamente `.venv/bin/python`, `.venv/bin/ruff` y `.venv/bin/pre-commit`, así que no exige activar el entorno en cada comando, pero sí que `.venv` exista.
-- La secuencia `pip install -r requirements-dev.txt` + `pip install -e .` se validó en un entorno virtual limpio temporal: `pip check` y Ruff pasaron, junto con los 10 tests existentes en ese momento.
+- La secuencia `pip install -r requirements-dev.txt` + `pip install -e .` se validó en un entorno virtual limpio temporal: `pip check`, Ruff y la suite completa pasaron.
+- El `.venv` de un worktree puede tener la instalación editable apuntando a **otro** checkout: los arneses y los E2E ejecutan siempre con `PYTHONPATH=<repo>/src` para medir este árbol.
 
-Comprobaciones disponibles:
+Comprobaciones y comandos disponibles (todos los `make` existen en el `Makefile`):
 
 ```bash
-make check                          # lint + format check + tests
-make lint                           # ruff check src tests
-make format                         # ruff format src tests
+make check                          # lint + format check + pytest
+make lint                           # ruff check src tests scripts fixtures
+make format                         # ruff format src tests scripts fixtures
 make test                           # pytest
+make up                             # instalación + demo + consola en un comando
+make dashboard                      # API + SPA compilada en http://127.0.0.1:8501 (usuario ordinario)
+make bundle                         # compila la SPA en frontend/dist (requiere Node, sólo para construir)
+make bundle-check                   # integridad y vigencia del artefacto sin Node: 0/3/4/5
+make dashboard-lab                  # consola en el laboratorio userns sin sudo: http://127.0.0.1:8599
 make features                       # dataset de features privado en data/processed/features/ (requiere datos del laboratorio)
-make train                          # modelo E5 en models/flow-classifier/ (privado, ≈40 s; requiere el artefacto de features)
+make train                          # modelo E5 en models/flow-classifier/ (privado; requiere el artefacto de features)
+make pre-commit-install             # instala los hooks de pre-commit
+make pre-commit                     # pre-commit run --all-files
+make clean                          # borra cachés y artefactos de build
 python -m aigate.models.inference --describe                  # versión, umbral y errores de test del modelo
 python -m aigate.models.inference --input flows.tsv           # score y clase por flujo (TSV con las 11 features)
-python -m aigate.policy --help                                # motor de políticas E6; recorrido en docs/POLICY.md §8
-make dashboard                                                # consola web E8 en http://127.0.0.1:8501 (usuario ordinario)
-make dashboard-lab                                            # consola E8 en el laboratorio userns (kernel real, sin sudo): http://127.0.0.1:8599
-make up                                                       # instalación + demo + consola en un comando (E9.1)
+python -m aigate.policy --help                                # motor de políticas; recorrido en docs/POLICY.md §8
+python -m aigate.api.contract                                 # el contrato publicado no ha derivado (exit 0/1)
 .venv/bin/python scripts/e9_demo.py prepare                   # demo pública desde captura real de laboratorio (var/demo)
 .venv/bin/python scripts/e9_demo.py clean                     # borra solo var/demo y su copia en la consola
 .venv/bin/python scripts/e9_model_errors.py                   # errores del modelo por condición con denominadores
 python -m aigate.execution verify --record var/console/execution.json   # identidad de ejecución (cgroups v2)
-unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out e8.json  # recorrido E8 sin navegador
-unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py  # E7 con kernel real, sin sudo
+unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out e8.json  # recorrido sin navegador
+unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py  # kernel real, sin sudo
 .venv/bin/python scripts/e7_demo.py preflight                 # después de preparar el laboratorio según D-047
 .venv/bin/python scripts/e7_demo.py extract EVIDENCIA.json     # resumen de una evidencia guardada, sin re-ejecutar
-pre-commit run --all-files          # hooks configurados; revisa archivos trackeados
 zeek --version                      # zeek version 9.0.1
 ```
 
@@ -416,6 +403,20 @@ sudo ./scripts/capture_session.sh --lab-id s01 --agent openai \
 Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que se use `--force`. Los detalles del diseño, los puntos de fuga y el etiquetado están en [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md).
 
 ## Documentación
+
+Empieza por aquí:
+
+| Documento | Para qué |
+|---|---|
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | capas, dependencias permitidas y flujo de una operación |
+| [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) | contrato `/api/v1`: rutas, esquemas, errores y códigos |
+| [`docs/FRONTEND_GUIDE.md`](docs/FRONTEND_GUIDE.md) | cliente React/TypeScript: estructura, contrato generado y pruebas |
+| [`docs/BACKEND_GUIDE.md`](docs/BACKEND_GUIDE.md) | «quiero cambiar X → archivo Y», fronteras, arranque y códigos de salida |
+| [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | entorno, comandos, convenciones y problemas frecuentes |
+| [`docs/refactor/FINAL_REPORT.md`](docs/refactor/FINAL_REPORT.md) | informe final de la migración: paridad acreditada y evidencia |
+| [`docs/refactor/HANDOFF.md`](docs/refactor/HANDOFF.md) | relevo: lo que queda, cómo se retoma y advertencias de entorno |
+
+Histórico y referencia:
 
 - [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md) — contexto, arquitectura, stack y estado del entorno.
 - [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) — estado real por componente, validaciones y pendientes.

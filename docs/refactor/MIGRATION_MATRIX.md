@@ -9,14 +9,18 @@
 >   marcadas `[candidato]`. Marcan **dónde existe algo parecido, no que sea aceptable**: la PR #29 no
 >   es referencia visual ni funcional y no se fusiona completa (`BASELINE.md` §2). `—` = no se ha
 >   encontrado equivalente.
-> - **Ticket**: atribución de propiedad en la campaña. `por asignar` salvo que la referencia de
->   paridad la fije (no la fija para ninguna fila: todas quedan `por asignar`).
-> - **Estado de migración** hoy: `NOT_STARTED` en todas las filas — la rama de implementación es
->   idéntica al baseline (`BASELINE.md` §1). No se calcula porcentaje de paridad por existencia de
->   código.
-> - **Verificación hoy**: tipo de prueba que hoy acredita esa fila en el baseline
+> - **Ticket**: ticket propietario en la campaña (T02–T17); `—` cuando la fila se cerró como
+>   descubrimiento transversal (`X`) o por datos.
+> - **Estado de migración**: columna de la **§7**, la única fuente de verdad
+>   (`VALIDATED` · `IMPLEMENTED` · `BLOCKED` · `REJECTED`), generada desde
+>   `.aigate-evidence/T18/parity-status.tsv` por `parity_check.py`. Cierre de la campaña:
+>   **68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED** sobre 76 filas. No se calcula porcentaje de paridad
+>   por existencia de código.
+> - **Verificación**: tipo de prueba que acredita esa fila
 >   (`UNIT`, `MOCK`, `INTEGRATION`, `BROWSER`, `VISUAL`, `ENFORCEMENT_REAL`, `PLATFORM_WIN`,
->   `PLATFORM_LINUX`, `MANUAL`, `NINGUNA`). Detalle por módulo en `TEST_COVERAGE_MAPPING.md`.
+>   `PLATFORM_LINUX`, `MANUAL`, `NINGUNA`). Detalle por módulo en `TEST_COVERAGE_MAPPING.md`; el
+>   estado por fila y su evidencia ejecutable, en la §7. Informe de lo entregado:
+>   `FINAL_REPORT.md`; pendientes: `HANDOFF.md`.
 
 ## 1. Identidad visual (V)
 

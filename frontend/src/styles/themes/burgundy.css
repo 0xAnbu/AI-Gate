@@ -12,12 +12,11 @@
  *   review  ámbar   — revisión pendiente (tono propio, misma familia cálida)
  *   info    rosa    — información y navegación
  *
- * Las texturas del abrigo NO se copian a este árbol: los derechos no están
- * confirmados (D-059), así que el plugin `aigate-textures` las lee de su único
- * origen versionado (`src/aigate/dashboard/static/`) y las sirve como
- * `/assets/textures/*.webp`. Si no están, la capa textil no se pinta y quedan el
- * degradado y el color de superficie de cada componente: la consola se lee
- * igual, solo sin tejido. Ver `frontend/README` en la evidencia de T04.
+ * Las texturas del abrigo los derechos no están confirmados (D-059): uso local,
+ * no redistribuir. Viven en `frontend/src/assets/` y el plugin `aigate-textures`
+ * las emite en el build como `/assets/textures/*.webp`. Si faltan, la capa textil
+ * no se pinta y quedan el degradado y el color de superficie de cada componente:
+ * la consola se lee igual, solo sin tejido.
  * ========================================================================== */
 
 :root,

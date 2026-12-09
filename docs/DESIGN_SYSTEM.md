@@ -1,9 +1,12 @@
-# DESIGN SYSTEM — «Abrigo burdeos» (consola E8)
+# DESIGN SYSTEM — «Abrigo burdeos» (SPA única)
 
-> Fuente estética: `AIGate-Abrigo-v3.html` (prototipo entregado por el usuario, fuera del
-> repositorio). Implementación: `src/aigate/dashboard/aigate.css` (tokens y superficies),
-> `theme.py` (iconos y fragmentos HTML), `static/` (texturas). Evidencias visuales:
-> `docs/evidence/e8/`. Este documento basta para extender la consola sin reinterpretar el prototipo.
+> Fuente estética: la demo aprobada y las capturas congeladas del baseline (ADR-10 en
+> `docs/refactor/DECISIONS.md`), no el prototipo externo. Implementación vigente:
+> `frontend/src/styles/tokens.css` (escala, medidas y geometría de texturas),
+> `frontend/src/styles/themes/burgundy.css` (colores, sombras y superficies; **único tema**),
+> `frontend/src/styles/typography.css`, `frontend/src/styles/globals.css` y los CSS Modules de
+> `frontend/src/components/{ui,shell}/` y `frontend/src/layouts/`. Evidencias visuales:
+> `docs/evidence/e8/`. Protocolo de comparación: `docs/refactor/VISUAL_PROTOCOL.md`.
 
 ## 1. Concepto
 
@@ -13,92 +16,111 @@ pestañas, insignias, diálogos y avisos). Cada superficie usa un recorte, escal
 oscurecimiento distintos del mismo tejido, de modo que ninguna repite exactamente el mismo
 fragmento. La legibilidad la dan capas oscuras locales; los estados usan color **y** texto/icono.
 
-No es: una aplicación negra con acentos burdeos, un dashboard estándar de Streamlit, una interfaz
-de neón ni una imagen de fondo detrás de componentes genéricos.
+No es: una aplicación negra con acentos burdeos, un dashboard estándar, una interfaz de neón ni una
+imagen de fondo detrás de componentes genéricos.
 
-## 2. Texturas originales
+## 2. Texturas
 
-Extraídas de las URLs `data:` del HTML original con el extractor del baseline (orden del CSS del
-prototipo). Ninguna se generó ni sustituyó. Manifiesto con dimensiones, formato y SHA-256 en
-`src/aigate/dashboard/assets.json`; `--check` comprueba que el repositorio coincide con el HTML.
+Tres imágenes del abrigo, servidas como `/assets/textures/*.webp`: `cloth.webp`, `rose.webp` y
+`metric-cloth.webp`. Viven versionadas en `frontend/src/assets/` (una sola copia), las declara
+`frontend/src/styles/themes/burgundy.css` (`--texture-cloth-source`, `--texture-rose-source`,
+`--texture-metric-source`) y el plugin `aigate-textures` de `frontend/vite.config.ts` las emite al
+compilar (en desarrollo las sirve su propio middleware). La ruta de recursos que la API publica del
+bundle es `/assets/{path}` (`src/aigate/api/frontend.py`).
 
-| Variable del prototipo | Fichero distribuido | Original | Tratamiento | SHA-256 distribuido |
-|---|---|---|---|---|
-| `--cloth` | `static/cloth.webp` | WebP 1536×1024, 412 060 B, `9fc5d6e2…2fe565` | copia byte a byte | `9fc5d6e25cdb85721c222d25a8fad1e13b3553bf4688f01dd8ff5f044f2fe565` |
-| `--rose` | `static/rose.webp` | WebP 1536×1024, 389 384 B, `d9fec285…8d7991` | copia byte a byte | `d9fec2858bd3be5d10161f1c771986b9fa0195ab06e9648051deb8660c8d7991` |
-| `.metric:before` | `static/metric-cloth.webp` | PNG RGBA (alfa 255 en todo píxel) 1536×1024, 3 271 831 B, `8abe9971…73b01c` | WebP calidad 95, mismas dimensiones y encuadre (el hook `check-added-large-files` limita a 1 MiB) | `0915bd74f5742397213219122f5bd852a9e86ac2d99ea575464f3560ac5d34e8` |
+| Textura | Fichero | Original | SHA-256 |
+|---|---|---|---|
+| `--texture-cloth-source` | `frontend/src/assets/cloth.webp` | WebP 1536×1024, 412 060 B | `9fc5d6e25cdb85721c222d25a8fad1e13b3553bf4688f01dd8ff5f044f2fe565` |
+| `--texture-rose-source` | `frontend/src/assets/rose.webp` | WebP 1536×1024, 389 384 B | `d9fec2858bd3be5d10161f1c771986b9fa0195ab06e9648051deb8660c8d7991` |
+| `--texture-metric-source` | `frontend/src/assets/metric-cloth.webp` | WebP 1536×1024, 574 676 B (PNG del prototipo a WebP q95 por el límite de 1 MiB del hook de ficheros grandes) | `0915bd74f5742397213219122f5bd852a9e86ac2d99ea575464f3560ac5d34e8` |
 
-Diferencia medida de la recodificación: PSNR 40,22 dB, error absoluto medio 1,78/255, color medio
-RGB 69,18/7,08/19,05 → 69,35/7,34/18,93. Se sirven con `server.enableStaticServing`
-(`/app/static/…`): sin CDN, sin Base64 por componente, sin peticiones externas.
+| Aspecto | Estado real |
+|---|---|
+| Origen de los WebP | `frontend/src/assets/`; se puede apuntar a otro directorio con `AIGATE_TEXTURE_DIR` |
+| Prueba que lo vigila | `frontend/tests/textures.test.ts`: los tres ficheros existen, son WebP reales y conservan el SHA-256 de esta tabla; si faltan, el build emitiría un SPA sin tejido |
+| Emisión en el build | `npm run build` produce `frontend/dist/assets/textures/*.webp`; el manifiesto `frontend/dist/aigate-build.json` registra los hashes de todos los ficheros del artefacto y `sources_sha256` |
+| Sin texturas | La capa textil no se pinta y quedan el degradado y el color de superficie de cada componente: la consola se lee igual, sólo sin tejido (`burgundy.css`, comentario de cabecera) |
+| Peticiones externas | Ninguna: sin CDN ni Base64 por componente. Medido en `docs/evidence/e8/web-security.txt` (tráfico del recorrido) |
 
 **Derechos (D-059).** Uso local aprobado; distribución no autorizada hasta confirmar los derechos.
-GitHub expone las tres texturas desde `e820042`, alcanzable en las ramas públicas `main` y
-`entrega-8-consola-web`. Ambas apuntaban a `59fdffe` al comprobarlo, que además contiene
-`docs/demo/AIGate-e8-interactive.html` con los mismos tres WebP incrustados byte a byte. Eliminar
-un archivo de la punta de una rama no lo elimina del historial público.
-
-Para una distribución, mantener la paleta, jerarquía, componentes e iconos; separar el perfil
-Abrigo local (texturas originales, HTML incrustado y capturas que las muestran) del paquete
-redistribuible. Sustituir solo las texturas por recursos propios o con licencia acreditada y
-regenerar el HTML y las capturas desde el perfil distribuible. No exportar el árbol actual como
-paquete público. Gestionar aparte la exposición histórica con el propietario del repositorio;
-este cierre no reescribe ramas ni promete eliminar copias externas.
+Para una distribución: mantener paleta, jerarquía, componentes e iconos, y sustituir las texturas
+por recursos propios o con licencia acreditada. No exportar el árbol actual como paquete público.
+La exposición histórica del repositorio la gestiona el propietario; este documento no reescribe
+ramas ni promete eliminar copias externas.
 
 ## 3. Tokens
 
+Dos ficheros y ninguna excepción: **sólo** `tokens.css` y `themes/burgundy.css` pueden contener
+valores literales. Todo componente consume nombres semánticos.
+
+| Fichero | Contenido |
+|---|---|
+| `frontend/src/styles/tokens.css` | Tipografía, espaciado, radios, medidas de layout (`--layout-*`), transiciones y geometría de cada capa textil (`--texture-size-*`, `--texture-position-*`) |
+| `frontend/src/styles/themes/burgundy.css` | Colores, sombras, degradados, fuentes de textura y su composición (`--overlay-*`); se cambia de tema sustituyendo este archivo |
+
+Paleta vigente (valores del tema):
+
 ```css
---ink: #f7e6e9;  --muted: #d9b9c2 (prototipo #c5a5ae, aclarado por contraste);
---line: #c7859638;  --green: #b7d6bc;  --red: #ffc1cc;  --gold: #e5c4a0;
---shadow: 0 12px 32px #08000472;  --radius: 15px;  --navw: 238px;  color-scheme: dark;
+--color-background: #17090d;  --color-surface: #1f0a12;  --color-surface-raised: #210d14;
+--color-ink: #f7e6e9;  --color-ink-muted: #d9b9c2;  --color-line: #c7859638;
+--color-allow: #cfe8d1;  --color-block: #ffd0da;  --color-alert: #f6dcb8;
+--color-review: #f6dcb8; --color-info: #f3d9e1;
 ```
 
-Tema del baseline (configuración del motor retirado): base oscura, primario `#e7a3b6`, fondo `#17090d`,
-fondo secundario `#2a0f18`, texto `#f7e6e9`, borde `#c7859638`.
+Puntos de corte del layout (en `@media`, no como variable): 1180 px (menú y contenido compactos),
+970 px (menú de iconos), 700 px (una columna). Mínimo soportado: 1024×768; no hay rediseño móvil,
+sólo degradación controlada.
 
 ## 4. Tipografía e iconos
 
-Familia del prototipo `Inter, ui-sans-serif, system-ui, …` (sin descarga: si Inter no está
-instalada se usa la del sistema). Escala del prototipo con los textos secundarios subidos 1–2 px
-(10→11–12 px). Títulos y cifras grandes con `textcloth` (texto recortado sobre `--rose` con una
-capa clara al 63–88 %); textos pequeños en color sólido claro.
+Familia `Inter, ui-sans-serif, system-ui, …` sin descarga: si Inter no está instalada se usa la del
+sistema. Escala declarada en `--font-size-*` (de `--font-size-micro: 10px` a
+`--font-size-hero: 34px`), con los textos secundarios subidos 1–2 px respecto al prototipo. Títulos
+y cifras grandes con la clase de texto recortado sobre el tejido; textos pequeños en color sólido.
 
-Iconos: los `<symbol>` lineales del prototipo (`shield`, `grid`, `rules`, `activity`, `alert`,
-`log`, `network`, `ban`, `check`, `chevron`, `refresh`, `search`), trazo 1,55 px. Como `st.html`
-elimina `<svg>`, se dibujan como **máscara CSS** (`mask-image` con el SVG original en una URL
-`data:`) sobre `currentColor` (`theme.icon`, clase `.ic`). Los iconos de los botones nativos son
-Material Symbols de Streamlit (incluidos en su frontend, sin red).
+Iconos: los trazados lineales de la demo (`shield`, `grid`, `rules`, `activity`, `alert`, `log`,
+`network`, `ban`, `check`, `chevron`, `refresh`, `search`) con trazo 1,55 px, dibujados como **SVG en
+línea** con `currentColor` en `frontend/src/components/ui/Icon/Icon.tsx`. Son decorativos por
+contrato: llevan `aria-hidden` y el texto que los acompaña es el que informa.
 
-## 5. Superficies (capas `--fabric`, `--scale`, `--pos`, `--shade`, `--shade2`, `--transform`)
+## 5. Superficies
 
-| Superficie | Selector | Tejido · escala · posición · sombras |
+Cada superficie es un componente con su CSS Module y su juego de tokens: el fondo general con
+`--texture-background`, el menú con `--texture-sidebar`, la cabecera de página con `--texture-card`,
+los paneles con `--texture-panel` y `--texture-panel-side`, las métricas con `--texture-metric`, los
+botones con `--texture-button`, los campos con `--texture-field`, los diálogos con `--texture-dialog`
+y las filas de tabla con `--texture-row` / `--texture-row-alt`.
+
+| Superficie | Dónde | Textura · escala · posición |
 |---|---|---|
-| Fondo | `[data-testid=stApp]` | `linear-gradient(115deg,#100509c9,#240c14b8 48%,#100509d9)` + `--rose`, cover, fijo (idéntico al prototipo) |
-| Menú lateral | `stSidebarContent` | `--cloth` · `auto 125%` · `24% 40%` · `#25091070`→`#12050bd9` |
-| Enlace activo | `.st-key-nav-active-*` | `--rose` 430 px + `linear-gradient(105deg,#9b3b5760,#34101a75)`, barra rosada de 3 px |
-| Tarjeta de estado del lab | `.node` | `--rose` · 480 px · `11% 72%` |
-| Cabecera | `.st-key-hero-*` | tres capas del prototipo: `90deg #1d070de0→#2c0915a0→#24071336`, `0deg #19070d91→transparent`, `--cloth` cover `50% 39%` |
-| Tarjetas principales | `.metric` | ver §6 |
-| Paneles | `.st-key-panel-*` | `--cloth` · 1350 px · `37% 70%` · `#19090de0`→`#14070be9` |
-| Panel lateral | `.st-key-panel-side-*` | `--rose` · 820 px · `83% 75%` |
-| Panel de política | `.st-key-panel-policy-*` | `--cloth` · 950 px · `15% 40%` |
-| Panel de eventos | `.st-key-panel-events-*` | `--cloth` · 1450 px · `74% 13%` |
-| Cabecera de panel | `.panel-head` | `--rose` 790 px con `90deg #3b0d1a8c→#1d080fc4`, posición por variante |
-| Filas de tabla | `.tablewrap tbody tr` | alternan `--rose` y `--cloth` (1100 px) con degradado horizontal oscuro, posiciones `35% 20%` / `80% 50%` / `15% 88%` |
-| Campos | `[data-baseweb=input|select|textarea]` | `--rose` 530 px bajo `#17070cdd` |
-| Diálogos | `div[role=dialog]` | `--rose` 850 px `32% 50%` bajo `#290b16b8`→`#18070dec`, fondo `#080105bb` con desenfoque |
-| Avisos (`st.alert`, `.callout`) | `stAlertContainer`, `.callout` | capa oscura con borde semántico |
+| Fondo | `frontend/src/styles/globals.css` (`body`) | `--texture-background` + `--overlay-background`, cover, fija |
+| Menú lateral | `frontend/src/layouts/Sidebar.module.css` | `--texture-sidebar` · `auto 125%` · `24% 40%` · `--overlay-sidebar` |
+| Enlace activo | `Sidebar.module.css` | `--texture-card-alt` 430 px + `--overlay-nav-active`, barra rosada de 3 px |
+| Marca de la barra | `Sidebar.module.css` | `--texture-brandmark` 330 px · `86% 22%` |
+| Tarjeta de estado del lab | `Sidebar.module.css` | `--texture-card-alt` 480 px · `11% 72%` + `--overlay-node` |
+| Cabecera de página | `components/shell/PageHero/PageHero.module.css` | `--texture-card` cover + `--overlay-hero`, `50% 39%` |
+| Tarjetas de métrica | `components/shell/MetricsStrip/MetricsStrip.module.css` | `--texture-metric` (ver §6) |
+| Paneles | `components/ui/Panel/Panel.module.css` (variante `default`) | `--texture-panel` · 1350 px · `37% 70%` · `--overlay-panel` |
+| Panel lateral | `Panel.module.css` (variante `side`) | `--texture-panel-side` · 820 px · `83% 75%` · `--overlay-panel-side` |
+| Panel de política | `Panel.module.css` (variante `policy`) | `--texture-panel` · 950 px (posición del cuerpo: `37% 70%`) |
+| Panel de eventos | `Panel.module.css` (variante `events`) | `--texture-panel` · 1450 px (posición del cuerpo: `37% 70%`) |
+| Cabecera de panel | `Panel.module.css` (`.head`) | `--texture-panel-side` 790 px + `--overlay-panel-head`; la posición cambia por variante (`71% 21%`, `45% 88%`, `90% 88%`) |
+| Filas de tabla | `components/ui/DataTable/DataTable.module.css` | `--texture-row` / `--texture-row-alt` (1100 px) + `--overlay-row`, `35% 20%` / `80% 50%` / `15% 88%` |
+| Campos y paginación | `components/ui/Form/Form.module.css`, `Pagination/Pagination.module.css` | `--texture-field` 530 px bajo `--overlay-field` |
+| Diálogos | `components/ui/Dialog/Dialog.module.css` | `--texture-dialog` 850 px `32% 50%` + `--overlay-dialog` |
+| Avisos | `components/ui/Callout/` | `--color-*-surface` con borde semántico |
+| Insignias y chips | `components/ui/{Badge,Chip}/` | `--texture-badge` (220 px) y `--texture-chip` (380 px) |
+| Estados vacíos | `components/ui/States/States.module.css` | `--texture-card-alt` + `--overlay-empty` |
 
-Los paneles son **contenedores nativos con clave** (`st.container(key="panel-…")`), así los
-controles reales viven dentro de la superficie textil. Para una superficie nueva: elegir el prefijo
-(`panel-`, `panel-side-`, `panel-policy-`, `panel-events-`, `hero-`) y empezar con
-`theme.panel_head(...)`.
+Para una superficie nueva: elegir el prefijo semántico de la familia (`panel-`, `panel-side-`,
+`panel-policy-`, `panel-events-`, `hero-`), añadir sus tokens en `tokens.css`/`burgundy.css` si
+faltan y consumir el componente existente (`Panel`, `PageHero`, `MetricsStrip`) antes de crear uno.
 
 ## 6. Las tres tarjetas principales
 
-Las tres usan **la misma imagen PNG original** (`metric-cloth.webp`) con `filter: none`,
-`background-blend-mode: normal`, `background-repeat: no-repeat` y **sin capa oscura uniforme**.
-Solo cambian encuadre y orientación, como en el prototipo:
+Las tres usan **la misma imagen** (`--texture-metric`, de `metric-cloth.webp`) con
+`background-blend-mode: normal`, `background-repeat: no-repeat` y **sin capa oscura uniforme**. Solo
+cambian encuadre y orientación, como en la demo:
 
 | Tarjeta | Escala | Posición | Transformación |
 |---|---|---|---|
@@ -107,104 +129,74 @@ Solo cambian encuadre y orientación, como en el prototipo:
 | 3 | 900 px | `61% 88%` | — |
 
 El contraste se resuelve localmente: sombra de texto en la etiqueta y un fondo discreto
-(`#2a050ea8`) solo detrás de las notas. Las cifras son datos reales de la vista (Tráfico: flujos,
-decisiones BLOCK, REVIEW/ALERT; Reglas: reglas del borrador, revisión guardada, revisión efectiva).
+(`--color-surface-note`) solo detrás de las notas. Las cifras son datos reales de la vista (Tráfico:
+flujos, decisiones BLOCK, REVIEW/ALERT; Reglas: reglas del borrador, revisión guardada, revisión
+efectiva).
 
 ## 7. Botones y estados
 
-| Tipo | Aspecto |
-|---|---|
-| Secundario (`stBaseButton-secondary`) | `--rose` 370 px, `#3a101ab8`→`#260a12b8`, borde `#d994ab6a` (prototipo `.btn`) |
-| Principal (`-primary`, `-primaryFormSubmit`) | `#a1445d4a`→`#53132778`, posición `39% 25%`, borde `#ecb3c4a8` (`.btn.primary`) |
-| Terciario | capa más oscura (`.btn.ghost`) |
-| Acción con efecto de red (`.st-key-net-*`) | borde ámbar `#e5c4a0` + halo: aplicar, revertir, retirar, resolver, confirmar |
-| Hover | `filter: brightness(1.23)`, `translateY(-1px)` (medido en navegador) |
-| Foco de teclado | contorno 2 px `#edb3c2`, desplazado 3 px (`:focus-visible`, medido) |
-| Deshabilitado | opacidad 0,5, `cursor: not-allowed` (medido) |
-| Pestañas (`stTab`) | segmentos del prototipo; la activa con `--rose` 330 px |
+| Tipo | Implementación | Aspecto |
+|---|---|---|
+| Secundario | `Button` `variant="secondary"` | `--texture-button` 370 px, `--overlay-button`, borde `--color-line-strong` |
+| Principal | `Button` `variant="primary"` | posición `39% 25%`, borde rosado claro |
+| Terciario | `Button` `variant="tertiary"` | capa más oscura |
+| Acción con efecto de red | variante con borde ámbar `--color-alert` + halo: aplicar, revertir, retirar, resolver, confirmar |
+| Hover | CSS Module | `brightness` + `translateY(-1px)` |
+| Foco de teclado | `:focus-visible` | contorno 2 px, desplazado |
+| Deshabilitado | `disabled` | opacidad reducida, `cursor: not-allowed` |
+| Pestañas | `components/ui/Tabs/` | segmentos; la activa con `--texture-chip` 330 px (`55% 9%`) + `--overlay-tab-active` |
 
 Estados semánticos (color + texto + icono):
 
-| Significado | Color | Ejemplos |
+| Significado | Token | Ejemplos |
 |---|---|---|
-| Permitido / comprobación correcta | verde `#cfe8d1` | `ALLOW`, «ok», «excepción verificada», «conectividad verificada» |
-| Bloqueo / fallo | rojo claro `#ffd0da` | `BLOCK` (decisión, punto), «bloqueo verificado» (icono prohibido, borde sólido), «falla» |
-| Alerta / revisión / incierto | ámbar `#f6dcb8` | `ALERT`, `REVIEW`, «histórica», «obsoleto», «bloqueo no verificado» |
-| Información / navegación | rosa `#f3d9e1` | «regla instalada: coherente con la revisión» (icono escudo), HEAD, efectiva |
+| Permitido / comprobación correcta | `--color-allow` | `ALLOW`, «ok», «excepción verificada», «conectividad verificada» |
+| Bloqueo / fallo | `--color-block` | `BLOCK` (decisión, punto), «bloqueo verificado», «falla» |
+| Alerta / revisión / incierto | `--color-alert`, `--color-review` | `ALERT`, `REVIEW`, «histórica», «obsoleto», «bloqueo no verificado» |
+| Información / navegación | `--color-info` | «regla instalada: coherente con la revisión», HEAD, efectiva |
 
-«Decisión BLOCK» (insignia con punto), «regla instalada» (insignia rosa con escudo) y «conexión
+«Decisión BLOCK» (insignia con punto), «regla instalada» (insignia rosada con escudo) y «conexión
 bloqueada verificada» (insignia sólida con icono) son visualmente distintas.
 
-## 8. Personalización del motor retirado (histórico del baseline)
+## 8. Personalización
 
-Selectores internos usados por `aigate.css`; comprobados en Chromium con esa versión. Si se
-actualiza Streamlit, repetir el recorrido visual de `docs/DASHBOARD.md` §10.
-
-| Selector | Para qué |
-|---|---|
-| `[data-testid=stApp]`, `stMain`, `stMainBlockContainer`, `stHeader`, `stToolbar`, `stDecoration`, `stStatusWidget` | Fondo, márgenes, ocultar barra superior |
-| `stSidebar`, `stSidebarContent`, `stSidebarUserContent`, `stSidebarHeader`, `stSidebarCollapseButton`, `stSidebarResizer`, `stLayoutWrapper` | Menú lateral fijo de 238 px y tarjeta inferior |
-| `stPageLink`, `stPageLink-NavLink` + `.st-key-nav-active-*` | Navegación con estado activo |
-| `.st-key-<clave>` | Superficies con controles reales dentro (paneles, cabecera, acciones de red) |
-| `stBaseButton-*`, `stButton` | Botones textiles (38 px de alto, 9/14 de relleno, 13 px) |
-| `stSelectbox [role=group]`, `stMultiSelect [role=group]`, `stTextInput [role=group]`, `stNumberInputContainer`, `stWidgetLabel` | Campos: 40 px de alto, radio 8, mismo degradado textil que el prototipo; etiquetas de 12,5 px |
-| `stNumberInputStepDown`, `stNumberInputStepUp` | Flechas del campo numérico reducidas (24 px) para que el control mida 40 px |
-| `stSelectboxDropdown`, `stSelectboxVirtualDropdown`, `stMultiSelectDropdown`, `[role=listbox]`, `[role=option]` | Desplegables y opciones (react-aria), con el aspecto de `.ms-pop`/`option` del prototipo |
-| `stMultiSelectTagsContainer` (+ `> [role=group]` disuelto con `display: contents`) y `span[data-tag]` | Etiquetas del multiselect como `.tag` (chip de 12 px) dentro de la caja `.ms-btn` |
-| `stMultiSelect > div > [role=group]::after`, `stSelectbox > div > [role=group]::after` | Caret de 8 px del prototipo (se oculta el icono grande de Streamlit) |
-| `stTabs [role=tablist]`, `stTab` | Pestañas segmentadas |
-| `stExpander`, `stAlertContainer`, `stAlertContent*`, `stJson`, `stCode`, `stForm`, `stFileUploaderDropzone`, `stDialog`, `div[role=dialog]`, `stToast`, `stButtonGroup` | Resto de componentes |
-
-El multiselect tiene tres nodos distintos que hay que tratar por separado: la caja
-(`> div > [role=group]`), el contenedor de etiquetas (`stMultiSelectTagsContainer`, cuyo
-`[role=group]` interior se disuelve para no pintar una segunda caja) y los chips
-(`span[data-tag]`). El panel (`stMultiSelectDropdown`) se estiliza como `.ms-pop` y sus filas
-como `label` del prototipo.
-
-Los campos de Streamlit 1.67 se pintan con **react-aria** (`[role=group]`, `label[data-testid=stWidgetLabel]`,
-`[data-testid=stNumberInputContainer]`), no con BaseWeb: las reglas `[data-baseweb=…]` de E8 quedaron
-muertas y se sustituyeron por sus equivalentes (2026-12-07). Al actualizar Streamlit hay que
-volver a comprobar las medidas (alto de campo 40 px, botón 38 px, etiqueta 12,5 px) porque la
-maqueta del prototipo depende de ellas.
-
-Decisiones de implementación: tablas como HTML del prototipo (`theme.table`) para conservar filas
-textiles e insignias, con selección por `selectbox` y paginación (`st.dataframe` dibuja en canvas y
-no admite estas superficies); estilos inyectados en cada ejecución con `st.html("<style>")`; las
-opciones de un `selectbox` con clave usan etiquetas constantes (Streamlit no las reetiqueta en
-reruns).
+Los selectores internos del motor retirado (clases y `data-testid` de esa consola) ya no existen en
+el producto: cualquier extensión visual se hace por **tokens** (`tokens.css`, `themes/*.css`) y por
+las clases de los componentes de `frontend/src/components/ui/`. Un tema nuevo es un archivo en
+`frontend/src/styles/themes/` con el mismo vocabulario de nombres; ningún componente se toca.
 
 ## 9. Contraste
 
 Método: para cada combinación se toma el píxel del percentil 99 de luminancia de la textura
 subyacente (peor caso), se compone con las capas de esa superficie y se calcula la razón WCAG 2.x.
-Aproximación: no mide los títulos `textcloth` (relleno recortado sobre textura), que solo se usan a
-≥ 17 px en negrita.
+Aproximación: no mide los títulos con relleno recortado sobre textura, que solo se usan a ≥ 17 px en
+negrita.
 
 | Texto | Fondo (peor caso) | Razón |
 |---|---|---|
-| Secundario `#d9b9c2` | panel (`#19090de0` sobre `--cloth`) | 10,07 |
-| Normal `#f8e6eb` | panel | 15,11 |
-| Celda `#f6e2e8` / subtexto `#d3aeba` | fila `--rose` (`#2c101aa8`) | 9,88 / 6,13 |
-| Celda `#f6e2e8` | fila `--cloth` (`#210b14c4`) | 13,02 |
-| Subtítulo de cabecera `#ecd2da` | lado oscuro de la cabecera | 13,24 |
-| Etiqueta de tarjeta `#fbe4ea` | tela roja **sin** capa | 6,17 |
-| Nota de tarjeta `#ffe9ee` | `#2a050ea8` sobre la tela roja | 12,50 |
-| Enlace del menú `#ecd3da` | menú lateral | 13,10 |
+| Secundario `--color-ink-muted` | panel (`--overlay-panel` sobre el tejido) | 10,07 |
+| Normal | panel | 15,11 |
+| Celda / subtexto | fila `--texture-row` | 9,88 / 6,13 |
+| Celda | fila `--texture-row-alt` | 13,02 |
+| Subtítulo de cabecera | lado oscuro de la cabecera | 13,24 |
+| Etiqueta de tarjeta | tela roja **sin** capa | 6,17 |
+| Nota de tarjeta | `--color-surface-note` sobre la tela roja | 12,50 |
+| Enlace del menú | menú lateral | 13,10 |
 | Insignias ALLOW / BLOCK / REVIEW | su fondo | 9,64 / 9,27 / 9,16 |
 
 Todas ≥ 4,5:1 (texto normal).
 
 ## 10. Anchos
 
-Puntos de corte del prototipo: ≤ 1180 px (menú 204 px, cabecera y tarjetas más compactas, acciones
-de la cabecera apiladas), ≤ 970 px (menú de iconos de 72 px sin textos), ≤ 700 px (tarjetas en una
-columna). Verificado en Chromium a 1440×900 y 1024×768 (`docs/evidence/e8/19-*`).
+Puntos de corte: ≤ 1180 px (menú 204 px, cabecera y tarjetas más compactas, acciones de la cabecera
+apiladas), ≤ 970 px (menú de iconos de 72 px sin textos), ≤ 700 px (tarjetas en una columna).
+Verificado en Chromium a 1440×900 y 1024×768 (`docs/evidence/e8/19-*`).
 
 ## 11. Criterios visuales V01–V18
 
 | ID | Evidencia | Resultado |
 |---|---|---|
-| V01 | `frontend/src/assets/README.md` (procedencia y hashes) + arnés visual (geometría y píxel) | Cumple |
+| V01 | `docs/refactor/VISUAL_PROTOCOL.md` (procedencia, condiciones fijas y tolerancias) + arnés visual (`frontend/e2e/run.mjs`: geometría y píxel) | Cumple |
 | V02–V05 | `17-comparacion-prototipo.webp` (mismo navegador, regiones equivalentes) + §5–§6 | Cumple: fondo, menú, cabecera y tarjetas con las mismas capas |
 | V06 | §7 (hover, foco y deshabilitado medidos con `getComputedStyle`) + capturas | Cumple |
 | V07 | `01`, `06`, `11`, `15` | Cumple |
@@ -216,10 +208,9 @@ columna). Verificado en Chromium a 1440×900 y 1024×768 (`docs/evidence/e8/19-*
 | V13 | §9 | Cumple (método aproximado declarado) |
 | V14 / V15 | Capturas a 1440×900 y `19-*` a 1024×768 | Cumple |
 | V16 | Todas las capturas tras interacciones y `16` tras recarga | Cumple |
-| V17 | `web-security.txt`: 200 peticiones, solo 127.0.0.1 y `data:` | Cumple |
+| V17 | `web-security.txt`: sólo `127.0.0.1` y recursos del propio origen | Cumple |
 | V18 | Recorrido H.1 completo por clics en el navegador | Cumple |
 
 Valoración honesta: la fidelidad se apoya en las mismas texturas, capas y valores; no se calcula un
 porcentaje. Diferencias deliberadas: textos secundarios más grandes y claros, tablas más densas en
-columnas, controles nativos de Streamlit (selectores, interruptores) re-estilizados en lugar de los
-del prototipo.
+columnas, y controles del SPA (selectores, interruptores) en lugar de los del prototipo.

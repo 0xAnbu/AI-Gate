@@ -11,7 +11,8 @@ Zeek              → observación de tráfico (qué viaja por ese perímetro)
 ML de E5          → evidencia estadística complementaria
 Motor de políticas → decisión determinista
 nftables          → aplicación efectiva
-Streamlit         → administración, observación y verificación
+consola única     → administración, observación y verificación
+                    (`python -m aigate.api`: API `/api/v1` + SPA compilada, mismo origen)
 ```
 
 ## 1. Qué acredita y qué no
@@ -147,7 +148,7 @@ añade capacidades: no habla con el helper ni escribe nada.
 |Pérdida de acceso ⇒ `UNAVAILABLE`|árbol falso|`…::test_unreadable_proc_is_unknown_not_verified`|
 |Registro versionado y `0600`|unitario|`…::test_record_roundtrip_and_schema_validation`|
 |Limpieza: la unidad desaparece y no queda nada|kernel real|`…::test_kernel_real_scope_identity_and_cleanup`|
-|Consola degrada sin soporte / sin registro / con registro inválido|unitario|`tests/unit/test_dashboard_execution.py`|
+|Consola degrada sin soporte / sin registro / con registro inválido|unitario|`tests/unit/test_application_execution_view.py` (`UNSUPPORTED`, `NOT_RUNNING`, `STALE`, `UNAVAILABLE`)|
 |Consola `VERIFIED` con ejecución viva y límites visibles|kernel real|`…::test_live_execution_is_verified_from_the_console`|
 
 Los casos «árbol falso» construyen `/proc` y `mountinfo` en un directorio temporal: no

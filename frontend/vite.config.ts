@@ -26,10 +26,9 @@ const API_TARGET = process.env.AIGATE_API_URL ?? 'http://127.0.0.1:8501';
 /**
  * Texturas del abrigo (D-059: derechos sin confirmar, uso local, **no redistribuir**).
  *
- * No se copian al árbol del frontend: se leen en tiempo de compilación del directorio estático
- * del backend Python, que ya es su origen versionado (`src/aigate/dashboard/static/`, con sus
- * hashes en `assets.json`). Así existe una sola copia en el repositorio y ninguna declaración de
- * derechos nueva.
+ * Viven en `frontend/src/assets/` (una sola copia versionada, con los mismos bytes que el árbol
+ * del baseline: sus SHA-256 son los que fija `docs/DESIGN_SYSTEM.md` §2 y los que comprueba
+ * `frontend/tests/textures.test.ts`). `AIGATE_TEXTURE_DIR` permite sustituir el directorio.
  *
  * - En desarrollo se sirven con un middleware propio.
  * - En `vite build` se emiten como `dist/assets/textures/*.webp`, que es la única ruta de
@@ -38,8 +37,7 @@ const API_TARGET = process.env.AIGATE_API_URL ?? 'http://127.0.0.1:8501';
  *   nada y la hoja de estilos cae a su degradado: el fondo, las superficies y la paleta siguen
  *   definidos por tokens, así que la consola se lee igual, solo sin el tejido.
  */
-const TEXTURE_DIR =
-  process.env.AIGATE_TEXTURE_DIR ?? resolve(ROOT, '../src/aigate/dashboard/static');
+const TEXTURE_DIR = process.env.AIGATE_TEXTURE_DIR ?? resolve(ROOT, 'src/assets');
 const TEXTURES = ['cloth.webp', 'rose.webp', 'metric-cloth.webp'] as const;
 const TEXTURE_ROUTE = '/assets/textures/';
 
