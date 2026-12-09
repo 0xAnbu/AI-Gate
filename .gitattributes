@@ -1,0 +1,38 @@
+# Saltos de línea coherentes en Linux y Windows.
+#
+# El repositorio guarda siempre LF (``text``); cada plataforma recibe en su árbol de trabajo
+# el separador de su contrato: ``.sh`` y ``Makefile`` en LF (bash no tolera CR: «bad
+# interpreter»), ``.ps1``/``.cmd`` en CRLF (PowerShell 5.1 los espera). Los hashes del
+# manifiesto del artefacto se calculan sobre bytes: al normalizar en una sola dirección, un
+# mismo árbol de fuentes produce la misma huella en las dos plataformas.
+* text=auto
+
+*.sh text eol=lf
+Makefile text eol=lf
+*.py text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.txt text eol=lf
+
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.webp binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pcap binary
+*.pcapng binary

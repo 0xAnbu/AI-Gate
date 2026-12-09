@@ -4,13 +4,16 @@
     Arranca la consola AIGate en loopback (sin privilegios).
 
 .DESCRIPTION
-    Ejecuta ``python -m aigate.dashboard`` con las variables de entorno del servidor: el
-    directorio de la consola, el transporte del helper (``pipe`` en Windows) y el registro
-    de identidad de la ejecución del agente. La consola solo escucha en loopback; las
-    operaciones de red siguen exigiendo el helper privilegiado instalado.
+    Ejecuta ``python -m aigate.api`` —servidor único: API versionada y consola compilada en el
+    mismo origen y puerto— con las variables de entorno del servidor: el directorio de la
+    consola, el transporte del helper (``pipe`` en Windows) y el registro de identidad de la
+    ejecución del agente. Antes de escuchar, el servidor verifica el artefacto (manifiesto y
+    hashes) y avisa si las fuentes del frontend son más nuevas que la compilación. Node no
+    participa en el arranque: el artefacto se sirve ya compilado.
 
-    Con ``-Demo`` no se consulta el helper: MONITOR, SIMULATE y la edición de reglas
-    funcionan sin credenciales de IA ni privilegios.
+    La consola solo escucha en loopback; las operaciones de red siguen exigiendo el helper
+    privilegiado instalado. Con ``-Demo`` no se consulta el helper: MONITOR, SIMULATE y la
+    edición de reglas funcionan sin credenciales de IA ni privilegios.
 
 .PARAMETER Address
     Dirección de escucha; solo se admite loopback.
@@ -69,7 +72,7 @@ if (-not $PSCmdlet.ShouldProcess($Address, 'arrancar la consola')) {
 
 Push-Location $RepoRoot
 try {
-    & $Python -m aigate.dashboard --address $Address --port $Port
+    & $Python -m aigate.api --address $Address --port $Port
     exit $LASTEXITCODE
 }
 finally {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalación y arranque en un comando (E9.1): demo pública de AIGate, como usuario ordinario.
+# Instalación y arranque en un comando (E9.1): consola única de AIGate, como usuario ordinario.
 #
 #   bash linux-launcher.sh [--port N] [--no-demo] [--force-demo]
 #
@@ -8,11 +8,18 @@
 #   2. comprueba el puerto de la consola (si ya responde la de este checkout, no duplica);
 #   3. crea `.venv` si no existe y reutiliza el existente: instala `requirements-dev.txt`
 #      y el paquete en modo editable únicamente si cambian o el entorno está incompleto;
-#   4. comprueba las herramientas de sistema `zeek`, `tcpdump` e `ip` (y avisa de `nft`),
+#   4. verifica el artefacto de la consola (manifiesto, hashes y vigencia): si falta o no
+#      coincide con su manifiesto, no arranca y explica cómo recuperarlo; si las fuentes del
+#      frontend son más nuevas que la compilación, avisa y sigue con lo compilado;
+#   5. comprueba las herramientas de sistema `zeek`, `tcpdump` e `ip` (y avisa de `nft`),
 #      con instrucciones para instalarlas — no instala nada ni pide sudo;
-#   5. inicializa los almacenes locales `var/policy` y `var/console` con el código de E6/E8;
-#   6. prepara los datos públicos de demo: `scripts/e9_demo.py prepare` → `var/demo/`;
-#   7. arranca la consola Streamlit en 127.0.0.1:<puerto> y anuncia la URL.
+#   6. inicializa los almacenes locales `var/policy` y `var/console` con el código de E6/E8;
+#   7. prepara los datos públicos de demo: `scripts/e9_demo.py prepare` → `var/demo/`;
+#   8. arranca el servidor único (API `/api/v1` + consola compilada, mismo origen y puerto)
+#      en 127.0.0.1:<puerto> y anuncia la URL.
+#
+# Node no participa en el arranque: el artefacto se sirve ya compilado. Node sólo hace falta
+# para construirlo (`make bundle`), una tarea de desarrollo que este comando no ejecuta.
 #
 # Privilegios: este comando NO usa sudo, NO pide contraseña y NO aplica ninguna regla de
 # red (ni nftables, ni sysctl, ni interfaces, ni /sys/fs/cgroup). La preparación
@@ -33,8 +40,13 @@ readonly VENV="$REPO/.venv"
 readonly PY="$VENV/bin/python"
 readonly STAMP="$VENV/.aigate-requirements.sha256"
 readonly DEMO_SCRIPT="$REPO/scripts/e9_demo.py"
-readonly HEALTH_PATH="/_stcore/health"
+#: Salud del servidor único (API versionada). La identidad y la versión viajan en el cuerpo.
+readonly HEALTH_PATH="/api/v1/system/health"
 readonly MIN_PYTHON="3.14"
+#: Códigos de `python -m aigate.api --check-bundle`.
+readonly BUNDLE_MISSING=3
+readonly BUNDLE_INCOMPATIBLE=4
+readonly BUNDLE_STALE=5
 
 PORT=8501
 NO_DEMO=0
@@ -46,7 +58,7 @@ warn() { printf 'linux-launcher: AVISO: %s\n' "$*" >&2; }
 
 usage() {
     cat <<'EOF'
-Instalación y arranque en un comando (E9.1): .venv, datos públicos de demo y consola, como
+Instalación y arranque en un comando (E9.1): .venv, datos públicos de demo y consola única, como
 usuario ordinario y sin reglas de red.
 
 Uso:
@@ -243,6 +255,40 @@ prepare_demo() {
     log "datos de demo listos en var/demo/"
 }
 
+# --- artefacto de la consola -------------------------------------------------------------------
+
+# Integridad (manifiesto ↔ ficheros) y vigencia (fuentes ↔ built_at) del artefacto compilado.
+# Ausente o incoherente: no se arranca nada, con el motivo y la recuperación a la vista.
+# Obsoleto: se sigue con lo compilado, avisando — el arranque no compila ni usa Node.
+check_bundle() {
+    local output status
+    set +e
+    output="$("$PY" -m aigate.api --check-bundle 2>&1)"
+    status=$?
+    set -e
+    case "$status" in
+        0)
+            log "artefacto de la consola: íntegro y vigente ($(printf '%s\n' "$output" | grep '^files:' | cut -d' ' -f2) ficheros verificados)"
+            ;;
+        "$BUNDLE_STALE")
+            warn "artefacto de la consola OBSOLETO: las fuentes del frontend cambiaron después de compilarlo."
+            printf '%s\n' "$output" | sed -n 's/^stale: /       fuente más nueva: /p' >&2
+            warn "arranco con el artefacto compilado que hay. Para publicar los cambios:
+       make bundle   (compila el frontend; Node sólo se usa para construir, nunca al arrancar)"
+            ;;
+        "$BUNDLE_MISSING" | "$BUNDLE_INCOMPATIBLE")
+            printf '%s\n' "$output" | sed 's/^/       /' >&2
+            die "no arranco sin la consola compilada (motivo arriba).
+       Recuperación: instala la versión empaquetada de AIGate, o reconstruye el artefacto de
+       este checkout con 'make bundle' (Node sólo para construir; el arranque no usa Node)."
+            ;;
+        *)
+            die "la comprobación del artefacto de la consola falló (código $status):
+$(printf '%s\n' "$output" | sed 's/^/       /')"
+            ;;
+    esac
+}
+
 # --- puerto y consola --------------------------------------------------------------------------
 
 listener_pid() {
@@ -255,7 +301,8 @@ is_our_console() {
     local pid="${1:-}" cmdline
     [[ -n $pid && -r /proc/$pid/cmdline ]] || return 1
     cmdline="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)" || return 1
-    [[ $cmdline == *"$REPO/src/aigate/dashboard/app.py"* ]]
+    # Servidor único (`python -m aigate.api`) de este checkout, servido desde su venv.
+    [[ $cmdline == *"$PY"* && $cmdline == *"aigate.api"* ]]
 }
 
 check_port() {
@@ -288,10 +335,12 @@ check_port() {
 
 start_console() {
     log "consola: http://127.0.0.1:$PORT   (salud: http://127.0.0.1:$PORT$HEALTH_PATH)"
+    log "API y consola compilada en el mismo origen y puerto; Node no participa en el arranque"
     log "sin reglas de red: la consola lee, simula y registra; aplicar en un laboratorio con
        enforcement es un paso administrativo separado (docs/HANDOFF.md, D-047)"
     log "Ctrl-C para parar"
-    exec "$PY" -m aigate.dashboard --port "$PORT"
+    # `exec`: este proceso ES el servidor, así que Ctrl-C (o un TERM al pid) no deja huérfanos.
+    exec "$PY" -m aigate.api --address 127.0.0.1 --port "$PORT"
 }
 
 # --- principal ---------------------------------------------------------------------------------
@@ -341,6 +390,7 @@ log "checkout: $REPO"
 
 check_port
 ensure_env
+check_bundle
 check_system_tools
 init_stores
 prepare_demo

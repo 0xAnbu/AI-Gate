@@ -18,7 +18,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 
 from starlette.routing import Match, Route, get_route_path
@@ -30,6 +31,27 @@ BUNDLE_FORMAT = 1
 MANIFEST_NAME = "aigate-build.json"
 FRONTEND_MISSING = "frontend_missing"
 FRONTEND_INCOMPATIBLE = "frontend_incompatible"
+#: Estados del artefacto tal como los publica ``inspect_bundle``.
+STATE_OK = "ok"
+STATE_STALE = "stale"
+STATE_MISSING = "missing"
+STATE_INCOMPATIBLE = "incompatible"
+#: Ficheros y directorios de ``frontend/`` que alimentan el artefacto. Es el contrato con
+#: ``frontend/scripts/build-manifest.mjs``: los dos calculan la misma huella ``sources_sha256``.
+SOURCE_FILES = (
+    "index.html",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json",
+    "vite.config.ts",
+    "scripts/build-manifest.mjs",
+)
+SOURCE_DIRS = ("src", "public")
+STALE_MESSAGE = (
+    "El artefacto de la consola está obsoleto: las fuentes del frontend cambiaron después de "
+    "compilarlo. La consola sirve la versión compilada que tienes; para publicar los cambios, "
+    "reconstruye el artefacto con 'make bundle' (requiere Node) y vuelve a arrancar."
+)
 #: Primeros segmentos que pertenecen a la API/documentación, nunca al SPA.
 RESERVED_PREFIXES = frozenset({"api", "docs", "redoc"})
 
@@ -155,6 +177,156 @@ def is_reserved(path: str) -> bool:
     """¿La ruta pertenece a la API o a su documentación?"""
     first = path.strip("/").split("/", 1)[0].lower()
     return first in RESERVED_PREFIXES
+
+
+def source_files(root: Path) -> list[tuple[str, Path]]:
+    """Ficheros de ``frontend/`` que producen el artefacto, en orden estable."""
+    found: list[tuple[str, Path]] = []
+    for name in SOURCE_FILES:
+        path = root / name
+        if path.is_file():
+            found.append((name, path))
+    for name in SOURCE_DIRS:
+        base = root / name
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if path.is_file():
+                found.append((path.relative_to(root).as_posix(), path))
+    found.sort(key=lambda item: item[0])
+    return found
+
+
+def sources_digest(root: Path) -> str:
+    """Huella del árbol de fuentes del frontend.
+
+    Misma receta que ``build-manifest.mjs``: se recorre la lista estable de ficheros y se
+    acumula ``<ruta relativa>\\0<sha256 del contenido>\\n``.
+    """
+    digest = hashlib.sha256()
+    for relative, path in source_files(root):
+        digest.update(relative.encode("utf-8") + b"\0")
+        digest.update(_sha256(path).encode("ascii") + b"\n")
+    return digest.hexdigest()
+
+
+def changed_sources(root: Path, declared: dict[str, str]) -> list[str]:
+    """Fuentes declaradas en el manifiesto que faltan o ya no coinciden con su hash."""
+    changed: list[str] = []
+    for relative, expected in sorted(declared.items()):
+        path = root / relative
+        if not path.is_file():
+            changed.append(f"{relative} (falta)")
+            continue
+        if _sha256(path) != expected:
+            changed.append(relative)
+    return changed
+
+
+def _declared_sources(manifest: dict) -> dict[str, str] | None:
+    """Hashes de fuente declarados por el manifiesto, si los trae."""
+    declared = manifest.get("sources")
+    if not isinstance(declared, dict) or not declared:
+        return None
+    return {str(name): str(value) for name, value in declared.items()}
+
+
+def _built_epoch(built_at: str) -> float | None:
+    """Instante de ``built_at`` como ``epoch``; ``None`` si no es una fecha válida."""
+    text = built_at.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        return datetime.fromisoformat(text).timestamp()
+    except ValueError:
+        return None
+
+
+def stale_sources(root: Path, built_at: str) -> list[str]:
+    """Fuentes modificadas después de compilar (evidencia para el operador)."""
+    epoch = _built_epoch(built_at)
+    if epoch is None:
+        return []
+    stale: list[str] = []
+    for relative, path in source_files(root):
+        try:
+            if path.stat().st_mtime > epoch:
+                stale.append(relative)
+        except OSError:
+            continue
+    return stale
+
+
+@dataclass(frozen=True)
+class BundleReport:
+    """Estado del artefacto para quien administra el despliegue."""
+
+    state: str
+    message: str = ""
+    built_at: str = ""
+    api_version: str = ""
+    files: int = 0
+    problems: tuple[str, ...] = ()
+    stale: tuple[str, ...] = ()
+
+    @property
+    def ok(self) -> bool:
+        return self.state == STATE_OK
+
+
+def inspect_bundle(
+    root: Path | None,
+    *,
+    api_version: str = "v1",
+    source_root: Path | None = None,
+    require_current: bool = True,
+) -> BundleReport:
+    """Comprueba integridad (manifiesto ↔ ficheros) y vigencia (fuente ↔ ``built_at``).
+
+    ``source_root`` es el directorio ``frontend/`` del checkout; por defecto, el padre del
+    artefacto. Una instalación empaquetada no trae fuentes: sin árbol de fuentes no se puede
+    juzgar la vigencia y el informe se queda en la integridad.
+    """
+    if root is None:
+        return BundleReport(STATE_MISSING, MISSING_MESSAGE)
+    try:
+        bundle = load_bundle(root, api_version=api_version)
+    except ApiError as error:
+        state = STATE_MISSING if error.code == FRONTEND_MISSING else STATE_INCOMPATIBLE
+        return BundleReport(state, error.message)
+    reported = BundleReport(
+        state=STATE_OK,
+        built_at=bundle.built_at,
+        api_version=bundle.api_version,
+        files=len(bundle.files),
+    )
+    problems = verify_bundle(bundle)
+    if problems:
+        return replace(
+            reported,
+            state=STATE_INCOMPATIBLE,
+            message="El artefacto de la consola no coincide con su manifiesto. "
+            + INCOMPATIBLE_MESSAGE,
+            problems=tuple(problems[:5]),
+        )
+    if not require_current:
+        return reported
+    sources = source_root if source_root is not None else root.parent
+    if not sources.is_dir() or not source_files(sources):
+        return reported
+    declared = _declared_sources(bundle.manifest)
+    if declared is not None:
+        stale = changed_sources(sources, declared)
+    else:
+        # Manifiesto sin hashes por fuente: huella agregada o, en su defecto, la fecha.
+        expected = bundle.manifest.get("sources_sha256")
+        if isinstance(expected, str) and expected and sources_digest(sources) != expected:
+            stale = ["(huella de fuentes distinta)"]
+        else:
+            stale = stale_sources(sources, bundle.built_at)
+    if not stale:
+        return reported
+    return replace(reported, state=STATE_STALE, message=STALE_MESSAGE, stale=tuple(stale[:5]))
 
 
 class SpaRoute(Route):
