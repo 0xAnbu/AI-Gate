@@ -195,14 +195,10 @@ describe('catálogo ejecutable', () => {
 
   it('el contenido no puede ejecutar ninguna mutación privilegiada', () => {
     // La lista segura es exactamente la del motor: nadie la amplía desde el contenido.
-    // Las acciones seguras son exactamente las que el motor implementa: elegir el primer evento
-    // del inspector (estado de vista) y abrir o cerrar el editor de regla, que es lo que el
-    // baseline hacía con `prepare`/`cleanup`. Ninguna escribe en el almacén ni llama a la red.
-    expect([...SAFE_STEP_ACTIONS]).toEqual([
-      'select-first-event',
-      'open-rule-editor',
-      'close-rule-editor',
-    ]);
+    // Las acciones seguras son exactamente las que el motor implementa y usa algún paso: elegir el
+    // primer evento del inspector y abrir el editor de regla (lo que el baseline hacía con
+    // `prepare`). Ninguna escribe en el almacén ni llama a la red.
+    expect([...SAFE_STEP_ACTIONS]).toEqual(['select-first-event', 'open-rule-editor']);
     const privileged = new Set<string>(PRIVILEGED_ACTIONS);
     for (const action of SAFE_STEP_ACTIONS) expect(privileged.has(action)).toBe(false);
 

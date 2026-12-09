@@ -204,11 +204,6 @@ export function TourProvider({
      * condición que falta.
      */
     async function resolve(): Promise<TourTargetResult> {
-      // Preparación declarada por el paso (abrir o cerrar el editor): se ejecuta siempre, antes de
-      // buscar el anclaje, porque es lo que hace que el objetivo exista o deje de tapar la página.
-      for (const action of (step?.prepare ?? []) as readonly SafeStepAction[]) {
-        performTourAction(action);
-      }
       const first = await awaitTourTarget(target, { signal: controller.signal, timeout });
       if (first.ok || !conditional) return first;
       const actions = (step?.act ?? []) as readonly SafeStepAction[];

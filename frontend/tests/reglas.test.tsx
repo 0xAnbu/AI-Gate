@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -844,4 +844,79 @@ describe('errores y recarga', () => {
       await screen.findByText(/No se pudo leer el esquema de reglas del dominio/),
     ).toBeInTheDocument();
   });
+});
+
+describe('umbral ML y un solo diálogo (H-1, L-1)', () => {
+  it('el umbral ML viaja como número y se precarga al editar', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/rules': { body: { draft: DRAFT, rule_id: 'ml-x' } },
+      '/api/v1/rules/ml-existente': { body: { draft: DRAFT, rule_id: 'ml-existente' } },
+      '/api/v1/rules/draft': {
+        body: {
+          ...DRAFT,
+          rules: [
+            ...DRAFT.rules,
+            {
+              id: 'ml-existente',
+              kind: 'ml',
+              action: 'ALERT',
+              scope: 'agent:lab-demo',
+              priority: 100,
+              enabled: true,
+              reason: 'umbral escalar en el almacén',
+              // El dominio guarda el umbral como número suelto, no como lista.
+              match: { ml_score_min: 0.65 },
+            },
+          ],
+        },
+      },
+    });
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Nueva regla' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Regla del borrador' });
+    await user.selectOptions(within(dialog).getByLabelText('Tipo (nivel de precedencia)'), 'ml');
+    fireEvent.change(within(dialog).getByTestId('ed-id'), { target: { value: 'ml-x' } });
+    fireEvent.change(within(dialog).getByTestId('ed-reason'), { target: { value: 'umbral' } });
+    fireEvent.change(within(dialog).getByTestId('ed-ml'), { target: { value: '0.7' } });
+    await user.click(within(dialog).getByRole('button', { name: 'Añadir al borrador' }));
+
+    await waitFor(() => expect(mutations()).toHaveLength(1));
+    // Escalar: `[0.7]` es `invalid_threshold` + `missing_threshold` para el dominio.
+    expect(mutations()[0]?.body).toMatchObject({ kind: 'ml', match: { ml_score_min: 0.7 } });
+
+    // Y se precarga al editar una regla existente que lo tiene escalar.
+    await user.selectOptions(screen.getByTestId('r-selected'), 'ml-existente');
+    await user.click(screen.getByRole('button', { name: 'Editar' }));
+    const editor = await screen.findByTestId('rule-editor');
+    const threshold = within(editor).getByTestId('ed-ml');
+    await waitFor(() => expect(threshold).toHaveValue(0.65));
+    expect(within(editor).getByTestId('ed-id')).toHaveValue('ml-existente');
+  }, 20_000);
+
+  it('un 409 al borrar cierra la confirmación y deja un solo diálogo', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/rules/blk-demo-blocked': {
+        respond: () =>
+          jsonResponse(
+            { error: { code: 'revision_conflict', message: 'borrador en versión 9' } },
+            409,
+          ),
+      },
+    });
+    renderApp(['/reglas']);
+
+    await user.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Eliminar regla' });
+    await user.click(within(confirm).getByTestId('del-confirm'));
+
+    const conflict = await screen.findByRole('dialog', { name: 'Conflicto de edición' });
+    expect(within(conflict).getByTestId('conflict-apply')).toHaveTextContent(
+      'Reintentar sobre la versión 4',
+    );
+    expect(screen.queryByRole('dialog', { name: 'Eliminar regla' })).toBeNull();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  }, 20_000);
 });

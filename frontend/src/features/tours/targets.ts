@@ -76,11 +76,10 @@ export function measureTarget(element: Element): TourRect {
  * intento de resolución).
  *
  * Nada de esto escribe: `select-first-event` elige el primer evento del inspector, que es estado
- * local de la vista (el detalle se pinta con el evento elegido); `open-rule-editor` y
- * `close-rule-editor` piden a la vista que abra o cierre su diálogo de regla, que es estado de
- * vista y no toca el borrador (el alta solo ocurre si el operador pulsa «Añadir»). No hay petición
- * ni mutación. Si el control no está, devuelve `false` y el motor falla nombrando la condición en
- * vez de fingir que la alcanzó.
+ * local de la vista (el detalle se pinta con el evento elegido); `open-rule-editor` pide a la vista
+ * que abra su diálogo de regla, que es estado de vista y no toca el borrador (el alta solo ocurre si
+ * el operador pulsa «Añadir»). No hay petición ni mutación. Si el control no está, devuelve `false`
+ * y el motor falla nombrando la condición en vez de fingir que la alcanzó.
  */
 export function performTourAction(action: SafeStepAction): boolean {
   switch (action) {
@@ -96,8 +95,7 @@ export function performTourAction(action: SafeStepAction): boolean {
       select.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
     }
-    case 'open-rule-editor':
-    case 'close-rule-editor': {
+    case 'open-rule-editor': {
       // La vista de Reglas escucha esta orden y abre o cierra su diálogo: el motor no importa
       // ninguna pantalla ni escribe nada. Sin oyente, la acción no cambia el estado.
       // La orden se entrega y el motor vuelve a esperar el anclaje: el diálogo lo monta React en el
@@ -114,7 +112,7 @@ export const TOUR_ACTION_EVENT = 'aigate:tour-action';
 
 /** Acción que pide el motor, para la pantalla que la ejecuta (`event.detail.action`). */
 export interface TourActionDetail {
-  readonly action: 'open-rule-editor' | 'close-rule-editor';
+  readonly action: 'open-rule-editor';
 }
 
 /** Tamaño del viewport de layout (`innerWidth/innerHeight`, sin barras de scroll). */

@@ -34,10 +34,14 @@ function matchOf(raw: unknown): Record<string, (string | number)[]> {
   if (!isRecord(raw)) return {};
   const match: Record<string, (string | number)[]> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (!Array.isArray(value)) continue;
-    match[key] = value.flatMap((item) =>
-      typeof item === 'string' || typeof item === 'number' ? [item] : [],
-    );
+    // Los selectores de lista viajan como lista y el umbral ML como número suelto: aquí se
+    // normaliza todo a lista para pintarlo y `rulePayload` deshace la diferencia al enviar.
+    if (typeof value === 'string' || typeof value === 'number') match[key] = [value];
+    else if (Array.isArray(value)) {
+      match[key] = value.flatMap((item) =>
+        typeof item === 'string' || typeof item === 'number' ? [item] : [],
+      );
+    }
   }
   return match;
 }
@@ -202,6 +206,21 @@ export async function fetchDiff(oldRef: string, newRef: string): Promise<Diff> {
   };
 }
 
+/**
+ * Cuerpo de una regla que el dominio acepta (los selectores vacíos se omiten).
+ *
+ * `ml_score_min` es el único selector **escalar** del contrato (`invalid_threshold` /
+ * `missing_threshold` si viaja como lista): el editor lo maneja como una lista de un elemento para
+ * pintarlo con el resto de selectores y aquí se deshace la diferencia.
+ */
+export function rulePayload(input: RuleInput): Record<string, unknown> {
+  const match: Record<string, unknown> = {};
+  for (const [key, values] of Object.entries(input.match)) {
+    match[key] = key === 'ml_score_min' ? (values[0] ?? null) : values;
+  }
+  return { ...input, match };
+}
+
 /** Cuerpo de una regla que el dominio acepta (los selectores vacíos se omiten). */
 export interface RuleInput {
   readonly id: string;
@@ -229,7 +248,7 @@ function query(options: MutationOptions): string {
 }
 
 export function createRule(input: RuleInput, options: MutationOptions): Promise<MutationOut> {
-  return postJson<MutationOut>(`/rules?${query(options)}`, input);
+  return postJson<MutationOut>(`/rules?${query(options)}`, rulePayload(input));
 }
 
 /**
@@ -264,7 +283,7 @@ export function updateRule(
   return mutate<MutationOut>(
     `/rules/${encodeURIComponent(ruleId)}?${query(options)}`,
     'PUT',
-    input,
+    rulePayload(input),
   );
 }
 

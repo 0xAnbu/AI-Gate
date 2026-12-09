@@ -104,14 +104,13 @@ export function ReglasPage() {
 
   useEffect(() => {
     /**
-     * Un paso del tutorial pide abrir o cerrar el editor (el `prepare`/`cleanup` del baseline).
+     * Un paso del tutorial pide abrir el editor (lo que el baseline hacía con `prepare`).
      * Es estado de vista: no crea nada, y el alta solo ocurre si el operador pulsa «Añadir al
      * borrador». La orden del motor nunca escribe en el almacén.
      */
     function onTourAction(event: Event): void {
       const detail = (event as CustomEvent<TourActionDetail>).detail;
       if (detail.action === 'open-rule-editor') setDialog({ kind: 'add' });
-      else if (detail.action === 'close-rule-editor') setDialog({ kind: 'none' });
     }
     window.addEventListener(TOUR_ACTION_EVENT, onTourAction);
     return () => window.removeEventListener(TOUR_ACTION_EVENT, onTourAction);
@@ -179,6 +178,9 @@ export function ReglasPage() {
       // Un 409 no es un fallo del operador: el cambio se conserva y se le ofrece reaplicarlo.
       if (conflict !== undefined && error.code === 'revision_conflict') {
         setConflict(conflict);
+        // Un solo modal a la vez: la confirmación que provocó el 409 se cierra y el cambio que el
+        // operador confirmó sigue vivo en el diálogo de conflicto, listo para reaplicarse.
+        setDialog({ kind: 'none' });
         setNotice({
           tone: 'warn',
           text: 'Otro escritor cambió el borrador: tu cambio se conserva abajo.',

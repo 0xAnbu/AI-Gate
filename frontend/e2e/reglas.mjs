@@ -432,7 +432,7 @@ function scenarios(api) {
     },
     {
       id: 'alta-cada-tipo',
-      label: 'Cada tipo con acción múltiple entra con su acción permitida',
+      label: 'Los cuatro tipos del baseline entran con su acción permitida',
       allowed: ['/api/v1/rules'],
       async run(page, base, checks) {
         const schema = await api.schema();
@@ -440,17 +440,26 @@ function scenarios(api) {
         await page.getByTestId('rules-table').waitFor({ state: 'visible' });
         await settle(page);
 
-        for (const kind of schema.kinds.filter((candidate) => candidate !== 'ml')) {
+        for (const kind of schema.kinds) {
           const allowed = schema.allowed_actions[kind];
           const draft = await api.draft();
           const dialog = await openEditor(page, { type: kind });
           await checkActions(page, checks, kind, allowed);
           const id = `arnes-tipo-${kind}`;
-          await fillEditor(page, {
-            'ed-id': id,
-            'ed-reason': `alta del tipo ${kind}`,
-            'ed-dst-net': '203.0.113.10',
-          });
+          const values = { 'ed-id': id, 'ed-reason': `alta del tipo ${kind}` };
+          if (kind === 'ml') {
+            await page.getByTestId('ed-ml').fill('0.75');
+            check(
+              checks,
+              (await page.getByTestId('ed-ml').inputValue()) === '0.75',
+              'el umbral ML del editor acepta el valor tecleado',
+            );
+          }
+          // Un umbral ML no cuenta como selector para el alcance: la regla necesita además una
+          // dimensión (o el reconocimiento explícito, que aquí no se marca).
+          else values['ed-dst-net'] = '203.0.113.10';
+          if (kind === 'ml') values['ed-domain'] = 'scores.example.test';
+          await fillEditor(page, values);
           await submitAndWait(page, dialog);
           await settle(page);
           const after = await api.draft();
@@ -475,7 +484,7 @@ function scenarios(api) {
     },
     {
       id: 'siete-selectores',
-      label: 'Los selectores del baseline, con su semántica',
+      label: 'Los siete selectores, con la semántica del baseline',
       allowed: ['/api/v1/rules'],
       async run(page, base, checks) {
         const schema = await api.schema();
@@ -483,9 +492,9 @@ function scenarios(api) {
         await page.getByTestId('rules-table').waitFor({ state: 'visible' });
         await settle(page);
 
-        const dialog = await openEditor(page, { type: 'deterministic' });
+        const dialog = await openEditor(page, { type: 'ml' });
         // Los siete aparecen con su rótulo (el umbral ML solo existe para reglas ML).
-        for (const [testId, label] of SELECTOR_LABELS.filter(([id]) => id !== 'ed-ml')) {
+        for (const [testId, label] of SELECTOR_LABELS) {
           const field = page.getByTestId(testId);
           await field.waitFor({ state: 'visible' });
           const described = squash(
@@ -502,10 +511,11 @@ function scenarios(api) {
         }
         await fillEditor(page, {
           'ed-id': 'arnes-siete-selectores',
-          'ed-reason': 'regla determinista con seis selectores',
+          'ed-reason': 'regla ML con los siete selectores',
           'ed-dst-net': '192.0.2.0/24',
           'ed-dst-port': '443',
           'ed-domain': 'api.example.test',
+          'ed-ml': '0.8',
         });
         await multiSelect(page, 'ed-protocol', schema.protocols[0]);
         await multiSelect(page, 'ed-direction', schema.directions[0]);
@@ -524,11 +534,12 @@ function scenarios(api) {
           'direction',
           'domain',
           'category',
+          'ml_score_min',
         ].sort();
         check(
           checks,
           JSON.stringify(dimensions) === JSON.stringify(expected),
-          'las seis dimensiones viajan y se guardan',
+          'las siete dimensiones viajan y se guardan',
           JSON.stringify(dimensions),
         );
         check(
@@ -537,8 +548,47 @@ function scenarios(api) {
           'la red CIDR se conserva tal cual',
           JSON.stringify(rule?.match?.dst_net),
         );
+        check(
+          checks,
+          rule?.match?.ml_score_min === 0.8,
+          'el umbral ML se guarda como número',
+          JSON.stringify(rule?.match?.ml_score_min),
+        );
+
+        // Recarga y edición del umbral: lo que se lee del almacén vuelve al editor y se guarda.
+        await page.reload();
+        await page.getByTestId('rules-table').waitFor({ state: 'visible' });
+        await settle(page);
+        const rows = await ruleRows(page);
+        check(
+          checks,
+          rows.some((row) => row.includes('arnes-siete-selectores')),
+          'tras recargar, la regla ML sigue en el borrador',
+        );
+        await page.getByTestId('r-selected').selectOption('arnes-siete-selectores');
+        await page.getByTestId('r-edit').click();
+        const editor = page.getByRole('dialog', { name: 'Regla del borrador' });
+        await editor.waitFor({ state: 'visible' });
+        check(
+          checks,
+          (await page.getByTestId('ed-ml').inputValue()) === '0.8',
+          'el umbral escalar se precarga al editar',
+          await page.getByTestId('ed-ml').inputValue(),
+        );
+        await page.getByTestId('ed-ml').fill('0.9');
+        await submitAndWait(page, editor);
+        await settle(page);
+        const edited = await api.draft();
+        const updated = edited.rules.find((candidate) => candidate.id === 'arnes-siete-selectores');
+        check(
+          checks,
+          updated?.match?.ml_score_min === 0.9,
+          'editar el umbral lo persiste como número',
+          JSON.stringify(updated?.match?.ml_score_min),
+        );
         created.ids.push('arnes-siete-selectores');
-        facts.selectores = rule?.match ?? null;
+        facts.selectores = updated?.match ?? null;
+        facts.tipos_regla = Object.keys(updated?.match ?? {}).length;
       },
     },
     {
