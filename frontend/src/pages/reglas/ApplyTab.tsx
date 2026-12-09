@@ -442,30 +442,6 @@ export function ApplyTab({
           )}
         </Panel>
       </div>
-      <div className={styles.columnNarrow}>
-        <Panel
-          title="Verificación de conectividad"
-          subtitle="Sondas fijas: agente, hijo y control externo"
-          variant="side"
-          testId="panel-side-verify"
-        >
-          <Callout tone="warn">
-            El contrato no publica la configuración del laboratorio (destino de las sondas,
-            excepción y puerto bloqueado), así que la verificación de conectividad se declara no
-            disponible en esta entrega; queda registrada como hueco del contrato.
-          </Callout>
-          <Button
-            icon="networkCheck"
-            block
-            disabled
-            title="Exige helper privilegiado y la configuración del laboratorio, que el contrato todavía no publica."
-            testId="vf-run"
-          >
-            Verificar conectividad
-          </Button>
-          <EmptyState title="Sin verificaciones. Haz una línea base antes de aplicar." />
-        </Panel>
-      </div>
     </div>
   );
 }

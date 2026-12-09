@@ -73,54 +73,6 @@ export const PENDING_STEPS: readonly PendingStep[] = [
     blocker: 'missing-state',
     covers: ['r-conflict'],
   },
-  {
-    tourId: 'seccion-reglas-aplicacion',
-    stepId: 'a-verify',
-    title: 'Verificar con conexiones nuevas',
-    section: 'Aplicación · verificación',
-    view: 'reglas',
-    owner: 'T11',
-    baselineTargets: ['verify'],
-    anchorsToAdd: ['apply-verify-panel'],
-    blocker: 'missing-anchor',
-    covers: ['a-verify', 'a-verify-btn'],
-  },
-  {
-    tourId: 'seccion-reglas-aplicacion',
-    stepId: 'a-evidence',
-    title: 'La evidencia, en crudo',
-    section: 'Aplicación · verificación',
-    view: 'reglas',
-    owner: 'T11',
-    baselineTargets: ['evidence-json'],
-    anchorsToAdd: ['apply-verify-evidence'],
-    blocker: 'missing-anchor',
-    covers: ['a-evidence'],
-  },
-  {
-    tourId: 'seccion-reglas-aplicacion',
-    stepId: 'a-lastop',
-    title: 'La última operación, exacta',
-    section: 'Aplicación · verificación',
-    view: 'reglas',
-    owner: 'T11',
-    baselineTargets: ['last-op'],
-    anchorsToAdd: ['apply-last-op'],
-    blocker: 'missing-anchor',
-    covers: ['a-lastop'],
-  },
-  {
-    tourId: 'flujo-aplicar-revertir',
-    stepId: 'fa-verifica',
-    title: '4 · Verifica con conexiones nuevas',
-    section: 'Flujo · aplicación',
-    view: 'reglas',
-    owner: 'T11',
-    baselineTargets: ['verify-run'],
-    anchorsToAdd: ['apply-verify-button'],
-    blocker: 'missing-anchor',
-    covers: [],
-  },
 ];
 
 /** Funcionalidades del inventario que solo explican pasos pendientes. */
@@ -128,26 +80,6 @@ export const PENDING_FEATURES: readonly TourFeature[] = [
   {
     id: 'r-conflict',
     label: 'Aviso y resolución de conflicto',
-    view: 'reglas',
-  },
-  {
-    id: 'a-lastop',
-    label: 'Última operación y su petición',
-    view: 'reglas',
-  },
-  {
-    id: 'a-verify',
-    label: 'Verificación de conectividad',
-    view: 'reglas',
-  },
-  {
-    id: 'a-verify-btn',
-    label: 'Verificar conectividad',
-    view: 'reglas',
-  },
-  {
-    id: 'a-evidence',
-    label: 'Evidencia completa de la verificación',
     view: 'reglas',
   },
 ];
@@ -244,10 +176,10 @@ export const BASELINE_TARGETS: readonly BaselineTarget[] = [
   { id: 'ap-cleanup', anchor: 'apply-panel', owner: null },
   { id: 'ap-rebind', anchor: 'apply-rebind', owner: null },
   { id: 'resolve', anchor: 'apply-pending-ops', owner: null },
-  { id: 'last-op', anchor: 'apply-last-op', owner: 'T11' },
-  { id: 'verify', anchor: 'apply-verify-panel', owner: 'T11' },
-  { id: 'verify-run', anchor: 'apply-verify-button', owner: 'T11' },
-  { id: 'evidence-json', anchor: 'apply-verify-evidence', owner: 'T11' },
+  { id: 'last-op', anchor: 'apply-last-op', owner: null },
+  { id: 'verify', anchor: 'apply-verify-panel', owner: null },
+  { id: 'verify-run', anchor: 'apply-verify-button', owner: null },
+  { id: 'evidence-json', anchor: 'apply-verify-evidence', owner: null },
   { id: 'history', anchor: 'history-table', owner: null },
   { id: 'compare-old', anchor: 'history-compare-from', owner: null },
   { id: 'compare-new', anchor: 'history-compare-to', owner: null },
@@ -586,26 +518,6 @@ export const PENDING_ANCHORS: readonly PendingAnchor[] = [
     reason: 'Diálogo de guardado de revisión: sin anclaje; el motor no puede abrirlo.',
   },
   { anchor: 'rules-save-confirm', owner: 'T08', reason: 'Confirmación de guardado: sin anclaje.' },
-  {
-    anchor: 'apply-last-op',
-    owner: 'T11',
-    reason: 'El panel «última operación» (`panel-events-lastop`) no está anclado.',
-  },
-  {
-    anchor: 'apply-verify-panel',
-    owner: 'T11',
-    reason: 'El panel de verificación de conectividad (`panel-side-verify`) no está anclado.',
-  },
-  {
-    anchor: 'apply-verify-button',
-    owner: 'T11',
-    reason: 'El botón de verificación de conectividad no está anclado.',
-  },
-  {
-    anchor: 'apply-verify-evidence',
-    owner: 'T11',
-    reason: 'La evidencia JSON de la verificación no está anclada.',
-  },
 ];
 
 /**

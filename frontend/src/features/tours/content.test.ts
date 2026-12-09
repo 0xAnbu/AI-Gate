@@ -168,9 +168,18 @@ describe('reconciliación pasos ejecutables + pendientes', () => {
     // T10 cierra su ámbito entero: los trece pasos de aplicación, operaciones, historial y
     // recuperaciones apuntan a anclajes que el shell publica y la funcionalidad está migrada.
     expect(PENDING_STEPS.filter((step) => step.owner === 'T10')).toEqual([]);
+    // T11 cierra su ámbito entero: la verificación de conectividad con su botón, la evidencia
+    // completa y la última operación —más el paso de verificación del flujo— apuntan a anclajes
+    // que el shell publica y la funcionalidad está migrada.
+    expect(PENDING_STEPS.filter((step) => step.owner === 'T11')).toEqual([]);
     expect([...owners].toSorted()).toEqual(
       OWNERS.filter(
-        (owner) => owner !== 'T06' && owner !== 'T07' && owner !== 'T09' && owner !== 'T10',
+        (owner) =>
+          owner !== 'T06' &&
+          owner !== 'T07' &&
+          owner !== 'T09' &&
+          owner !== 'T10' &&
+          owner !== 'T11',
       ).toSorted(),
     );
   });
@@ -278,7 +287,9 @@ describe('catálogo ejecutable', () => {
     // su botón, las operaciones pendientes con su acción Resolver, la confirmación preparada con
     // su reconocimiento de retirada total, la revinculación del namespace, los dos selectores de
     // comparación, la restauración con su diálogo y los paneles de operaciones y recuperaciones.
-    expect(TOUR_ANCHORS).toHaveLength(56);
+    // T11 publica los cuatro de la verificación: el panel con el veredicto y su vigencia, el botón
+    // que ejecuta las sondas, la evidencia completa y el panel de la última operación.
+    expect(TOUR_ANCHORS).toHaveLength(60);
     for (const { step } of CATALOG_STEPS) {
       if (step.target === null) continue;
       expect(TOUR_ANCHORS.some((anchor) => anchor.id === step.target)).toBe(true);

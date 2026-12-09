@@ -348,6 +348,34 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
     state: 'always',
   },
   {
+    id: 'apply-last-op',
+    element: 'Panel «Resultado de la última operación» con su petición y su respuesta',
+    view: 'reglas',
+    // Solo existe cuando esta sesión ya confirmó o resolvió una operación.
+    state: 'conditional',
+    when: 'después de confirmar o resolver una operación de red',
+  },
+  {
+    id: 'apply-verify-panel',
+    element: 'Panel «Verificación de conectividad» con el veredicto, su evidencia y su vigencia',
+    view: 'reglas',
+    state: 'always',
+  },
+  {
+    id: 'apply-verify-button',
+    element: 'Botón «Verificar conectividad» (sondas fijas del laboratorio)',
+    view: 'reglas',
+    state: 'always',
+  },
+  {
+    id: 'apply-verify-evidence',
+    element: 'Desplegable «Evidencia completa (JSON)» de la verificación seleccionada',
+    view: 'reglas',
+    // Sin ninguna evidencia registrada el desplegable no existe: no se finge un JSON vacío.
+    state: 'conditional',
+    when: 'después de la primera verificación registrada',
+  },
+  {
     id: 'history-compare-from',
     element: 'Selector «Comparar desde» del historial',
     view: 'reglas',
