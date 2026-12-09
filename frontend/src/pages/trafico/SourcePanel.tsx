@@ -8,9 +8,15 @@ import { Select } from '../../components/ui/Form/Select';
 import { Toggle } from '../../components/ui/Form/Toggle';
 import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
 import { Panel } from '../../components/ui/Panel/Panel';
-import { EmptyState } from '../../components/ui/States/States';
+import { EmptyState, ErrorState } from '../../components/ui/States/States';
 import type { UploadNotice } from '../../hooks/useSourceUpload';
-import { cacheKeyOf, identityRows, MANIFEST_GAP, SOURCE_CHIPS } from '../../presentation/source';
+import {
+  cacheKeyOf,
+  identityRows,
+  MANIFEST_GAP,
+  provenanceRow,
+  SOURCE_CHIPS,
+} from '../../presentation/source';
 import styles from './TraficoPage.module.css';
 
 /** Selección de la URL que el servidor ya no publica: se declara, no se usa. */
@@ -38,7 +44,8 @@ export interface SourcePanelProps {
   /** Intervalo observado de la fuente, ya formateado; `null` = sin timestamps. */
   readonly interval: string | null;
   readonly monitor: MonitorResult | null;
-  readonly error: string | null;
+  /** Fallo de la lectura o del cálculo, con el código estable que publica el contrato. */
+  readonly failure: { readonly message: string; readonly code?: string } | null;
   readonly onUpload: (file: File) => void;
   readonly uploading: boolean;
   /** Resultado visible de la última carga, con su código estable. */
@@ -68,7 +75,7 @@ export function SourcePanel({
   onUseModel,
   interval,
   monitor,
-  error,
+  failure,
   onUpload,
   uploading,
   uploadNotice,
@@ -212,18 +219,47 @@ export function SourcePanel({
           </span>
         </Callout>
       )}
-      {error === null ? null : (
-        <Callout tone="fail" role="alert">
-          {error}
-        </Callout>
+      {failure === null ? null : (
+        <ErrorState
+          title="No se pudo leer la fuente"
+          detail={failure.message}
+          code={failure.code}
+        />
       )}
-      {selected === null || monitor === null ? null : (
+      {selected === null ? null : (
         <KeyValue
           testId="source-summary"
           rows={[
             { label: 'Origen', value: (SOURCE_CHIPS[selected.kind] ?? 'SIN FUENTE').toLowerCase() },
             { label: 'Detalle', value: selected.detail },
+            /*
+              Procedencia: el `kind` del documento de eventos y la sesión del inventario, tal como
+              los publica MONITOR (`provenance`). Sin procedencia declarada se dice que no hay.
+            */
+            { label: 'Procedencia', value: provenanceRow(monitor) ?? <Absent /> },
             { label: 'Intervalo', value: interval ?? 'sin timestamps' },
+            /*
+              «Cargada»: el baseline lo sabía porque cargaba la fuente en el proceso. El contrato
+              no publica el instante de carga, así que se declara el hueco en vez de inventarlo.
+            */
+            { label: 'Cargada', value: <Absent text="sin dato (no publicado por el contrato)" /> },
+            {
+              label: 'Huella',
+              value:
+                monitor?.sourceFingerprint == null ? (
+                  <Absent />
+                ) : (
+                  <code className={styles.code}>{monitor.sourceFingerprint}</code>
+                ),
+            },
+            ...(monitor?.sessionLabel == null
+              ? []
+              : [
+                  {
+                    label: 'Etiqueta experimental',
+                    value: `${monitor.sessionLabel} (sesión)`,
+                  },
+                ]),
           ]}
         />
       )}

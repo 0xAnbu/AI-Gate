@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { categoryCounts } from '../../api/traffic';
 import { Button } from '../../components/ui/Button/Button';
 import { Callout } from '../../components/ui/Callout/Callout';
 import { Chip } from '../../components/ui/Chip/Chip';
@@ -27,6 +26,7 @@ import {
   PAGE_SIZE,
   when,
 } from '../../presentation/traffic';
+import type { SeenIdentity } from '../../api/traffic';
 import { codeOf, messageOf } from '../../presentation/errorText';
 import { DetailPanel } from './DetailPanel';
 import { EventsPanel } from './EventsPanel';
@@ -102,7 +102,8 @@ export function TraficoPage() {
   const selection = source === null ? null : { sourceId: source.id, ref, manifestAgent, useModel };
   const monitor = useMonitor(selection);
   const decisions = useMemo(() => monitor.data?.decisions ?? [], [monitor.data]);
-  const facets = useMemo(() => facetOptions(decisions), [decisions]);
+  // Las opciones de faceta las publica el motor para el conjunto completo: no se derivan aquí.
+  const facets = useMemo(() => facetOptions(monitor.data?.facets ?? {}), [monitor.data]);
   const shown = useMemo(
     () => filterDecisions(decisions, filters, timeRange),
     [decisions, filters, timeRange],
@@ -111,7 +112,6 @@ export function TraficoPage() {
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const currentPage = Math.min(Math.max(page, 1), pages);
   const selected = decisions.find((decision) => decision.eventId === selectedEventId) ?? null;
-  const categories = useMemo(() => categoryCounts(decisions), [decisions]);
   const span = interval === null ? null : Math.round(interval[1] - interval[0]);
 
   const revisionIds = (revisions.data ?? []).map((revision) => revision.id);
@@ -150,7 +150,7 @@ export function TraficoPage() {
     <>
       <Chip dot="ok">MODO MONITOR</Chip>
       <Chip>{sourceChipLabel(source)}</Chip>
-      {monitor.data?.provenanceKind === 'LAB_DEMO' ? (
+      {monitor.data?.provenance?.kind === 'LAB_DEMO' ? (
         <Chip dot="warn">LAB_DEMO · LABORATORIO</Chip>
       ) : null}
       <Chip dot={execution.data === undefined ? null : executionTone(execution.data.status)}>
@@ -192,12 +192,26 @@ export function TraficoPage() {
     ];
   }
 
-  /** Qué se dice cuando todavía no hay resultado: nada de tablas vacías sin motivo. */
-  function eventsError(): string | null {
-    if (sources.isError) return messageOf(sources.error);
-    if (monitor.isError) return messageOf(monitor.error);
+  /**
+   * Qué se dice cuando todavía no hay resultado: nada de tablas vacías sin motivo, y con el código
+   * estable del contrato a la vista para que el fallo se pueda citar tal cual.
+   */
+  function eventsError(): { message: string; code?: string } | null {
+    if (sources.isError) {
+      return { message: messageOf(sources.error), code: codeOf(sources.error) };
+    }
+    if (monitor.isError) return { message: messageOf(monitor.error), code: codeOf(monitor.error) };
     return null;
   }
+
+  /** Identidad del cálculo que el operador está viendo, para las lecturas derivadas. */
+  const seen: SeenIdentity | null =
+    monitor.data === null || monitor.data === undefined
+      ? null
+      : {
+          sourceFingerprint: monitor.data.sourceFingerprint,
+          refDigest: monitor.data.ref?.digest ?? null,
+        };
 
   const loading = sources.isPending || (source !== null && monitor.isPending);
 
@@ -274,7 +288,7 @@ export function TraficoPage() {
             onSelectEvent={setSelectedEventId}
             loading={loading}
             noSource={source === null}
-            error={eventsError()}
+            failure={eventsError()}
           />
         </div>
         <div className={styles.column}>
@@ -292,7 +306,7 @@ export function TraficoPage() {
             onUseModel={setUseModel}
             interval={interval === null ? null : `${when(interval[0])} → ${when(interval[1])}`}
             monitor={monitor.data ?? null}
-            error={eventsError()}
+            failure={eventsError()}
             onUpload={upload.upload}
             uploading={upload.uploading}
             uploadNotice={upload.notice}
@@ -305,35 +319,21 @@ export function TraficoPage() {
               />
             )
           ) : (
-            <SummaryPanel monitor={monitor.data} shown={shown.length} categories={categories} />
+            <SummaryPanel monitor={monitor.data} shown={shown.length} />
           )}
         </div>
       </div>
       {/* Igual que el baseline: el detalle, el replay y el contexto ocupan la vista completa,
           no la columna de eventos. */}
       {selected === null ? null : (
-        <DetailPanel
-          decision={selected}
-          session={
-            monitor.data?.sessionLabel === null || monitor.data === undefined
-              ? null
-              : { label: monitor.data.sessionLabel }
-          }
-        />
+        <DetailPanel decision={selected} selection={selection} seen={seen} />
       )}
       {source === null || decisions.length === 0 ? null : (
         <ReplayPanel
           sourceLabel={source.label}
           selection={selection}
           total={decisions.length}
-          seen={
-            monitor.data === null || monitor.data === undefined
-              ? null
-              : {
-                  sourceFingerprint: monitor.data.sourceFingerprint,
-                  refDigest: monitor.data.ref?.digest ?? null,
-                }
-          }
+          seen={seen}
         />
       )}
       {execution.data === undefined ? (

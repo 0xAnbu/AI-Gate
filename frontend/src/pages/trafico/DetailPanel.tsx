@@ -1,4 +1,5 @@
 import type { Decision } from '../../api/decisions';
+import type { MonitorSelection, SeenIdentity } from '../../api/traffic';
 import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
@@ -6,14 +7,19 @@ import { Expander } from '../../components/ui/Expander/Expander';
 import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
 import { Panel } from '../../components/ui/Panel/Panel';
 import { SectionTitle } from '../../components/ui/SectionTitle/SectionTitle';
-import { actionTone, endpoint, evidenceClasses, when } from '../../presentation/traffic';
+import { ErrorState, LoadingState } from '../../components/ui/States/States';
+import { useEvidence } from '../../hooks/useTraffic';
+import { codeOf, messageOf } from '../../presentation/errorText';
+import { actionTone, classThreshold, endpoint, when } from '../../presentation/traffic';
 import { revisionLabel } from '../../presentation/execution';
 import styles from './TraficoPage.module.css';
 
 export interface DetailPanelProps {
   readonly decision: Decision;
-  /** Etiqueta de la sesión experimental de la fuente, si la trae. */
-  readonly session: { readonly label: string } | null;
+  /** Selección con la que se evaluó el evento: con ella se piden sus distinciones al servidor. */
+  readonly selection: MonitorSelection | null;
+  /** Identidad del cálculo que el operador está viendo (`stale` si ya no vale). */
+  readonly seen: SeenIdentity | null;
 }
 
 /**
@@ -24,7 +30,8 @@ export interface DetailPanelProps {
  * ausente, traducibilidad) y la traza completa en un desplegable. Nada de esto escribe en la red:
  * un evento histórico nunca se asocia a un filtro instalado después.
  */
-export function DetailPanel({ decision, session }: DetailPanelProps) {
+export function DetailPanel({ decision, selection, seen }: DetailPanelProps) {
+  const evidence = useEvidence(selection, decision.eventId, seen);
   const flow = decision.flow;
   const observed = decision.observed;
   const enforcement = decision.enforcement;
@@ -56,7 +63,8 @@ export function DetailPanel({ decision, session }: DetailPanelProps) {
               { label: 'Dirección', value: flow.direction ?? <Absent /> },
               {
                 label: 'SNI / Host',
-                value: `${observed.sni ?? 'sin dato'} / ${observed.httpHost ?? 'sin dato'}`,
+                // Texto del baseline: un nombre ausente se escribe «—», no se deja en blanco.
+                value: `${observed.sni ?? '—'} / ${observed.httpHost ?? '—'}`,
               },
               { label: 'Servicio Zeek', value: observed.service.join(', ') || <Absent /> },
               { label: 'Categoría', value: observed.category ?? 'sin evidencia' },
@@ -73,33 +81,44 @@ export function DetailPanel({ decision, session }: DetailPanelProps) {
           />
           <SectionTitle>Evidencia ML</SectionTitle>
           <KeyValue
+            testId="detail-ml"
             rows={[
               { label: 'Estado', value: decision.ml.status },
               {
                 label: 'Score',
                 value: decision.ml.score === null ? <Absent /> : decision.ml.score.toFixed(4),
               },
-              {
-                label: 'Clase / umbral',
-                value:
-                  decision.ml.predictedClass === null ? (
-                    <Absent />
-                  ) : (
-                    `${decision.ml.predictedClass} / ${(decision.ml.modelThreshold ?? 0).toFixed(3)}`
-                  ),
-              },
+              { label: 'Clase / umbral', value: classThreshold(decision) ?? <Absent /> },
               { label: 'Modelo', value: decision.ml.modelVersion ?? <Absent /> },
               { label: 'Motivo', value: decision.ml.reason ?? <Absent /> },
             ]}
           />
           <SectionTitle>Clasificación de la evidencia</SectionTitle>
-          <DataTable
-            label="Clasificación de la evidencia"
-            columns={['Distinción', 'Procedencia']}
-            rows={evidenceClasses(decision, session).map((item) => [item.class, item.basis])}
-            wrap
-            maxHeight="none"
-          />
+          {/*
+            Las distinciones del maestro §2 las resuelve el servidor para este evento y esta
+            selección (`GET /traffic/evidence`): la consola las pinta, no las deduce. Sin resultado
+            todavía se dice que se está consultando; si la lectura falla se declara con su código.
+          */}
+          {evidence.isError ? (
+            <ErrorState
+              title="No se pudo leer la evidencia del evento"
+              detail={messageOf(evidence.error)}
+              code={codeOf(evidence.error)}
+            />
+          ) : evidence.data === undefined ? (
+            <LoadingState label="Consultando la evidencia del evento…" />
+          ) : evidence.data.classes.length === 0 ? (
+            <Absent text="sin distinciones publicadas" />
+          ) : (
+            <DataTable
+              testId="detail-evidence"
+              label="Clasificación de la evidencia"
+              columns={['Distinción', 'Procedencia']}
+              rows={evidence.data.classes.map((item) => [item.className, item.basis])}
+              wrap
+              maxHeight="none"
+            />
+          )}
         </div>
         <div className={styles.detailColumn}>
           <SectionTitle>Decisión</SectionTitle>

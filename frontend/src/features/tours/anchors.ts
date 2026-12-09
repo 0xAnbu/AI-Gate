@@ -121,6 +121,13 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
     when: 'la fuente tiene eventos',
   },
   {
+    id: 'events-time-filter',
+    element: 'Control de intervalo temporal (segundos desde el primer flujo)',
+    view: 'trafico',
+    state: 'conditional',
+    when: 'la fuente elegida tiene más de un instante observado',
+  },
+  {
     id: 'events-table',
     element: 'Tabla de 12 columnas de eventos y decisiones',
     view: 'trafico',

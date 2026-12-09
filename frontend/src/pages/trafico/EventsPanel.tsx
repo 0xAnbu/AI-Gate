@@ -10,7 +10,7 @@ import { RangeSlider } from '../../components/ui/Form/RangeSlider';
 import { Select } from '../../components/ui/Form/Select';
 import { Pagination } from '../../components/ui/Pagination/Pagination';
 import { Panel } from '../../components/ui/Panel/Panel';
-import { EmptyState } from '../../components/ui/States/States';
+import { EmptyState, ErrorState } from '../../components/ui/States/States';
 import { TableFoot } from '../../components/ui/TableFoot/TableFoot';
 import {
   actionTone,
@@ -47,7 +47,8 @@ export interface EventsPanelProps {
   readonly loading: boolean;
   /** No hay ninguna fuente publicada: el panel lo dice, no inventa una tabla vacía. */
   readonly noSource: boolean;
-  readonly error: string | null;
+  /** Fallo de la lectura de la fuente o del cálculo, con el código estable del contrato. */
+  readonly failure: { readonly message: string; readonly code?: string } | null;
 }
 
 /** Celda de extremo del flujo: host y puerto en dos líneas (`traffic._endpoint`). */
@@ -79,7 +80,7 @@ function decisionRowCells(decision: Decision): ReactNode[] {
     <Badge tone={actionTone(decision.action)}>{decision.action}</Badge>,
     decision.ruleId ?? 'por defecto',
     <>
-      {decision.scope.agent ?? 'sin agente'}
+      {decision.scope.agent ?? <Absent />}
       <div className={styles.sub}>
         <Badge tone={provenanceTone} dot={false}>
           {decision.scope.provenance}
@@ -88,8 +89,10 @@ function decisionRowCells(decision: Decision): ReactNode[] {
     </>,
     name.conflict ? (
       <Badge tone="warn" dot={false} title="nombres discrepantes: dominio desconocido">
-        {name.text}
+        {name.text ?? 'SNI≠Host'}
       </Badge>
+    ) : name.text === null ? (
+      <Absent />
     ) : (
       name.text
     ),
@@ -123,7 +126,7 @@ export function EventsPanel({
   onSelectEvent,
   loading,
   noSource,
-  error,
+  failure,
 }: EventsPanelProps) {
   const start = (page - 1) * PAGE_SIZE;
   const rows = shown.slice(start, start + PAGE_SIZE);
@@ -140,8 +143,14 @@ export function EventsPanel({
       testId="panel-traffic"
       tourId="events-panel"
     >
-      {error !== null ? <EmptyState title={error} /> : null}
-      {error !== null ? null : loading ? (
+      {failure !== null ? (
+        <ErrorState
+          title="No se pudo evaluar el tráfico"
+          detail={failure.message}
+          code={failure.code}
+        />
+      ) : null}
+      {failure !== null ? null : loading ? (
         <EmptyState title="Evaluando la fuente elegida…" />
       ) : noSource ? (
         <EmptyState title="Elige una fuente de tráfico." />
@@ -162,7 +171,7 @@ export function EventsPanel({
             ))}
           </div>
           {interval !== null && interval[1] > interval[0] ? (
-            <div className={styles.timeFilter}>
+            <div className={styles.timeFilter} data-tour-id="events-time-filter">
               <RangeSlider
                 label="Intervalo (segundos desde el primer flujo)"
                 min={0}

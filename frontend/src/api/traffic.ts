@@ -6,6 +6,10 @@ import { safeFileName } from './upload';
 
 export type SourceOut = components['schemas']['SourceOut'];
 export type MonitorOut = components['schemas']['MonitorOut'];
+export type EvidenceOut = components['schemas']['EvidenceOut'];
+
+/** Opciones de faceta tal como las publica el motor: `dimension → valores ordenados`. */
+export type Facets = Readonly<Record<string, readonly string[]>>;
 
 /** Selección del operador para MONITOR y sus lecturas derivadas (la misma tupla del servidor). */
 export interface MonitorSelection {
@@ -32,6 +36,13 @@ export interface MonitorResult {
   /** Eventos ilegibles descartados por el analizador: se declaran, no se ocultan. */
   readonly rejected: number;
   readonly actions: Readonly<Record<string, number>>;
+  /**
+   * Recuento por categoría y opciones de faceta del conjunto evaluado. Los publica el motor
+   * (`services.category_counts` y `services.facet_options` proyectados en `routes/traffic.py`), así
+   * que la consola **no** los recalcula: agregar en el navegador sería una segunda definición.
+   */
+  readonly categories: Readonly<Record<string, number>>;
+  readonly facets: Facets;
   readonly ml: {
     readonly states: Readonly<Record<string, number>>;
     readonly reasons: readonly string[];
@@ -42,15 +53,14 @@ export interface MonitorResult {
      */
     readonly modelVersions: readonly string[];
   };
-  /** Tipo de procedencia que el motor asoció a la fuente (p. ej. `LAB_DEMO`), si la publica. */
-  readonly provenanceKind: string | null;
+  /** Procedencia que el motor asoció a la fuente (`kind` y sesión del inventario), si la publica. */
+  readonly provenance: { readonly kind: string; readonly session: string | null } | null;
   /** Etiqueta experimental de la sesión del inventario privado, si la fuente la trae. */
   readonly sessionLabel: string | null;
   readonly revisions: {
     readonly revision: string | null;
     readonly events: number;
     readonly unit: string;
-    readonly mode: string;
     readonly effectiveState: string;
     readonly notes: readonly string[];
   };
@@ -60,6 +70,25 @@ function notesOf(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((note): note is string => typeof note === 'string')
     : [];
+}
+
+/** `dimension → valores`: solo las listas de cadenas que el motor publicó. */
+function stringListsOf(value: unknown): Record<string, readonly string[]> {
+  if (!isRecord(value)) return {};
+  const facets: Record<string, readonly string[]> = {};
+  for (const [name, list] of Object.entries(value)) {
+    if (!Array.isArray(list)) continue;
+    facets[name] = list.filter((item): item is string => typeof item === 'string');
+  }
+  return facets;
+}
+
+function provenanceOf(value: unknown): MonitorResult['provenance'] {
+  if (!isRecord(value)) return null;
+  const kind = text(value.kind);
+  if (kind === '') return null;
+  const session = text(value.session_id);
+  return { kind, session: session === '' ? null : session };
 }
 
 function refOf(value: unknown): MonitorResult['ref'] {
@@ -76,13 +105,14 @@ export function monitorResultOf(result: MonitorOut): MonitorResult {
   const key = isRecord(extras.key) ? extras.key : {};
   const decoded = decodeDecisions(Array.isArray(result.decisions) ? result.decisions : []);
   const ml = isRecord(extras.ml) ? extras.ml : {};
-  const provenance = isRecord(extras.provenance) ? text(extras.provenance.kind) : '';
   return {
     sourceFingerprint: text(key.source) || null,
     ref: refOf(key.ref),
     decisions: decoded.decisions,
     rejected: decoded.rejected,
     actions: actionCounts(extras.actions, result.counts),
+    categories: counts(result.counts),
+    facets: stringListsOf(result.facets),
     ml: {
       states: counts(ml.states),
       reasons: Array.isArray(ml.reasons)
@@ -92,7 +122,7 @@ export function monitorResultOf(result: MonitorOut): MonitorResult {
         ? ml.model_versions.filter((version): version is string => typeof version === 'string')
         : [],
     },
-    provenanceKind: provenance === '' ? null : provenance,
+    provenance: provenanceOf(extras.provenance),
     sessionLabel:
       result.session === null || result.session === undefined
         ? null
@@ -101,7 +131,6 @@ export function monitorResultOf(result: MonitorOut): MonitorResult {
       revision: text(extras.revision) || null,
       events: numberOf(extras.events) ?? decoded.decisions.length,
       unit: text(extras.unit, 'eventos'),
-      mode: text(extras.mode, 'MONITOR'),
       effectiveState: text(extras.effective_state, 'not_applied'),
       notes: notesOf(extras.notes),
     },
@@ -197,14 +226,46 @@ export async function fetchReplayFrame(
   };
 }
 
-/** Recuento por categoría del conjunto evaluado (`services.category_counts`). */
-export function categoryCounts(decisions: readonly Decision[]): Record<string, number> {
-  const tally = new Map<string, number>();
-  for (const decision of decisions) {
-    const key = decision.observed.category ?? 'sin evidencia';
-    tally.set(key, (tally.get(key) ?? 0) + 1);
-  }
-  // `Counter.most_common()`: mayor recuento primero; `sort` es estable, así que los empates
-  // conservan el orden de aparición de las categorías.
-  return Object.fromEntries([...tally.entries()].sort((a, b) => b[1] - a[1]));
+/** Una distinción de la evidencia de un evento, con la procedencia que resolvió el servidor. */
+export interface EvidenceClass {
+  readonly className: string;
+  readonly basis: string;
+}
+
+/** Evidencia de clasificación de un evento (`GET /traffic/evidence`), ya resuelta en backend. */
+export interface EventEvidence {
+  readonly eventId: string;
+  readonly classes: readonly EvidenceClass[];
+}
+
+/**
+ * Evidencias de clasificación de un evento.
+ *
+ * Las resuelve el servidor (`services.evidence_classes`, el maestro §2 de distinciones): la consola
+ * las **muestra** y no las deduce. `seen` viaja con la petición para que el servidor conteste
+ * `stale` si el cálculo del que salieron ya no corresponde a la selección actual.
+ */
+export async function fetchEvidence(
+  selection: MonitorSelection,
+  eventId: string,
+  seen: SeenIdentity | null = null,
+): Promise<EventEvidence> {
+  const query = new URLSearchParams({
+    source_id: selection.sourceId,
+    ref: selection.ref,
+    manifest_agent: String(selection.manifestAgent),
+    use_model: String(selection.useModel),
+    event_id: eventId,
+  });
+  if (seen?.sourceFingerprint != null) query.set('source_fingerprint', seen.sourceFingerprint);
+  if (seen?.refDigest != null) query.set('ref_digest', seen.refDigest);
+  const result = await getJson<EvidenceOut>(`/traffic/evidence?${query.toString()}`);
+  const classes = Array.isArray(result.classes) ? result.classes : [];
+  return {
+    eventId: text(result.event_id, eventId),
+    classes: classes.flatMap((item) => {
+      const className = text(item.class);
+      return className === '' ? [] : [{ className, basis: text(item.basis) }];
+    }),
+  };
 }

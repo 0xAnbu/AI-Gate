@@ -49,7 +49,7 @@ function cell(decision: Decision): ReactNode[] {
       {decision.action}
     </Badge>,
     decision.ruleId ?? 'por defecto',
-    decision.scope.agent ?? 'sin agente',
+    decision.scope.agent ?? <Absent />,
     decision.observed.domain ?? <Absent />,
     decision.observed.category ?? 'sin evidencia',
     decision.ml.score === null ? (

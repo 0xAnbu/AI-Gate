@@ -85,6 +85,11 @@ export const TOUR_CATALOG: TourCatalog = {
       view: 'trafico',
     },
     {
+      id: 't-time',
+      label: 'Filtro de intervalo temporal',
+      view: 'trafico',
+    },
+    {
       id: 't-table',
       label: 'Tabla de eventos y decisiones',
       view: 'trafico',
@@ -428,6 +433,17 @@ export const TOUR_CATALOG: TourCatalog = {
           reach: 'conditional',
           position: 'bottom',
           covers: ['t-filters'],
+        },
+        {
+          id: 't-time',
+          title: 'Filtrar por momento',
+          body: 'Este control recorta por segundos desde el primer flujo. Los eventos sin timestamp no se inventan: quedan fuera del intervalo.',
+          section: 'Tráfico · tabla',
+          view: 'trafico',
+          target: 'events-time-filter',
+          reach: 'conditional',
+          position: 'bottom',
+          covers: ['t-time'],
         },
         {
           id: 't-table',

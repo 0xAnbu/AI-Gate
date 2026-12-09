@@ -1,4 +1,5 @@
 import type { Decision } from '../api/decisions';
+import type { Facets } from '../api/traffic';
 import type { ExecutionState } from '../api/system';
 import type { BadgeTone } from '../components/ui/Badge/Badge';
 
@@ -88,29 +89,24 @@ export function facetValues(decision: Decision): Readonly<Record<FilterKey, stri
   };
 }
 
-/** Opciones de cada faceta, ordenadas como en el baseline (`services.facet_options`). */
-export function facetOptions(
-  decisions: readonly Decision[],
-): Readonly<Record<FilterKey, readonly string[]>> {
-  const values: Record<FilterKey, Set<string>> = {
-    scope: new Set(),
-    category: new Set(),
-    action: new Set(),
-    rule: new Set(),
-    protocol: new Set(),
-    direction: new Set(),
-  };
-  for (const decision of decisions) {
-    const facets = facetValues(decision);
-    for (const key of FILTER_KEYS) values[key].add(facets[key]);
-  }
+/** Opciones de cada faceta tal como las publicó el motor (`services.facet_options`). */
+export type FacetOptions = Readonly<Record<FilterKey, readonly string[]>>;
+
+/**
+ * Opciones de faceta servidas, en el orden de `FILTER_KEYS`.
+ *
+ * El conjunto de valores lo calcula el servidor sobre el conjunto completo de decisiones y viaja
+ * en la respuesta de MONITOR: aquí solo se reordena a la lista de dimensiones que pinta la tabla.
+ * Una dimensión que el motor no publicó queda vacía (ningún valor que ofrecer), no se adivina.
+ */
+export function facetOptions(served: Facets): FacetOptions {
   return {
-    scope: [...values.scope].sort(),
-    category: [...values.category].sort(),
-    action: [...values.action].sort(),
-    rule: [...values.rule].sort(),
-    protocol: [...values.protocol].sort(),
-    direction: [...values.direction].sort(),
+    scope: served.scope ?? [],
+    category: served.category ?? [],
+    action: served.action ?? [],
+    rule: served.rule ?? [],
+    protocol: served.protocol ?? [],
+    direction: served.direction ?? [],
   };
 }
 
@@ -194,58 +190,27 @@ export function replayPosition(
   return offset + Math.max(0, (now - started) / 1000) * speed;
 }
 
-/** Distinciones del maestro §2 para un evento, cada una con su procedencia (`evidence_classes`). */
-export function evidenceClasses(
-  decision: Decision,
-  session: { readonly label: string } | null,
-): { class: string; basis: string }[] {
-  const out: { class: string; basis: string }[] = [];
-  const category = decision.observed.category;
-  if (category === 'PROVIDER_API' || category === 'PROVIDER_AUX') {
-    out.push({
-      class: 'Servicio de IA (destino)',
-      basis: `categoría ${category} por provenance-rules-v1 (nombre o IP observados)`,
-    });
-  }
-  if (decision.scope.provenance === 'historical' && decision.scope.agent !== null) {
-    out.push({
-      class: 'Contexto de agente (histórico)',
-      basis: 'perímetro registrado en el manifiesto; no acredita pertenencia actual',
-    });
-  } else if (decision.scope.provenance === 'external') {
-    out.push({ class: 'Fuera del perímetro', basis: decision.scope.evidence });
-  }
-  const ml = decision.ml;
-  if (ml.status === 'ok' && ml.predictedClass === 1) {
-    out.push({
-      class: 'Comportamiento agent-like (estadístico)',
-      basis:
-        `score ${(ml.score ?? 0).toFixed(3)} ≥ umbral del modelo ` +
-        `${(ml.modelThreshold ?? 0).toFixed(3)}; no es identidad ni probabilidad calibrada`,
-    });
-  }
-  if (session !== null) {
-    const meaning =
-      {
-        AGENT_ASSOCIATED_SESSION: 'agente (etiqueta experimental de la sesión)',
-        AUTOMATION_NON_AI: 'automatización convencional (etiqueta experimental)',
-        HUMAN_REFERENCE: 'referencia humana (etiqueta experimental)',
-      }[session.label] ?? `${session.label} (etiqueta experimental)`;
-    out.push({
-      class: meaning,
-      basis: 'inventario de la sesión; describe la sesión, no este flujo, y no acredita identidad',
-    });
-  }
-  if (out.length === 0) {
-    out.push({ class: 'Desconocido', basis: 'sin evidencia de categoría, ámbito ni ML' });
-  }
-  return out;
+/**
+ * «Clase / umbral» del detalle (`traffic._detail`).
+ *
+ * El motor publica la clase predicha y el umbral del modelo juntos, o ninguno de los dos. Si falta
+ * cualquiera, la fila se declara «sin dato»: un `0 / 0.000` sería un cero falso, no una medición.
+ */
+export function classThreshold(decision: Decision): string | null {
+  const { predictedClass, modelThreshold } = decision.ml;
+  if (predictedClass === null || modelThreshold === null) return null;
+  return `${predictedClass} / ${modelThreshold.toFixed(3)}`;
 }
 
-/** Texto del nombre observado, con la discrepancia SNI≠Host declarada (`traffic._name`). */
-export function observedName(decision: Decision): { text: string; conflict: boolean } {
+/**
+ * Texto del nombre observado, con la discrepancia SNI≠Host declarada (`traffic._name`).
+ *
+ * Sin dominio el baseline pinta la evidencia ausente («sin dato»), no un guion: `conflict` dice
+ * que hay que pintar la insignia y `text` nulo que no hay nombre que pintar.
+ */
+export function observedName(decision: Decision): { text: string | null; conflict: boolean } {
   if (decision.observed.domainConflict) return { text: 'SNI≠Host', conflict: true };
-  return { text: decision.observed.domain ?? '—', conflict: false };
+  return { text: decision.observed.domain, conflict: false };
 }
 
 /** Score ML formateado, o el estado publicado cuando no hay puntuación (`traffic._score`). */

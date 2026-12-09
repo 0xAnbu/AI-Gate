@@ -57,18 +57,6 @@ export interface PendingStep {
 /** Los pasos pendientes, uno por paso del baseline que no puede ejecutarse hoy. */
 export const PENDING_STEPS: readonly PendingStep[] = [
   {
-    tourId: 'seccion-trafico',
-    stepId: 't-time',
-    title: 'Filtrar por momento',
-    section: 'Tráfico · tabla',
-    view: 'trafico',
-    owner: 'T07',
-    baselineTargets: ['time-filter'],
-    anchorsToAdd: ['events-time-filter'],
-    blocker: 'missing-anchor',
-    covers: ['t-time'],
-  },
-  {
     tourId: 'seccion-reglas-borrador',
     stepId: 'r-metrics',
     title: 'Qué hay y qué está pendiente',
@@ -493,11 +481,6 @@ export const PENDING_STEPS: readonly PendingStep[] = [
 /** Funcionalidades del inventario que solo explican pasos pendientes. */
 export const PENDING_FEATURES: readonly TourFeature[] = [
   {
-    id: 't-time',
-    label: 'Filtro de intervalo temporal',
-    view: 'trafico',
-  },
-  {
     id: 'r-metrics',
     label: 'Tarjetas de borrador y revisión',
     view: 'reglas',
@@ -731,7 +714,7 @@ export const BASELINE_TARGETS: readonly BaselineTarget[] = [
   { id: 'monitor-ref', anchor: 'source-panel', owner: null },
   { id: 'upload', anchor: 'source-panel', owner: null },
   { id: 'filters', anchor: 'events-filters', owner: null },
-  { id: 'time-filter', anchor: 'events-time-filter', owner: 'T07' },
+  { id: 'time-filter', anchor: 'events-time-filter', owner: null },
   { id: 'table', anchor: 'events-table', owner: null },
   { id: 'pager', anchor: 'events-inspector', owner: null },
   { id: 'inspect', anchor: 'events-inspector', owner: null },
@@ -1094,12 +1077,6 @@ export interface PendingAnchor {
  * declara el motor en la respuesta de MONITOR.
  */
 export const PENDING_ANCHORS: readonly PendingAnchor[] = [
-  {
-    anchor: 'events-time-filter',
-    owner: 'T07',
-    reason:
-      'El control de intervalo es un RangeSlider hermano de la fila de facetas, sin anclaje propio: el anclaje va en el contenedor del control, no en la fila de filtros por faceta.',
-  },
   {
     anchor: 'rules-metrics',
     owner: 'T08',

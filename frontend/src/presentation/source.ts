@@ -99,6 +99,17 @@ export function identityRows(
 }
 
 /**
+ * Procedencia declarada por el documento de la fuente, con la forma del baseline
+ * (`traffic._source_panel`: `kind · session_id` o «sin sesión»). Sin procedencia publicada,
+ * `null`: la vista lo declara en vez de suponer un origen.
+ */
+export function provenanceRow(monitor: MonitorResult | null): string | null {
+  const provenance = monitor?.provenance ?? null;
+  if (provenance === null) return null;
+  return `${provenance.kind} · ${provenance.session ?? 'sin sesión'}`;
+}
+
+/**
  * La clave de caché de este cálculo, escrita para que se pueda comparar con la del servidor.
  *
  * Es la misma tupla que usa `trafficKeys.monitor` (fuente, revisión, manifiesto, modelo) más la

@@ -41,7 +41,11 @@ export function ErrorState({ title, detail, code }: NoticeProps & { readonly cod
       <div>
         <p className={styles.title}>{title}</p>
         {detail === undefined ? null : <p className={styles.detail}>{detail}</p>}
-        {code === undefined ? null : <p className={styles.code}>{code}</p>}
+        {code === undefined ? null : (
+          <p className={styles.code} data-code={code}>
+            {code}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -12,7 +12,6 @@ export interface SummaryPanelProps {
   readonly monitor: MonitorResult;
   /** Eventos visibles tras los filtros (el «total filtrado» del panel). */
   readonly shown: number;
-  readonly categories: Readonly<Record<string, number>>;
 }
 
 /**
@@ -22,7 +21,7 @@ export interface SummaryPanelProps {
  * categoría, unidad, total/filtrado, revisión, estado ML y estado efectivo. Las razones del ML se
  * muestran como avisos, no como notas al pie.
  */
-export function SummaryPanel({ monitor, shown, categories }: SummaryPanelProps) {
+export function SummaryPanel({ monitor, shown }: SummaryPanelProps) {
   return (
     <Panel
       title="Resumen de decisiones"
@@ -45,7 +44,10 @@ export function SummaryPanel({ monitor, shown, categories }: SummaryPanelProps) 
       <DataTable
         label="Categorías"
         columns={['Categoría', 'Eventos']}
-        rows={Object.entries(categories).map(([category, amount]) => [category, `${amount}`])}
+        rows={Object.entries(monitor.categories).map(([category, amount]) => [
+          category,
+          `${amount}`,
+        ])}
         maxHeight="none"
       />
       <KeyValue
@@ -60,7 +62,7 @@ export function SummaryPanel({ monitor, shown, categories }: SummaryPanelProps) 
               .map(([state, amount]) => `${state}: ${amount}`)
               .join(', ') || <Absent />,
           },
-          { label: 'Efecto de red', value: 'ninguno (not_applied)' },
+          { label: 'Efecto de red', value: `ninguno (${monitor.revisions.effectiveState})` },
         ]}
       />
       {monitor.rejected === 0 ? null : (

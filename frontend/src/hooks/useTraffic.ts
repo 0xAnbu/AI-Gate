@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 
 import {
+  fetchEvidence,
   fetchReplayFrame,
   fetchSources,
   runMonitor,
+  type EventEvidence,
   type MonitorResult,
   type MonitorSelection,
   type ReplayFrame,
@@ -32,6 +34,17 @@ export const trafficKeys = {
       selection?.ref ?? '',
       selection?.manifestAgent ?? false,
       selection?.useModel ?? false,
+    ] as const,
+  /** Evidencia de clasificación de un evento, por selección y evento. */
+  evidence: (selection: MonitorSelection | null, eventId: string | null) =>
+    [
+      'traffic',
+      'evidence',
+      selection?.sourceId ?? '',
+      selection?.ref ?? '',
+      selection?.manifestAgent ?? false,
+      selection?.useModel ?? false,
+      eventId ?? '',
     ] as const,
   /** Fotograma del replay: una entrada por instante del reloj de reproducción. */
   replay: (selection: MonitorSelection | null, position: number, speed: number) =>
@@ -94,5 +107,25 @@ export function useReplayFrame(
     enabled: selection !== null,
     retry: false,
     placeholderData: (previous) => previous,
+  });
+}
+
+/**
+ * Evidencia de clasificación del evento inspeccionado.
+ *
+ * La resuelve el servidor para la misma selección con la que se ejecutó MONITOR; `seen` viaja para
+ * que conteste `stale` si esa selección ya no es la vigente. Sin `placeholderData`: las distinciones
+ * de otro evento no son una aproximación aceptable —se muestra la carga y luego lo que llegue—.
+ */
+export function useEvidence(
+  selection: MonitorSelection | null,
+  eventId: string | null,
+  seen: SeenIdentity | null = null,
+) {
+  return useQuery<EventEvidence>({
+    queryKey: trafficKeys.evidence(selection, eventId),
+    queryFn: () => fetchEvidence(selection as MonitorSelection, eventId as string, seen),
+    enabled: selection !== null && eventId !== null,
+    retry: false,
   });
 }
