@@ -1,0 +1,22 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  align-items: center;
+  margin-bottom: var(--spacing-md);
+}
+
+.caption {
+  margin: var(--spacing-sm) 0 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-2xs);
+}
+
+.json {
+  margin: 0;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-2xs);
+  line-height: var(--line-height-normal);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

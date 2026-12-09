@@ -1,5 +1,5 @@
 import { getJson, postJson } from './client';
-import { isRecord, numberOf, text } from './narrow';
+import { isRecord, numberOf, reasonOf, text, type PublishedReason } from './narrow';
 
 /**
  * Estado del helper y de sus comprobaciones previas (`GET /enforcement/status`).
@@ -31,7 +31,8 @@ export interface Correlation {
 export interface HelperRecord {
   readonly at: string;
   readonly ok: boolean;
-  readonly error: string | null;
+  /** Causa publicada en `record.reason` (vocabulario cerrado del contrato), o `null`. */
+  readonly reason: PublishedReason | null;
   readonly helperVersion: string | null;
   readonly scopeVerified: boolean;
   readonly kernelConsistent: boolean | null;
@@ -84,7 +85,7 @@ function statusOf(raw: unknown): HelperStatus {
   const response = record !== null && isRecord(record.response) ? record.response : null;
   const effective = response !== null && isRecord(response.effective) ? response.effective : null;
   const recovery = response !== null && isRecord(response.recovery) ? response.recovery : null;
-  const error = record !== null && isRecord(record.error) ? record.error : null;
+  const reason = record !== null ? reasonOf(record.reason) : null;
   const correlation = isRecord(view.correlation) ? view.correlation : {};
   const correlated = isRecord(correlation.effective) ? correlation.effective : null;
   return {
@@ -94,7 +95,7 @@ function statusOf(raw: unknown): HelperStatus {
         : {
             at: text(record.at),
             ok: response !== null && response.ok === true,
-            error: error !== null ? text(error.message) || null : null,
+            reason,
             helperVersion: response !== null ? text(response.helper_version) || null : null,
             scopeVerified: response !== null && response.scope_verified === true,
             kernelConsistent:
@@ -159,47 +160,6 @@ export async function fetchOperations(): Promise<{
       return operation === null ? [] : [operation];
     });
   return { operations: parse(raw.operations), unresolved: parse(raw.unresolved) };
-}
-
-/** Evidencia de conectividad registrada (`GET /verification/evidence`). */
-export interface ConnectivityEvidence {
-  readonly id: string;
-  readonly createdAt: string;
-  readonly effectiveRevision: string | null;
-  readonly verdicts: readonly { readonly kind: string; readonly verdict: string }[];
-  readonly stable: boolean;
-}
-
-function evidenceOf(raw: unknown): ConnectivityEvidence | null {
-  if (!isRecord(raw)) return null;
-  const id = text(raw.id);
-  if (id === '') return null;
-  const effective = isRecord(raw.effective) ? raw.effective : {};
-  return {
-    id,
-    createdAt: text(raw.created_at),
-    effectiveRevision: text(effective.revision) || null,
-    verdicts: (Array.isArray(raw.verdicts) ? raw.verdicts : []).flatMap((item) => {
-      if (!isRecord(item) || text(item.kind) === '') return [];
-      return [{ kind: text(item.kind), verdict: text(item.verdict) }];
-    }),
-    stable: raw.stable === true,
-  };
-}
-
-/** Evidencias de conectividad publicadas; el registro lo escribe la verificación real. */
-export async function fetchEvidence(): Promise<{
-  evidences: readonly ConnectivityEvidence[];
-  statusAt: string | null;
-}> {
-  const raw = await getJson<Record<string, unknown>>('/verification/evidence');
-  return {
-    evidences: (Array.isArray(raw.evidences) ? raw.evidences : []).flatMap((item) => {
-      const evidence = evidenceOf(item);
-      return evidence === null ? [] : [evidence];
-    }),
-    statusAt: text(raw.status_at) || null,
-  };
 }
 
 /** Motivo de una comprobación fallida que impide preparar una operación concreta. */

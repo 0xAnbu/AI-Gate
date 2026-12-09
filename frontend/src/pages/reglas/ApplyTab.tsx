@@ -291,6 +291,7 @@ export function ApplyTab({
             title="Resultado de la última operación"
             subtitle="Respuesta registrada y estado actual, por separado"
             testId="panel-events-lastop"
+            tourId="apply-last-op"
           >
             <KeyValue
               rows={[
@@ -359,7 +360,11 @@ export function ApplyTab({
                         <Badge tone={helper.record.ok ? 'ok' : 'fail'} dot={false}>
                           {helper.record.ok ? 'responde' : 'no disponible'}
                         </Badge>
-                        {helper.record.error ?? ''}
+                        {helper.record.reason === null ? null : (
+                          <span title={helper.record.reason.code}>
+                            {helper.record.reason.message}
+                          </span>
+                        )}
                       </span>
                     ),
                   },

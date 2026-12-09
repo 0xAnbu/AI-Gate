@@ -27,6 +27,25 @@ export function flag(value: unknown): boolean {
   return value === true;
 }
 
+/**
+ * Causa publicable del contrato: `{code, message}` con el vocabulario cerrado del servidor.
+ *
+ * `GET /enforcement/status` la publica en `record.reason` (nunca en `record.error`: ese campo es
+ * el del helper, y el contrato no lo reenvía) y la verificación en `helper_error`. Se lee igual en
+ * los dos sitios, y una causa sin `code` no se representa.
+ */
+export interface PublishedReason {
+  readonly code: string;
+  readonly message: string;
+}
+
+export function reasonOf(value: unknown): PublishedReason | null {
+  if (!isRecord(value)) return null;
+  const code = text(value.code);
+  if (code === '') return null;
+  return { code, message: text(value.message) };
+}
+
 /** Diccionario de recuentos, descartando entradas que no sean números. */
 export function counts(value: unknown): Record<string, number> {
   if (!isRecord(value)) return {};

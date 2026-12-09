@@ -44,7 +44,6 @@ import {
   rulesKeys,
   useDiff,
   useDraft,
-  useEvidence,
   useHelperStatus,
   useOperations,
   useRecoveries,
@@ -52,11 +51,13 @@ import {
   useRulesSchema,
   useValidation,
 } from '../../hooks/useRules';
+import { useVerificationEvidence } from '../../hooks/useVerification';
 import { useMonitor, useSources } from '../../hooks/useTraffic';
 import { TOUR_ACTION_EVENT, type TourActionDetail } from '../../features/tours/targets';
 import { diffSummary, enabledCounts, shortDigest } from '../../presentation/rules';
 import { pickSource } from '../../presentation/source';
 import { ApplyTab, type OperationKind } from './ApplyTab';
+import { VerificationPanel } from './VerificationPanel';
 import { DraftTab } from './DraftTab';
 import { HistoryTab } from './HistoryTab';
 import {
@@ -103,7 +104,7 @@ export function ReglasPage() {
   const revisionsQuery = useRevisions();
   const helper = useHelperStatus();
   const operations = useOperations();
-  const evidence = useEvidence();
+  const evidence = useVerificationEvidence();
   const recoveries = useRecoveries();
   const sources = useSources();
   const draft = draftQuery.data ?? null;
@@ -422,37 +423,44 @@ export function ReglasPage() {
     }
     if (tab === 'Aplicación') {
       return (
-        <ApplyTab
-          helper={
-            helper.data ?? {
-              record: null,
-              checks: [],
-              correlation,
-              applyReady: false,
-              unresolved: 0,
-            }
-          }
-          revisions={revisionIds}
-          target={applyTarget === '' ? (revisionIds[0] ?? '') : applyTarget}
-          onSelectTarget={setApplyTarget}
-          unresolved={operations.data?.unresolved ?? []}
-          lastOperation={lastOperation}
-          confirmation={confirmation}
-          preparing={applyBusy === 'prepare'}
-          confirming={applyBusy === 'confirm'}
-          resolving={applyBusy === 'resolve'}
-          onPrepare={prepare}
-          onConfirm={confirm}
-          onResolve={resolve}
-          refreshing={false}
-          onRefresh={() => {
-            void refreshHelperStatus()
-              .then(() => queryClient.invalidateQueries({ queryKey: rulesKeys.helper }))
-              .catch((error: unknown) => report(error, 'El helper no respondió.'));
-          }}
-          acknowledged={acknowledged}
-          onAcknowledge={setAcknowledged}
-        />
+        <div className={styles.gridHistory}>
+          <div className={styles.column}>
+            <ApplyTab
+              helper={
+                helper.data ?? {
+                  record: null,
+                  checks: [],
+                  correlation,
+                  applyReady: false,
+                  unresolved: 0,
+                }
+              }
+              revisions={revisionIds}
+              target={applyTarget === '' ? (revisionIds[0] ?? '') : applyTarget}
+              onSelectTarget={setApplyTarget}
+              unresolved={operations.data?.unresolved ?? []}
+              lastOperation={lastOperation}
+              confirmation={confirmation}
+              preparing={applyBusy === 'prepare'}
+              confirming={applyBusy === 'confirm'}
+              resolving={applyBusy === 'resolve'}
+              onPrepare={prepare}
+              onConfirm={confirm}
+              onResolve={resolve}
+              refreshing={false}
+              onRefresh={() => {
+                void refreshHelperStatus()
+                  .then(() => queryClient.invalidateQueries({ queryKey: rulesKeys.helper }))
+                  .catch((error: unknown) => report(error, 'El helper no respondió.'));
+              }}
+              acknowledged={acknowledged}
+              onAcknowledge={setAcknowledged}
+            />
+          </div>
+          <div className={styles.columnNarrow}>
+            <VerificationPanel />
+          </div>
+        </div>
       );
     }
     return (

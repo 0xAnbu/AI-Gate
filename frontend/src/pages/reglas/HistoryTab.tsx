@@ -1,7 +1,8 @@
 import { useState } from 'react';
 
-import type { ConnectivityEvidence, Operation, PendingRecovery } from '../../api/enforcement';
+import type { Operation, PendingRecovery } from '../../api/enforcement';
 import type { Diff, Revision } from '../../api/rules';
+import type { EvidenceEntry } from '../../api/verification';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
 import { Callout } from '../../components/ui/Callout/Callout';
@@ -10,6 +11,7 @@ import { rowCells } from '../../components/ui/DataTable/rowCells';
 import { Select } from '../../components/ui/Form/Select';
 import { Panel } from '../../components/ui/Panel/Panel';
 import { EmptyState } from '../../components/ui/States/States';
+import { currencyOf } from '../../presentation/verification';
 import styles from './ReglasPage.module.css';
 
 export interface HistoryTabProps {
@@ -23,7 +25,7 @@ export interface HistoryTabProps {
   readonly onCompare: (oldRef: string, newRef: string) => void;
   readonly onRestore: (revision: string) => void;
   readonly operations: readonly Operation[];
-  readonly evidences: readonly ConnectivityEvidence[];
+  readonly evidences: readonly EvidenceEntry[];
   readonly recoveries: readonly PendingRecovery[];
   /** `true` cuando el journal de recuperaciones existe pero no se pudo leer. */
   readonly recoveriesUnreadable: boolean;
@@ -308,17 +310,20 @@ export function HistoryTab({
             ) : (
               <DataTable
                 label="Evidencias de conectividad"
-                columns={['Momento', 'Efectiva', 'Veredictos', 'Vigencia']}
-                rows={evidences.map((evidence) =>
+                columns={['Momento', 'Evidencia', 'Efectiva', 'Veredictos', 'Vigencia']}
+                rows={evidences.map((item) =>
                   rowCells(
-                    evidence.createdAt,
-                    evidence.effectiveRevision ?? 'ninguna',
-                    evidence.verdicts
+                    item.evidence.createdAt,
+                    <code className={styles.code}>{item.evidence.id}</code>,
+                    item.evidence.effective?.revision ?? 'ninguna',
+                    item.evidence.verdicts
                       .filter((verdict) => verdict.kind !== 'external_control')
                       .map((verdict) => verdict.verdict)
                       .join(', ') || '—',
-                    <Badge tone={evidence.stable ? 'ok' : 'info'} dot={false}>
-                      {evidence.stable ? 'vigente' : 'histórica'}
+                    // La vigencia la juzga el servidor (`current`), nunca `stable`: una evidencia
+                    // histórica no se presenta como actual.
+                    <Badge tone={currencyOf(item.current).tone} dot={false}>
+                      {item.current ? 'vigente' : 'histórica'}
                     </Badge>,
                   ),
                 )}
