@@ -15,7 +15,13 @@ import {
   type Rule,
   type RuleInput,
 } from '../../api/rules';
-import { runSimulation, staleReasons, type Simulation } from '../../api/simulation';
+import {
+  modelBasis,
+  runSimulation,
+  staleReasons,
+  type RecomputeCause,
+  type Simulation,
+} from '../../api/simulation';
 import { RULES_TABS, paramForTab, tabFromParam } from '../../app/navigation';
 import { Button } from '../../components/ui/Button/Button';
 import { Callout } from '../../components/ui/Callout/Callout';
@@ -127,7 +133,9 @@ export function ReglasPage() {
 
   const [simSourceId, setSimSourceId] = useState<string | null>(null);
   const [simBase, setSimBase] = useState('head');
+  const [simUseModel, setSimUseModel] = useState(false);
   const [simulation, setSimulation] = useState<Simulation | null>(null);
+  const [simCause, setSimCause] = useState<RecomputeCause | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
   const [applyTarget, setApplyTarget] = useState('');
 
@@ -161,10 +169,27 @@ export function ReglasPage() {
           ? headDigest
           : (revisions.find((revision) => revision.id === simBase)?.digest ?? null),
     draftVersion: draft?.version ?? 0,
-    model: null,
+    model: modelBasis(simUseModel, simulation),
   };
   const stale = simulation === null ? [] : staleReasons(simulation, currentBasis);
   const counts = draft === null ? null : enabledCounts(draft.rules);
+
+  /**
+   * Recalcula la simulación. `cause` distingue la acción del operador del refresco explícito de un
+   * resultado obsoleto, y la vista lo publica en «Origen del resultado». Ninguna de las dos ocurre
+   * sola: no hay efecto que relance SIMULATE al cambiar fuente, base, borrador o modelo.
+   */
+  function runSim(cause: RecomputeCause): void {
+    setSimError(null);
+    void runSimulation(source?.id ?? null, simBase, simUseModel)
+      .then((result) => {
+        setSimulation(result);
+        setSimCause(cause);
+      })
+      .catch((error: unknown) =>
+        setSimError(error instanceof ApiError ? error.message : 'No se pudo simular el borrador.'),
+      );
+  }
 
   function refreshRules(): void {
     void queryClient.invalidateQueries({ queryKey: rulesKeys.draft });
@@ -370,18 +395,13 @@ export function ReglasPage() {
           effectiveRevision={correlation.effectiveRevision}
           simulation={simulation}
           stale={stale}
+          useModel={simUseModel}
+          onUseModel={setSimUseModel}
+          recomputed={simCause}
+          onRefresh={() => runSim('refresh')}
           running={false}
           error={simError}
-          onRun={() => {
-            setSimError(null);
-            void runSimulation(source?.id ?? null, simBase)
-              .then((result) => setSimulation(result))
-              .catch((error: unknown) =>
-                setSimError(
-                  error instanceof ApiError ? error.message : 'No se pudo simular el borrador.',
-                ),
-              );
-          }}
+          onRun={() => runSim('operator')}
         />
       );
     }

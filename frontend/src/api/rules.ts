@@ -173,9 +173,15 @@ export interface Validation {
   readonly warnings: readonly IssueOut[];
 }
 
-/** Validación de un conjunto de reglas sin tocar el almacén (`POST /rules/validate`). */
+/**
+ * Validación de un conjunto de reglas sin tocar el almacén (`POST /rules/validate`).
+ *
+ * El cuerpo pasa por `rulePayload`: el umbral ML viaja escalar, como lo exige el dominio. Enviarlo
+ * como lista (el `match` interno del editor) hacía que el servidor contestara `missing_threshold` y
+ * la vista mostrara avisos falsos sobre una regla que el almacén acepta tal cual.
+ */
 export async function validateRules(rules: readonly Rule[]): Promise<Validation> {
-  const raw = await postJson<ValidationOut>('/rules/validate', rules);
+  const raw = await postJson<ValidationOut>('/rules/validate', rules.map(rulePayload));
   return {
     ok: raw.ok,
     errors: Array.isArray(raw.errors) ? raw.errors : [],

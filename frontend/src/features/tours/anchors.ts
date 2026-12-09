@@ -288,6 +288,27 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
     state: 'always',
   },
   {
+    id: 'sim-impact-panel',
+    element: 'Panel «Impacto observado sobre los datos» (totales, cambios y ejemplos)',
+    view: 'reglas',
+    state: 'conditional',
+    when: 'hay un resultado de simulación del borrador',
+  },
+  {
+    id: 'sim-plan-panel',
+    element: 'Panel «Plan de enforcement» con los instalables, las excluidas y su motivo',
+    view: 'reglas',
+    state: 'conditional',
+    when: 'hay un resultado de simulación del borrador',
+  },
+  {
+    id: 'sim-plan-table',
+    element: 'Desplegable «Tabla selector → decisión → mecanismo → limitación»',
+    view: 'reglas',
+    state: 'conditional',
+    when: 'hay un resultado de simulación del borrador',
+  },
+  {
     id: 'apply-panel',
     element: 'Panel «Aplicación al namespace»',
     view: 'reglas',

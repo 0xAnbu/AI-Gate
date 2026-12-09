@@ -172,13 +172,25 @@ function planOf(raw: unknown): Plan | null {
   };
 }
 
-/** Ejecuta SIMULATE del borrador frente a una base. Es un cálculo: no muta nada. */
-export async function runSimulation(sourceId: string | null, base: string): Promise<Simulation> {
+/**
+ * Ejecuta SIMULATE del borrador frente a una base. Es un cálculo: no muta nada.
+ *
+ * El cuerpo lleva la identidad de la fuente y la revisión base que el operador tiene delante; el
+ * borrador no viaja porque SIMULATE siempre evalúa el vigente, y su versión vuelve en
+ * `key.candidate` — es contra esa huella contra la que después se decide si el resultado caducó
+ * (`staleReasons`). `use_model` es el estado declarado del modelo: sin él el motor no consulta el
+ * modelo E5 y `key.model` lo publica como ausente en vez de devolver scores en cero.
+ */
+export async function runSimulation(
+  sourceId: string | null,
+  base: string,
+  useModel = false,
+): Promise<Simulation> {
   const raw = await postJson<SimulationOut>('/simulation', {
     source_id: sourceId,
     base,
     manifest_agent: true,
-    use_model: false,
+    use_model: useModel,
   });
   const view: unknown = raw;
   const record = isRecord(view) ? view : {};
@@ -229,4 +241,38 @@ export function staleReasons(simulation: Simulation, current: SimulationBasis): 
   }
   if (simulation.key.model !== current.model) reasons.push('la configuración ML');
   return reasons;
+}
+
+/**
+ * Identidad del modelo que la configuración actual implica, comparable con `key.model`.
+ *
+ * `key.model` publica la ruta del bundle E5 cuando el motor lo usó, o `null` cuando no se pidió.
+ * Sin modelo declarado la identidad presente es `null`; con el modelo declarado es la ruta que el
+ * motor publicó al simular —o el marcador de «declarado sin resultado que lo confirme» si la última
+ * simulación no lo consultó—, así que apagar o encender el interruptor cambia la identidad y
+ * `staleReasons` marca el resultado como obsoleto en vez de presentarlo como vigente.
+ */
+export const MODEL_DECLARED = 'modelo E5 declarado, sin simular';
+
+export function modelBasis(useModel: boolean, simulation: Simulation | null): string | null {
+  if (!useModel) return null;
+  return simulation?.key.model ?? MODEL_DECLARED;
+}
+
+/**
+ * Qué ha provocado el resultado que se está viendo.
+ *
+ * `operator`: el operador pidió un cálculo nuevo con «Simular borrador».
+ * `refresh`: el operador refrescó explícitamente el resultado obsoleto con «Recalcular».
+ *
+ * No hay un tercer valor posible: SIMULATE no se relanza solo. Si un resultado caduca, la vista lo
+ * dice y espera; nunca lo sustituye por otro ni lo presenta como actual.
+ */
+export type RecomputeCause = 'operator' | 'refresh';
+
+/** Cómo se produjo el resultado, en palabras: la vista tiene que poder decir cuál de los dos fue. */
+export function causeLabel(cause: RecomputeCause | null): string {
+  if (cause === 'operator') return 'Acción del operador («Simular borrador»)';
+  if (cause === 'refresh') return 'Refresco explícito («Recalcular»)';
+  return 'Sin declarar';
 }

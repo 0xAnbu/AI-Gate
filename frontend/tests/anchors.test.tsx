@@ -101,6 +101,9 @@ const CONDITIONAL_VERIFIED = [
   'rule-editor-scope',
   'rule-editor-selectors',
   'rule-editor-submit',
+  'sim-impact-panel',
+  'sim-plan-panel',
+  'sim-plan-table',
 ] as const;
 
 /** 30 eventos: más de una página con PAGE_SIZE = 25, para que el paginador exista de verdad. */
@@ -221,6 +224,24 @@ describe('inventario de anclajes del shell', () => {
     );
     // Abrir el editor y provocar el 409 encadena varias lecturas; el plazo se declara aquí y los
     // asertos no cambian.
+  }, 20_000);
+
+  it('los anclajes condicionales de la simulación aparecen con un resultado delante', async () => {
+    const user = userEvent.setup();
+    stubApi();
+    renderApp(['/reglas?tab=Simulaci%C3%B3n']);
+    await screen.findByText('Simulación del borrador');
+    // Sin resultado no hay impacto ni plan que resaltar: los tres anclajes son del estado posterior
+    // a simular y no se publican antes.
+    expect(anchors('sim-impact-panel')).toHaveLength(0);
+    expect(anchors('sim-plan-panel')).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Simular borrador' }));
+    for (const id of ['sim-impact-panel', 'sim-plan-panel', 'sim-plan-table']) {
+      await waitFor(() => expect(anchors(id), `falta el anclaje «${id}»`).toHaveLength(1), {
+        timeout: 5000,
+      });
+    }
   }, 20_000);
 
   it('los anclajes condicionales declaran cuándo existen', () => {

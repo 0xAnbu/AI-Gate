@@ -1,4 +1,5 @@
-import type { Simulation } from '../../api/simulation';
+import type { RecomputeCause, Simulation } from '../../api/simulation';
+import { causeLabel } from '../../api/simulation';
 import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
@@ -7,6 +8,7 @@ import { DataTable } from '../../components/ui/DataTable/DataTable';
 import { rowCells } from '../../components/ui/DataTable/rowCells';
 import { Expander } from '../../components/ui/Expander/Expander';
 import { Select } from '../../components/ui/Form/Select';
+import { Toggle } from '../../components/ui/Form/Toggle';
 import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
 import { Panel } from '../../components/ui/Panel/Panel';
 import { SectionTitle } from '../../components/ui/SectionTitle/SectionTitle';
@@ -27,6 +29,13 @@ export interface SimulationTabProps {
   readonly simulation: Simulation | null;
   /** Motivos por los que el resultado ya no describe el estado actual (vacío = vigente). */
   readonly stale: readonly string[];
+  /** Estado declarado del modelo E5: viaja en la petición y cambia la identidad del cálculo. */
+  readonly useModel: boolean;
+  readonly onUseModel: (useModel: boolean) => void;
+  /** Qué produjo el resultado que se está viendo; `null` mientras no hay ninguno. */
+  readonly recomputed: RecomputeCause | null;
+  /** Refresco explícito de un resultado obsoleto: nunca ocurre solo. */
+  readonly onRefresh: () => void;
   readonly running: boolean;
   readonly error: string | null;
   readonly onRun: () => void;
@@ -39,6 +48,13 @@ export interface SimulationTabProps {
  * OBSOLETO cuando cambió la fuente, la revisión base, el borrador o la configuración ML: un
  * impacto medido sobre otros datos no se presenta como vigente. Sin datos, el plan sigue siendo
  * válido y se dice que no hay impacto empírico.
+ *
+ * Nada se recalcula solo: cuando el resultado caduca se dice qué cambió, se sigue mostrando el que
+ * hay —con su instante y sus huellas— y se ofrece «Recalcular» como refresco explícito. La fila
+ * «Origen» publica si el resultado vino de la acción del operador o de ese refresco.
+ *
+ * El modelo es un estado declarado, no un supuesto: sin `use_model` el motor no consulta el bundle
+ * E5 y la vista lo dice; no hay ceros que se puedan confundir con una medición.
  */
 export function SimulationTab({
   sources,
@@ -51,6 +67,10 @@ export function SimulationTab({
   effectiveRevision,
   simulation,
   stale,
+  useModel,
+  onUseModel,
+  recomputed,
+  onRefresh,
   running,
   error,
   onRun,
@@ -93,6 +113,18 @@ export function SimulationTab({
             Simular borrador
           </Button>
         </div>
+        {/*
+          El modelo es un conmutador declarado (`use_model` del baseline): cambiar de estado cambia
+          la identidad del cálculo, así que el resultado anterior queda obsoleto en vez de heredar
+          el estado nuevo sin decirlo.
+        */}
+        <Toggle
+          label="Usar el modelo E5 en la simulación"
+          checked={useModel}
+          onChange={onUseModel}
+          testId="sim-model"
+          help="Viaja como `use_model`. Sin él, el motor no consulta el bundle E5 y la simulación no publica scores: es un estado declarado, no un cero."
+        />
         {correlation.state === 'reconciled' && effectiveRevision !== null ? (
           <p className={styles.muted}>{`Revisión efectiva reconciliada: ${effectiveRevision}`}</p>
         ) : null}
@@ -113,9 +145,27 @@ export function SimulationTab({
         ) : (
           <>
             {stale.length === 0 ? null : (
-              <Callout tone="warn">
-                {`Resultado OBSOLETO: cambió ${stale.join(', ')}. Vuelve a simular.`}
-              </Callout>
+              <div data-testid="sim-stale">
+                <Callout tone="warn" role="alert">
+                  {`Resultado OBSOLETO: cambió ${stale.join(', ')}. Vuelve a simular.`}
+                </Callout>
+                {/*
+                  Nada se recalcula solo. El resultado viejo sigue a la vista, con su instante, y solo
+                  cambia si el operador pulsa «Recalcular» (refresco explícito) o vuelve a simular.
+                */}
+                <p className={styles.muted} data-testid="sim-no-auto">
+                  {`No se recalcula solo: lo que ves se calculó el ${simulation.at} y no describe el estado actual.`}
+                </p>
+                <Button
+                  variant="secondary"
+                  icon="refresh"
+                  onClick={onRefresh}
+                  disabled={running}
+                  testId="sim-refresh"
+                >
+                  Recalcular
+                </Button>
+              </div>
             )}
             <KeyValue
               testId="sim-summary"
@@ -136,9 +186,24 @@ export function SimulationTab({
                       ? '—'
                       : `v${simulation.key.candidate.version}`,
                 },
-                { label: 'Modelo ML', value: simulation.key.model ?? 'desactivado' },
+                {
+                  label: 'Modelo ML',
+                  value:
+                    simulation.key.model === null
+                      ? 'Sin modelo declarado: el motor no consultó el bundle E5'
+                      : `Declarado: ${simulation.key.model}`,
+                },
+                { label: 'Origen del resultado', value: causeLabel(recomputed) },
               ]}
             />
+            {simulation.key.model === null ? (
+              <div data-testid="sim-model-absent">
+                <Callout tone="info">
+                  Estado del modelo: sin modelo declarado. Esta simulación no ha usado el modelo E5,
+                  así que no publica scores ni ceros que puedan leerse como una medición.
+                </Callout>
+              </div>
+            ) : null}
           </>
         )}
       </Panel>
@@ -149,6 +214,7 @@ export function SimulationTab({
               title="Impacto observado sobre los datos"
               subtitle="Decisiones antes → después"
               testId="panel-sim-impact"
+              tourId="sim-impact-panel"
             >
               {simulation.impact === null ? (
                 <EmptyState title="Sin fuente de datos: el plan es válido pero no hay impacto empírico." />
@@ -224,6 +290,7 @@ export function SimulationTab({
               subtitle="Traducibilidad de la revisión completa (E7)"
               variant="side"
               testId="panel-side-plan"
+              tourId="sim-plan-panel"
             >
               {simulation.plan === null ? (
                 <EmptyState title="El plan no se pudo calcular para esta revisión." />
@@ -294,7 +361,11 @@ export function SimulationTab({
         </div>
       )}
       {simulation?.plan === null || simulation === null ? null : (
-        <Expander summary="Tabla selector → decisión → mecanismo → limitación" testId="plan-table">
+        <Expander
+          summary="Tabla selector → decisión → mecanismo → limitación"
+          testId="plan-table"
+          tourId="sim-plan-table"
+        >
           <DataTable
             label="Tabla selector → decisión → mecanismo → limitación"
             columns={['Selector', 'Decisión', 'Mecanismo', 'Limitación']}

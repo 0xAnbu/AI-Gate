@@ -146,7 +146,7 @@ describe('reconciliación pasos ejecutables + pendientes', () => {
     // tienen anclaje en el shell, así que deja de tener pasos pendientes. Se afirma en vez de
     // excluir a los cerrados de la comparación, que habría dado por bueno cualquier reparto nuevo.
     const owners = new Set(PENDING_STEPS.map((step) => step.owner));
-    for (const closed of ['T06', 'T07'] as const) expect(owners.has(closed)).toBe(false);
+    for (const closed of ['T06', 'T07', 'T09'] as const) expect(owners.has(closed)).toBe(false);
     // T08 no conserva ningún paso por falta de anclaje o de funcionalidad: sus doce pasos de
     // borrador y editor ya se ejecutan. Solo queda `r-conflict`, y por un motivo que no es un
     // hueco de este ticket: el aviso de conflicto solo existe después de un 409 real y el motor
@@ -155,8 +155,12 @@ describe('reconciliación pasos ejecutables + pendientes', () => {
     expect(PENDING_STEPS.filter((step) => step.owner === 'T08').map((step) => step.stepId)).toEqual(
       ['r-conflict'],
     );
+    // T09 cierra su ámbito entero: los cinco pasos de simulación (impacto, plan, tabla de
+    // traducibilidad y los dos del flujo) apuntan a anclajes que el shell publica y la
+    // funcionalidad está migrada, así que no deja ninguno en el inventario pendiente.
+    expect(PENDING_STEPS.filter((step) => step.owner === 'T09')).toEqual([]);
     expect([...owners].toSorted()).toEqual(
-      OWNERS.filter((owner) => owner !== 'T06' && owner !== 'T07').toSorted(),
+      OWNERS.filter((owner) => owner !== 'T06' && owner !== 'T07' && owner !== 'T09').toSorted(),
     );
   });
 });
@@ -252,12 +256,14 @@ describe('catálogo ejecutable', () => {
   });
 
   it('el catálogo no conoce anclajes que el shell no publique', () => {
-    // El inventario de anclajes no se toca desde el contenido: 40 exactos (los 29 de T04/T05, los
-    // dos que publica T06 en los controles que ancla —`source-use-model` y `events-time-filter`— y
-    // los nueve de T08: la tira de métricas de Reglas, la selección de regla con sus dos acciones y
-    // el editor con sus cuatro anclajes). El diálogo de conflicto no se publica: el aviso solo
-    // existe tras un 409 real y un paso no puede provocarlo, así que su paso sigue pendiente.
-    expect(TOUR_ANCHORS).toHaveLength(40);
+    // El inventario de anclajes no se toca desde el contenido: 43 exactos (los 29 de T04/T05, los
+    // dos que publica T06 en los controles que ancla —`source-use-model` y `events-time-filter`—,
+    // los nueve de T08 —la tira de métricas de Reglas, la selección de regla con sus dos acciones
+    // y el editor con sus cuatro anclajes— y los tres de T09: el panel de impacto, el del plan y
+    // la tabla de traducibilidad de la simulación). El diálogo de conflicto no se publica: el
+    // aviso solo existe tras un 409 real y un paso no puede provocarlo, así que su paso sigue
+    // pendiente.
+    expect(TOUR_ANCHORS).toHaveLength(43);
     for (const { step } of CATALOG_STEPS) {
       if (step.target === null) continue;
       expect(TOUR_ANCHORS.some((anchor) => anchor.id === step.target)).toBe(true);
