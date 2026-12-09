@@ -942,31 +942,32 @@ function scenarios(api) {
           saved.revision.id !== monitor.key.ref.ref,
           'se guardó una revisión nueva para mover el digest',
         );
-        await page.click('[data-testid="rp-start"]');
-        // El aviso de obsolescencia y lo que hay pintado en ese mismo instante se leen en la misma
-        // tarea del navegador: el aviso se retira en cuanto el cálculo se rehace contra la revisión
-        // vigente (T06, MEDIUM-1), así que una lectura posterior ya no ve el estado que se prueba.
-        const atStale = await page.evaluate(async () => {
+        // Un `MutationObserver` instalado antes de reproducir registra el **primer** instante en que
+        // el panel pinta el aviso: con la recuperación rápida el aviso vive milisegundos, así que
+        // muestrear el DOM lo perdería (y un muestreo perdido no puede pasar por «sin aviso»).
+        await page.evaluate(() => {
           const panel = document.querySelector('[data-panel="panel-events-replay"]');
-          if (panel === null) return null;
-          const deadline = Date.now() + 30000;
-          while (Date.now() < deadline) {
+          const state = { seen: false, tablesAtAlert: -1, rowsAtAlert: -1, text: '' };
+          globalThis.__t07Stale = state;
+          if (panel === null) return;
+          new MutationObserver(() => {
+            if (state.seen) return;
             const alerts = panel.querySelectorAll('[role="alert"]');
-            if (alerts.length > 0) {
-              return {
-                alerts: alerts.length,
-                tables: panel.querySelectorAll('table').length,
-                rows: panel.querySelectorAll('tbody tr').length,
-                text: (alerts[0].textContent ?? '').replace(/\s+/g, ' ').trim(),
-              };
-            }
-            await new Promise((resolve) => setTimeout(resolve, 40));
-          }
-          return { alerts: 0, tables: panel.querySelectorAll('table').length, rows: -1, text: '' };
+            if (alerts.length === 0) return;
+            state.seen = true;
+            state.tablesAtAlert = panel.querySelectorAll('table').length;
+            state.rowsAtAlert = panel.querySelectorAll('tbody tr').length;
+            state.text = (alerts[0].textContent ?? '').replace(/\s+/g, ' ').trim();
+          }).observe(panel, { childList: true, subtree: true, characterData: true });
         });
+        await page.click('[data-testid="rp-start"]');
+        await page
+          .waitForFunction(() => globalThis.__t07Stale?.seen === true, null, { timeout: 30000 })
+          .catch(() => undefined);
+        const atStale = await page.evaluate(() => globalThis.__t07Stale);
         check(
           checks,
-          atStale !== null && atStale.text.includes('stale'),
+          atStale !== null && atStale.seen && atStale.text.includes('stale'),
           'el servidor contesta `stale`',
           JSON.stringify(atStale),
         );
@@ -974,15 +975,47 @@ function scenarios(api) {
         // presentado como si fuera el vigente.
         check(
           checks,
-          atStale !== null && atStale.alerts > 0 && atStale.tables === 0,
+          atStale !== null && atStale.seen && atStale.tablesAtAlert === 0,
           'el aviso de obsolescencia no convive con un fotograma pintado',
           JSON.stringify(atStale),
         );
-        // La retirada del aviso cuando el cálculo se rehace contra la revisión vigente es
-        // comportamiento de T06 (`TrafficPage` invalida MONITOR al cambiar el digest) y allí está
-        // cubierta (`tests/sources.test.tsx`: «un cambio de revisión fuera de la consola se declara,
-        // y el aviso desaparece al recalcular»). Aquí se comprueba lo de este ámbito: el código
-        // `stale` visible y ningún fotograma de otro cálculo presentado como vigente.
+        // Y el aviso **se retira**: la vista relee la identidad, MONITOR se rehace contra la revisión
+        // nueva y el fotograma se vuelve a pedir con ese cálculo, así que el panel sale del aviso y
+        // pinta el fotograma vigente. Sin esta cadena el panel se quedaba clavado en
+        // «reproduciendo · 0.0 s de 0.0 s» con un `stale` permanente (HIGH de la re-revisión de T07):
+        // por eso el límite es un fallo, no un aviso.
+        const clearedAt = Date.now();
+        await page
+          .waitForFunction(
+            () =>
+              document.querySelectorAll('[data-panel="panel-events-replay"] [role="alert"]')
+                .length === 0,
+            null,
+            { timeout: 20000 },
+          )
+          .catch(() => undefined);
+        const recoveryMs = Date.now() - clearedAt;
+        check(
+          checks,
+          recoveryMs <= 15000,
+          'el aviso de obsolescencia se retira al rehacer el cálculo (≤ 15 s)',
+          `${recoveryMs} ms`,
+        );
+        const recoveredRows = await replayRows(page);
+        const recoveredSummary = await page.locator('[data-testid="replay-summary"]').textContent();
+        check(
+          checks,
+          recoveredRows.length > 0,
+          'el panel pinta el fotograma del cálculo vigente',
+          `${recoveredRows.length} filas`,
+        );
+        check(
+          checks,
+          /de [1-9][0-9]*\.[0-9] s/.test(recoveredSummary ?? ''),
+          'la duración del fotograma es la del cálculo vigente, no 0.0 s',
+          recoveredSummary ?? '',
+        );
+        facts.stale_recovery_ms = recoveryMs;
         states.stale = ['stale'];
         facts.states = states;
         facts.stale_digest = { before: monitor.key.ref.digest, after: saved.revision.digest };
@@ -1133,6 +1166,8 @@ async function main() {
     detail_event_id: facts.detail?.event_id ?? null,
     replay: facts.replay ?? null,
     states: facts.states ?? null,
+    stale_recovery_ms: facts.stale_recovery_ms ?? null,
+    replay_request_budget: facts.replay_request_budget ?? null,
     problems,
   };
   writeFileSync(path.join(evidence, 'trafico-report.json'), `${JSON.stringify(report, null, 2)}\n`);

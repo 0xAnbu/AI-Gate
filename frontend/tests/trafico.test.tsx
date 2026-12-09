@@ -12,6 +12,7 @@ import {
   MONITOR_NO_MODEL,
   MONITOR_VARIED,
   REPLAY_DONE,
+  REVISIONS,
   SOURCES,
   VARIED_DECISIONS,
   jsonResponse,
@@ -1023,4 +1024,124 @@ describe('replay e invariantes (F10)', () => {
     ).toEqual([]);
     expect(requestedPaths().some((path) => path.includes('/traffic/replay'))).toBe(true);
   });
+});
+
+/**
+ * Obsolescencia del fotograma: el panel no puede quedarse clavado en el aviso.
+ *
+ * El `stale` del servidor significa que el cálculo del que salió el fotograma ya no es el vigente;
+ * la vista relee entonces la identidad, MONITOR se rehace y el fotograma se vuelve a pedir con el
+ * digest nuevo. Sin esa cadena, el aviso se queda para siempre aunque el cálculo sea rehacible
+ * (era el defecto HIGH de la re-revisión de T07).
+ */
+describe('replay · recuperación del aviso `stale`', () => {
+  const OLD = 'bbbb1111bbbb1111';
+  const NEW = 'aaaa0000aaaa0000';
+
+  /**
+   * Fotograma que solo sirve si el cálculo que lo pide es el vigente.
+   *
+   * `save()` models a revision guardada **fuera** de la consola: a partir de ahí el listado publica
+   * el digest nuevo (`revisionAdvances`) y el motor, al volver a calcular, lo hace contra ella
+   * (`serverRecalculates`). Con el cálculo viejo el servidor contesta `stale` al fotograma.
+   */
+  function staleScenario(state: { revisionAdvances: boolean; serverRecalculates: boolean }) {
+    const counter = { revisions: 0, monitors: 0, replays: 0 };
+    let saved = false;
+    let monitorsAfterSave = 0;
+    const headDigest = (): string => (state.revisionAdvances && saved ? NEW : OLD);
+    const calculatedDigest = (): string =>
+      state.serverRecalculates && saved && monitorsAfterSave >= 1 ? NEW : OLD;
+    stubApi({
+      '/api/v1/revisions': {
+        respond: () => {
+          counter.revisions += 1;
+          return jsonResponse(
+            REVISIONS.map((revision) =>
+              revision.is_head ? { ...revision, digest: headDigest() } : revision,
+            ),
+          );
+        },
+      },
+      '/api/v1/traffic/monitor': {
+        respond: () => {
+          counter.monitors += 1;
+          if (saved) monitorsAfterSave += 1;
+          return jsonResponse({
+            ...MONITOR,
+            key: {
+              source: MONITOR.key.source,
+              ref: { ref: 'r0002', digest: calculatedDigest() },
+            },
+          });
+        },
+      },
+      '/api/v1/traffic/replay': {
+        respond: () => {
+          counter.replays += 1;
+          // El fotograma del cálculo vigente trae los flujos revelados que el servidor decidió.
+          return calculatedDigest() === NEW
+            ? jsonResponse({ ...REPLAY_DONE, key: MONITOR.key })
+            : jsonResponse({ error: { code: 'stale', message: 'cálculo anterior' } }, 409);
+        },
+      },
+    });
+    return { counter, save: () => (saved = true) };
+  }
+
+  /** El panel del replay (`Panel` publica su nombre en `data-panel`). */
+  const replayPanel = (): HTMLElement =>
+    document.querySelector('[data-panel="panel-events-replay"]') as HTMLElement;
+
+  it('relee la identidad una vez, se recalcula y el aviso desaparece', async () => {
+    const scenario = staleScenario({ revisionAdvances: true, serverRecalculates: true });
+    const user = userEvent.setup();
+    renderApp(['/']);
+    await screen.findByTestId('replay-summary');
+    await waitFor(() => expect(scenario.counter.monitors).toBe(1));
+    const mountRevisions = scenario.counter.revisions;
+
+    // Se guarda una revisión fuera de la consola y el operador reproduce el histórico.
+    scenario.save();
+    await user.click(screen.getByTestId('rp-start'));
+    expect(await within(replayPanel()).findByRole('alert')).toHaveTextContent('stale');
+
+    // El aviso dispara **una** relectura de la identidad; de ahí sale el digest nuevo, MONITOR se
+    // rehace contra él y el fotograma se vuelve a pedir con ese cálculo: el aviso se retira y el
+    // panel pinta el fotograma recalculado.
+    await waitFor(() => expect(within(replayPanel()).queryByRole('alert')).toBeNull(), {
+      timeout: 10000,
+    });
+    // Una relectura por el aviso, más la que la vista hace tras cada cálculo (T06): ni una más.
+    expect(scenario.counter.revisions - mountRevisions).toBeLessThanOrEqual(2);
+    // Y los fotogramas se vuelven a pedir: el panel sale del error y sigue reproduciendo con el
+    // cálculo vigente (el fotograma recalculado se comprueba en el arnés de navegador, con el
+    // motor real).
+    expect(scenario.counter.replays).toBeGreaterThan(1);
+  }, 40000);
+
+  it('un `stale` que no cambia la identidad no vuelve a releerla: sin bucle', async () => {
+    // Ni el listado ni el cálculo cambian: el `stale` no tiene nada que recuperar.
+    const scenario = staleScenario({ revisionAdvances: false, serverRecalculates: false });
+    const user = userEvent.setup();
+    renderApp(['/']);
+    await screen.findByTestId('replay-summary');
+    await waitFor(() => expect(scenario.counter.monitors).toBe(1));
+    const mountRevisions = scenario.counter.revisions;
+    const mountMonitors = scenario.counter.monitors;
+
+    scenario.save();
+    await user.click(screen.getByTestId('rp-start'));
+    await within(replayPanel()).findByRole('alert');
+    await waitFor(() => expect(scenario.counter.monitors).toBe(mountMonitors), {
+      timeout: 10000,
+    });
+
+    // La cadena se asienta: una sola relectura de la identidad, ni una por fotograma ni por
+    // segundo de reproducción.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(scenario.counter.revisions - mountRevisions).toBeLessThanOrEqual(1);
+    expect(scenario.counter.monitors).toBe(mountMonitors);
+    expect(within(replayPanel()).getByRole('alert')).toHaveTextContent('stale');
+  }, 40000);
 });

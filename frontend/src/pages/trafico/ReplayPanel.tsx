@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import type { MonitorSelection, SeenIdentity } from '../../api/traffic';
 import { Badge } from '../../components/ui/Badge/Badge';
@@ -16,6 +16,14 @@ import { decisionRowCells } from './decisionRow';
 import styles from './TraficoPage.module.css';
 
 export interface ReplayPanelProps {
+  /**
+   * El servidor contestó `stale` al fotograma: el cálculo del que salió ya no es el vigente.
+   *
+   * Se avisa **una vez por instancia de error** (no en cada fotograma) para que la vista relea la
+   * identidad vigente y el panel se recalcule contra la revisión nueva; si no, el aviso de
+   * obsolescencia se queda clavado aunque el cálculo se pueda rehacer.
+   */
+  readonly onStale: () => void;
   /** Fuente cargada: el replay solo la presenta, nunca la aplica. */
   readonly sourceLabel: string;
   /** Selección vigente de la consola: con ella se pide el fotograma al servidor. */
@@ -39,12 +47,26 @@ export interface ReplayPanelProps {
  * `offset` acumulado y la velocidad— que se muestrea cada segundo, como el `run_every=1.0` del
  * baseline. Alimenta MONITOR y nunca APPLY: ningún botón envía una petición de escritura.
  */
-export function ReplayPanel({ sourceLabel, selection, total, seen }: ReplayPanelProps) {
+export function ReplayPanel({ sourceLabel, selection, total, seen, onStale }: ReplayPanelProps) {
   const replayClock = useReplay({ sourceKey: selection?.sourceId ?? null });
   const { playing, position, speed, speedLabel } = replayClock;
   const replay = useReplayFrame(selection, position, speed, seen);
   const frame = replay.data ?? null;
   const finished = frame?.done === true;
+
+  // Un `stale` se avisa **una vez por identidad de cálculo**: la clave es la del cálculo que se
+  // está pidiendo, no el fotograma. Sin esta guarda, cada fotograma nuevo vuelve a entrar en error
+  // y volvería a invalidar la identidad del cálculo en cada segundo de reproducción.
+  const staleKey =
+    replay.isError && codeOf(replay.error) === 'stale'
+      ? `${seen?.sourceFingerprint ?? ''}|${seen?.refDigest ?? ''}`
+      : null;
+  const reportedStale = useRef<string | null>(null);
+  useEffect(() => {
+    if (staleKey === null || reportedStale.current === staleKey) return;
+    reportedStale.current = staleKey;
+    onStale();
+  }, [staleKey, onStale]);
 
   // El fotograma servido marca el final: el reloj se detiene en la duración de la fuente.
   const finish = replayClock.finish;

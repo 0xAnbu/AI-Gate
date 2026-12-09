@@ -35,8 +35,12 @@ export const trafficKeys = {
       selection?.manifestAgent ?? false,
       selection?.useModel ?? false,
     ] as const,
-  /** Evidencia de clasificación de un evento, por selección y evento. */
-  evidence: (selection: MonitorSelection | null, eventId: string | null) =>
+  /** Evidencia de clasificación de un evento, por selección, evento e identidad del cálculo. */
+  evidence: (
+    selection: MonitorSelection | null,
+    eventId: string | null,
+    seen: SeenIdentity | null = null,
+  ) =>
     [
       'traffic',
       'evidence',
@@ -44,16 +48,32 @@ export const trafficKeys = {
       selection?.ref ?? '',
       selection?.manifestAgent ?? false,
       selection?.useModel ?? false,
+      seen?.sourceFingerprint ?? '',
+      seen?.refDigest ?? '',
       eventId ?? '',
     ] as const,
-  /** Fotograma del replay: una entrada por instante del reloj de reproducción. */
-  replay: (selection: MonitorSelection | null, position: number, speed: number) =>
+  /**
+   * Fotograma del replay: una entrada por instante del reloj **y** por identidad del cálculo.
+   *
+   * La identidad (`seen`) entra en la clave porque cambia lo que el servidor puede contestar: con
+   * el digest viejo contesta `stale`. Sin ella, un fotograma en error seguiría sirviendo su error
+   * aunque MONITOR ya hubiera recalculado contra la revisión nueva, y el panel se quedaría clavado
+   * en el aviso de obsolescencia.
+   */
+  replay: (
+    selection: MonitorSelection | null,
+    position: number,
+    speed: number,
+    seen: SeenIdentity | null = null,
+  ) =>
     [
       'traffic',
       'replay',
       selection?.sourceId ?? '',
       selection?.ref ?? '',
       selection?.manifestAgent ?? false,
+      seen?.sourceFingerprint ?? '',
+      seen?.refDigest ?? '',
       position,
       speed,
     ] as const,
@@ -91,7 +111,7 @@ export function useMonitor(selection: MonitorSelection | null) {
  * el fotograma anterior mientras llega el siguiente (`placeholderData`) para que la tabla no
  * parpadee entre segundos, y solo se pide con una fuente seleccionada.
  *
- * `seen` viaja con la petición pero **no** entra en la clave: no cambia lo que se recibe, cambia
+ * `seen` viaja con la petición y entra en la clave: cambia lo que el servidor acepta responder, y
  * lo que el servidor acepta responder. Si la fuente o la revisión cambiaron desde el cálculo, el
  * servidor contesta `stale` y la vista lo dice en vez de pintar un fotograma de otros datos.
  */
@@ -102,7 +122,7 @@ export function useReplayFrame(
   seen: SeenIdentity | null = null,
 ) {
   return useQuery<ReplayFrame>({
-    queryKey: trafficKeys.replay(selection, position, speed),
+    queryKey: trafficKeys.replay(selection, position, speed, seen),
     queryFn: () => fetchReplayFrame(selection as MonitorSelection, position, speed, seen),
     enabled: selection !== null,
     retry: false,
@@ -123,7 +143,7 @@ export function useEvidence(
   seen: SeenIdentity | null = null,
 ) {
   return useQuery<EventEvidence>({
-    queryKey: trafficKeys.evidence(selection, eventId),
+    queryKey: trafficKeys.evidence(selection, eventId, seen),
     queryFn: () => fetchEvidence(selection as MonitorSelection, eventId as string, seen),
     enabled: selection !== null && eventId !== null,
     retry: false,

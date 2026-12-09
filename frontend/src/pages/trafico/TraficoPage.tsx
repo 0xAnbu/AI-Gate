@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { Button } from '../../components/ui/Button/Button';
@@ -190,6 +190,16 @@ export function TraficoPage() {
     if (staleDigest === null) return;
     void queryClient.invalidateQueries({ queryKey: trafficKeys.monitorRoot });
   }, [queryClient, staleDigest]);
+
+  /**
+   * Un `stale` del fotograma significa que el cálculo del que salió ya no es el vigente: se relee el
+   * listado de revisiones, de ahí sale el digest nuevo, MONITOR se invalida y el `seen` del panel
+   * cambia —con él la clave del fotograma—, así que el panel se recalcula contra la revisión nueva
+   * en vez de quedarse con el aviso. Lo pide el panel **una vez por error**, no en cada fotograma.
+   */
+  const recoverFromStale = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: rulesKeys.revisions });
+  }, [queryClient]);
 
   const chips = (
     <>
@@ -392,6 +402,7 @@ export function TraficoPage() {
           selection={selection}
           total={decisions.length}
           seen={seen}
+          onStale={recoverFromStale}
         />
       )}
       {execution.data === undefined ? (
