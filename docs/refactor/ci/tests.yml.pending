@@ -168,6 +168,12 @@ jobs:
       # Las suites sensibles a temporizadores ya llevan su límite por prueba en `vite.config.ts`;
       # aquí se acota además el paralelismo para que la carga del runner no se confunda con un
       # fallo del producto (DEFERRED.md: flakes de temporizador bajo 30+ workers).
+      # Estado local de la demo (var/ no se versiona): el fixture de tests/fixtures/demo/ deja el
+      # almacén demo y la bandeja de cargas que necesitan las pruebas de integración y los arneses.
+      # No sobrescribe un estado ya preparado.
+      - name: Seed demo state (versioned fixture)
+        run: python scripts/seed_demo_state.py
+
       - name: Frontend tests (vitest)
         working-directory: frontend
         run: npm test -- --maxWorkers=2
@@ -293,6 +299,12 @@ jobs:
         run: |
           python -m pip install -r requirements-dev.txt
           python -m pip install -e .
+
+      # Estado local de la demo (var/ no se versiona): el fixture de tests/fixtures/demo/ deja el
+      # almacén demo y la bandeja de cargas que necesitan las pruebas de integración y los arneses.
+      # No sobrescribe un estado ya preparado.
+      - name: Seed demo state (versioned fixture)
+        run: python scripts/seed_demo_state.py
 
       - name: Build console artifact
         working-directory: frontend

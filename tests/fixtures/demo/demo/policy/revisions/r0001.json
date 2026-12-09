@@ -1,0 +1,26 @@
+{
+  "created_at": "2026-12-08T18:14:46Z",
+  "digest": "3c216ee2dd3ab5a2",
+  "enabled": 1,
+  "id": "r0001",
+  "message": "E9: línea base de la demo pública",
+  "parent": null,
+  "restored_from": null,
+  "rules": [
+    {
+      "action": "ALLOW",
+      "enabled": true,
+      "id": "wl-demo-api",
+      "kind": "whitelist",
+      "match": {
+        "domain": [
+          "demo-api.lab.invalid"
+        ]
+      },
+      "priority": 100,
+      "reason": "endpoint de demo permitido por nombre exacto",
+      "scope": "agent:lab-demo"
+    }
+  ],
+  "seq": 1
+}

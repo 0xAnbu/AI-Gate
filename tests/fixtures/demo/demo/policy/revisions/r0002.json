@@ -1,0 +1,40 @@
+{
+  "created_at": "2026-12-08T18:14:46Z",
+  "digest": "d61cd88c652bd1a4",
+  "enabled": 2,
+  "id": "r0002",
+  "message": "E9: bloqueo del endpoint de prueba",
+  "parent": "r0001",
+  "restored_from": null,
+  "rules": [
+    {
+      "action": "BLOCK",
+      "enabled": true,
+      "id": "blk-demo-blocked",
+      "kind": "blacklist",
+      "match": {
+        "domain": [
+          "demo-blocked.lab.invalid"
+        ]
+      },
+      "priority": 100,
+      "reason": "endpoint de prueba bloqueado por nombre exacto",
+      "scope": "agent:lab-demo"
+    },
+    {
+      "action": "ALLOW",
+      "enabled": true,
+      "id": "wl-demo-api",
+      "kind": "whitelist",
+      "match": {
+        "domain": [
+          "demo-api.lab.invalid"
+        ]
+      },
+      "priority": 100,
+      "reason": "endpoint de demo permitido por nombre exacto",
+      "scope": "agent:lab-demo"
+    }
+  ],
+  "seq": 2
+}

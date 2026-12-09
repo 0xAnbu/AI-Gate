@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,6 +58,12 @@ export async function startApi(entry?: string): Promise<ApiServer> {
   const stateDir = mkdtempSync(path.join(os.tmpdir(), 'aigate-t06-'));
   mkdirSync(path.join(stateDir, 'console'), { recursive: true });
   mkdirSync(path.join(stateDir, 'run'), { recursive: true });
+  if (!existsSync(DEMO_STORE)) {
+    throw new Error(
+      `falta el almacén demo en ${DEMO_STORE}: ejecuta \`python scripts/seed_demo_state.py\` ` +
+        '(fixture versionado) o `python scripts/e9_demo.py prepare` (demo real con zeek)',
+    );
+  }
   cpSync(DEMO_STORE, path.join(stateDir, 'policy'), { recursive: true });
 
   const base = `http://127.0.0.1:${port}`;

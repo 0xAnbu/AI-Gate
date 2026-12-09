@@ -147,7 +147,10 @@ export function buildIfNeeded() {
  */
 export function prepareState(stateDir) {
   if (!existsSync(DEMO_STORE)) {
-    throw new Error(`falta la demo pública en ${DEMO_STORE} (python scripts/e9_demo.py prepare)`);
+    throw new Error(
+      `falta el almacén demo en ${DEMO_STORE}: ejecuta \`python scripts/seed_demo_state.py\` ` +
+        '(fixture versionado) o `python scripts/e9_demo.py prepare` (demo real con zeek)',
+    );
   }
   if (!existsSync(path.join(DIST, 'index.html'))) {
     throw new Error(`falta el artefacto compilado en ${DIST}`);
