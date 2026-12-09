@@ -1,0 +1,356 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+
+import { UPLOAD_CODES } from '../src/api/upload';
+import {
+  DECISIONS,
+  MONITOR,
+  REPLAY,
+  REVISIONS,
+  SOURCES,
+  jsonResponse,
+  pendingResponse,
+  renderApp,
+  stubApi,
+} from './support';
+
+/**
+ * Fuentes: descubrimiento, selección validada, carga con sus límites y deduplicación, identidad
+ * del cálculo y vigencia de la caché (F02, F03, F04 sin modelo, F38).
+ *
+ * Las peticiones se leen del `fetch` sustituido: se comprueba **qué se pidió** y **con qué
+ * selección**, no solo lo que quedó pintado.
+ */
+
+const SECOND_SOURCE = {
+  id: 'fixture:events-port.json',
+  kind: 'fixture',
+  label: 'Fixture sintético · events-port.json',
+  detail: 'FIXTURE público, no captura',
+};
+
+const TWO_SOURCES = [...SOURCES, SECOND_SOURCE];
+
+/** Cuerpos JSON de las escrituras observadas, por ruta. */
+function bodiesOf(pathname: string): unknown[] {
+  return vi
+    .mocked(fetch)
+    .mock.calls.filter(([url]) => new URL(String(url), 'http://127.0.0.1').pathname === pathname)
+    .map(([, init]) => {
+      const body = init?.body;
+      return typeof body === 'string' ? JSON.parse(body) : body;
+    });
+}
+
+function monitorSelection(): { source_id: string; ref: string; use_model: boolean }[] {
+  return bodiesOf('/api/v1/traffic/monitor') as {
+    source_id: string;
+    ref: string;
+    use_model: boolean;
+  }[];
+}
+
+/** El fichero que viajó en el multipart, si hubo carga. */
+function uploadedFile(): File | null {
+  const call = vi
+    .mocked(fetch)
+    .mock.calls.find(
+      ([url]) => new URL(String(url), 'http://127.0.0.1').pathname === '/api/v1/sources/upload',
+    );
+  const body = call?.[1]?.body;
+  if (!(body instanceof FormData)) return null;
+  const file = body.get('file');
+  return file instanceof File ? file : null;
+}
+
+describe('selección de fuente', () => {
+  it('fija la fuente elegida en la URL y evalúa MONITOR con esa fuente', async () => {
+    const user = userEvent.setup();
+    stubApi({ '/api/v1/sources': { body: TWO_SOURCES } });
+    const { router } = renderApp(['/']);
+
+    const select = await screen.findByLabelText('Fuente de tráfico');
+    await waitFor(() => expect(select).toHaveValue(SOURCES[0]?.id));
+
+    await user.selectOptions(select, SECOND_SOURCE.id);
+
+    // La selección se refleja en la URL: recargar mantiene la misma fuente.
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(`?fuente=${encodeURIComponent(SECOND_SOURCE.id)}`),
+    );
+    // Y la petición de MONITOR viaja con la fuente publicada, no con un índice ni una ruta.
+    await waitFor(() =>
+      expect(monitorSelection().map((body) => body.source_id)).toContain(SECOND_SOURCE.id),
+    );
+  });
+
+  it('una fuente pedida en la URL se usa tal cual (y se valida contra la lista)', async () => {
+    stubApi({ '/api/v1/sources': { body: TWO_SOURCES } });
+    renderApp([`/?fuente=${encodeURIComponent(SECOND_SOURCE.id)}`]);
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Fuente de tráfico')).toHaveValue(SECOND_SOURCE.id),
+    );
+    await waitFor(() =>
+      expect(monitorSelection().map((body) => body.source_id)).toEqual([SECOND_SOURCE.id]),
+    );
+  });
+
+  it('declara la selección que el servidor ya no publica y no la usa', async () => {
+    stubApi();
+    renderApp(['/?fuente=fixture:desaparecida.json']);
+
+    const panel = document.querySelector('[data-panel="panel-side-source"]');
+    await waitFor(() =>
+      expect(panel).toHaveTextContent('La fuente «fixture:desaparecida.json» ya no está'),
+    );
+    expect(panel).toHaveTextContent('source_unavailable');
+    // Se evalúa la fuente por defecto: el id inválido no llega a MONITOR.
+    await waitFor(() => expect(monitorSelection().length).toBeGreaterThan(0));
+    expect(monitorSelection().map((body) => body.source_id)).not.toContain(
+      'fixture:desaparecida.json',
+    );
+    expect(screen.getByLabelText('Fuente de tráfico')).toHaveValue(SOURCES[0]?.id);
+  });
+});
+
+describe('carga de eventos', () => {
+  async function dropFile(name: string, bytes: number): Promise<void> {
+    const input = await screen.findByTestId('upload-events');
+    const file = new File([new Uint8Array(bytes)], name, { type: 'application/json' });
+    await userEvent.upload(input, file, { applyAccept: false });
+  }
+
+  it('rechaza un fichero que supera el límite sin enviarlo', async () => {
+    stubApi();
+    renderApp(['/']);
+    await screen.findByTestId('upload-dropzone');
+
+    await dropFile('enorme.json', 5 * 1024 * 1024 + 1);
+
+    const notice = await screen.findByTestId('upload-notice');
+    expect(notice).toHaveAttribute('data-code', UPLOAD_CODES.tooLarge);
+    expect(notice).toHaveTextContent('supera 5 MiB');
+    expect(uploadedFile()).toBeNull();
+  });
+
+  it('rechaza un tipo que no es de eventos, con su código', async () => {
+    stubApi();
+    renderApp(['/']);
+    await screen.findByTestId('upload-dropzone');
+
+    await dropFile('eventos.exe', 1024);
+
+    const notice = await screen.findByTestId('upload-notice');
+    expect(notice).toHaveAttribute('data-code', UPLOAD_CODES.unsupportedType);
+    expect(notice).toHaveTextContent('.json, .jsonl, .yaml, .yml');
+    expect(uploadedFile()).toBeNull();
+  });
+
+  it('carga con un nombre hostil: saneado al enviar, etiqueta del servidor al mostrar', async () => {
+    const created = {
+      id: 'upload:0123456789abcdef.json',
+      kind: 'upload',
+      label: 'Fichero cargado · 0123456789abcdef.json',
+      detail: 'eventos E6 subidos',
+    };
+    // Antes de la carga la lista no contiene la fuente; después sí: así la consola distingue
+    // «creada» de «reutilizada» por identidad y no por un cálculo propio.
+    let uploads = 0;
+    stubApi({
+      '/api/v1/sources/upload': {
+        respond: () => {
+          uploads += 1;
+          return jsonResponse(created);
+        },
+      },
+      '/api/v1/sources': {
+        respond: () => jsonResponse(uploads === 0 ? SOURCES : [...SOURCES, created]),
+      },
+    });
+    renderApp(['/']);
+    await screen.findByTestId('upload-dropzone');
+
+    await dropFile('../../etc/passwd.json', 2048);
+
+    // Lo que viaja es el último segmento: ni rutas ni caracteres de control.
+    await waitFor(() => expect(uploadedFile()).not.toBeNull());
+    expect(uploadedFile()?.name).toBe('passwd.json');
+
+    const notice = await screen.findByTestId('upload-notice');
+    expect(notice).toHaveAttribute('data-code', 'source_created');
+    expect(notice).toHaveTextContent(created.id);
+    // La consola muestra la etiqueta del servidor, nunca el nombre que eligió el operador.
+    expect(document.body.textContent).not.toContain('passwd.json');
+    expect(await screen.findByLabelText('Fuente de tráfico')).toHaveValue(created.id);
+  });
+
+  it('subir dos veces el mismo contenido no crea una segunda fuente y lo dice', async () => {
+    const created = {
+      id: 'upload:0123456789abcdef.json',
+      kind: 'upload',
+      label: 'Fichero cargado · 0123456789abcdef.json',
+      detail: 'eventos E6 subidos',
+    };
+    // La lista ya contiene la fuente: el servidor nombra por sha256, así que devuelve la misma.
+    stubApi({
+      '/api/v1/sources': { body: [...SOURCES, created] },
+      '/api/v1/sources/upload': { body: created },
+    });
+    renderApp(['/']);
+    await screen.findByTestId('upload-dropzone');
+
+    await dropFile('eventos.json', 2048);
+
+    const notice = await screen.findByTestId('upload-notice');
+    expect(notice).toHaveAttribute('data-code', 'source_duplicate');
+    expect(notice).toHaveTextContent('misma huella sha256');
+    expect(notice).toHaveTextContent('se reutiliza');
+    // Una sola opción por fuente publicada: la carga repetida no añade ninguna.
+    const options = within(await screen.findByLabelText('Fuente de tráfico')).getAllByRole(
+      'option',
+    );
+    expect(options.map((option) => option.textContent)).toEqual(
+      [...SOURCES, created].map((source) => source.label),
+    );
+  });
+
+  it('publica el rechazo del servidor con su código estable', async () => {
+    stubApi({
+      '/api/v1/sources/upload': {
+        respond: () =>
+          jsonResponse(
+            {
+              error: { code: 'validation_failed', message: 'contenido no válido como eventos E6' },
+            },
+            422,
+          ),
+      },
+    });
+    renderApp(['/']);
+    await screen.findByTestId('upload-dropzone');
+
+    await dropFile('eventos.json', 1024);
+
+    const notice = await screen.findByTestId('upload-notice');
+    expect(notice).toHaveAttribute('data-code', 'validation_failed');
+    expect(notice).toHaveTextContent('contenido no válido como eventos E6');
+    // Sin reintento: una única petición de carga, con el fichero dentro.
+    expect(uploadedFile()).not.toBeNull();
+    expect(
+      vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/api/v1/sources/upload')),
+    ).toHaveLength(1);
+  });
+});
+
+describe('identidad del cálculo y vigencia de la caché', () => {
+  it('publica huella, revisión, digest, modelo y la clave de caché', async () => {
+    stubApi();
+    renderApp(['/']);
+
+    const identity = await screen.findByTestId('source-identity');
+    await waitFor(() => expect(identity).toHaveTextContent(MONITOR.key.source));
+    expect(identity).toHaveTextContent(MONITOR.key.ref.ref);
+    expect(identity).toHaveTextContent(MONITOR.key.ref.digest);
+    // Modelo no solicitado: se lee el estado que publica el motor, no una suposición.
+    expect(identity).toHaveTextContent('no solicitado (estado ML: disabled: 6)');
+    // El manifiesto no lo publica el contrato: se declara el hueco, no se rellena.
+    expect(identity).toHaveTextContent('sin dato');
+    const panel = document.querySelector('[data-panel="panel-side-source"]');
+    expect(panel).toHaveTextContent('El contrato no publica la identidad del manifiesto v2');
+    // La clave de caché lleva las tres identidades y los dos conmutadores.
+    const key = await screen.findByTestId('source-cache-key');
+    expect(key).toHaveTextContent(`fuente=${MONITOR.key.source}`);
+    expect(key).toHaveTextContent(`revisión=head:${MONITOR.key.ref.digest.slice(0, 8)}`);
+    expect(key).toHaveTextContent('manifiesto=lab-agent');
+    expect(key).toHaveTextContent('modelo=no solicitado');
+  });
+
+  it('la evidencia ML se pide al motor y su estado se lee de la respuesta', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/traffic/monitor': {
+        body: {
+          ...MONITOR,
+          ml: {
+            states: { absent: 6 },
+            reasons: ['sin clasificación ML: model not found en models/flow-classifier'],
+            model_versions: [],
+          },
+        },
+      },
+    });
+    renderApp(['/']);
+
+    const toggle = await screen.findByTestId('use-model');
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await user.click(toggle);
+
+    await waitFor(() => expect(monitorSelection().some((body) => body.use_model)).toBe(true));
+    const identity = await screen.findByTestId('source-identity');
+    await waitFor(() => expect(identity).toHaveTextContent('solicitado · estado ML: absent: 6'));
+    const panel = document.querySelector('[data-panel="panel-side-source"]');
+    expect(panel).toHaveTextContent('model not found');
+  });
+
+  it('un cálculo de la selección anterior se marca como anterior, nunca como vigente', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    stubApi({
+      '/api/v1/sources': { body: TWO_SOURCES },
+      '/api/v1/traffic/monitor': {
+        respond: () => {
+          calls += 1;
+          // El primer cálculo responde; el segundo (otra fuente) se queda en vuelo.
+          return calls === 1 ? jsonResponse(MONITOR) : pendingResponse();
+        },
+      },
+    });
+    renderApp(['/']);
+
+    const select = await screen.findByLabelText('Fuente de tráfico');
+    await waitFor(() => expect(screen.getByText('MODO MONITOR')).toBeInTheDocument());
+    await waitFor(() => expect(calls).toBe(1));
+
+    await user.selectOptions(select, SECOND_SOURCE.id);
+    await waitFor(() => expect(calls).toBe(2));
+
+    // Se sigue viendo el resultado anterior, pero declarado: chip y aviso con su código.
+    expect(await screen.findByText('CÁLCULO ANTERIOR')).toBeInTheDocument();
+    const stale = await screen.findByTestId('monitor-stale');
+    expect(stale).toHaveAttribute('data-code', 'stale_result');
+    expect(stale).toHaveTextContent('corresponde a la selección anterior');
+  });
+
+  it('una revisión cuyo digest cambió invalida el cálculo y lo declara obsoleto', async () => {
+    // La revisión publicada por `/revisions` ya no es la que evaluó MONITOR.
+    const moved = REVISIONS.map((revision) =>
+      revision.is_head ? { ...revision, digest: 'ffff0000ffff0000' } : revision,
+    );
+    stubApi({
+      '/api/v1/revisions': { body: moved },
+      '/api/v1/traffic/replay': { body: REPLAY },
+    });
+    renderApp(['/']);
+
+    const stale = await screen.findByTestId('monitor-stale');
+    expect(stale).toHaveTextContent('ahora tiene el digest ffff0000ffff0000');
+    expect(stale).toHaveTextContent(MONITOR.key.ref.digest);
+    expect(stale).toHaveTextContent('Vuelve a ejecutar MONITOR');
+    // Y el cálculo cacheado se invalida: MONITOR se vuelve a pedir.
+    await waitFor(() => expect(monitorSelection().length).toBeGreaterThan(1));
+  });
+
+  it('con la identidad vigente no hay ningún aviso de obsolescencia', async () => {
+    stubApi();
+    renderApp(['/']);
+    await screen.findByTestId('source-identity');
+
+    expect(screen.queryByTestId('monitor-stale')).toBeNull();
+    expect(screen.queryByText('CÁLCULO ANTERIOR')).toBeNull();
+    expect(monitorSelection()).toHaveLength(1);
+    // El listado y el cálculo comparten digest: no hay nada que invalidar.
+    expect(DECISIONS.length).toBeGreaterThan(0);
+  });
+});
