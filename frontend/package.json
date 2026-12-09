@@ -19,7 +19,8 @@
     "format:check": "prettier --check .",
     "gen:api": "node scripts/gen-api.mjs",
     "check:api": "node scripts/check-api-drift.mjs",
-    "e2e:visual": "node e2e/run.mjs"
+    "e2e:visual": "node e2e/run.mjs",
+    "e2e:tours": "node e2e/tours.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.7",
