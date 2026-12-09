@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { fetchOperations } from '../src/api/enforcement';
 import { fetchVerificationEvidence } from '../src/api/verification';
 import {
   contextRows,
@@ -33,12 +34,14 @@ describe('forma publicada de la verificación (frontera del contrato)', () => {
 
     const listed = await fetchVerificationEvidence();
 
-    expect(listed.statusAt).toBeNull();
-    expect(listed.evidences).toHaveLength(1);
+    // La instantánea se genera con el estado del helper consultado (prepare lo exige), así que el
+    // servidor publica su instante: es el que usa para juzgar la vigencia.
+    expect(listed.statusAt).toBe('2026-01-01T00:00:00Z');
+    expect(listed.evidences).toHaveLength(2);
     const entry = listed.evidences[0]!;
     // La vigencia la juzga el servidor y viene fuera de la evidencia.
     expect(entry.current).toBe(false);
-    expect(entry.evidence.id).toBe('0000aaaabbbbccccdddd');
+    expect(entry.evidence.id).toBe('e0000aaaaaaaaaaaaaaa');
     expect(entry.evidence.agent).toBe('lab-agent');
     expect(entry.evidence.namespace).toBe('net:[7]');
     expect(entry.evidence.effective).toEqual({ revision: 'r0001', digest: 'a'.repeat(16) });
@@ -70,21 +73,47 @@ describe('forma publicada de la verificación (frontera del contrato)', () => {
       { port: 'allowed', action: 'ALLOW', ruleId: null, installed: false },
       { port: 'blocked', action: 'BLOCK', ruleId: 'drop-blocked', installed: true },
     ]);
+    // Sin causa publicada: no se inventa ninguna.
+    expect(entry.evidence.helperReason).toBeNull();
+  });
+
+  it('interpreta `helper_error` como la CADENA que publica el servidor', async () => {
+    stubApi({ '/api/v1/verification/evidence': { body: verificationEvidence } });
+
+    const listed = await fetchVerificationEvidence();
+
+    // El servidor publica `"<código>: <detalle>"`, no `{code, message}`: sin esta lectura la
+    // incertidumbre declarada de F34 sería código muerto.
+    const uncertain = listed.evidences.find((item) => item.evidence.helperReason !== null);
+    expect(uncertain?.evidence.helperReason?.code).toBe('helper_unavailable');
+    expect(uncertain?.evidence.helperReason?.message).toContain('responde a la consulta de estado');
+    // Y el detalle de la cadena no se toma por código.
+    expect(uncertain?.evidence.helperReason?.message).not.toContain('helper_unavailable:');
   });
 
   it('lee la evidencia que devuelve la ejecución y sus campos opcionales', async () => {
     stubApi();
 
-    expect(verificationRun.evidence.id).toBe('0000aaaabbbbccccdddd');
+    expect(verificationRun.evidence.id).toBe('e0000aaaaaaaaaaaaaaa');
     const body = verificationRun.evidence as Record<string, unknown>;
     expect(body.stable).toBe(true);
     expect(body.servers).toEqual({ started: false, ready: { allowed: true, blocked: true } });
     expect(body.helper_error).toBeNull();
   });
 
-  it('el journal de operaciones publica revisión, desenlace y la marca de resuelta', async () => {
-    expect(Object.keys(operationsList)).toEqual(['operations', 'unresolved']);
-    expect(Array.isArray(operationsList.operations)).toBe(true);
+  it('el journal de operaciones publica una operación real y el cliente la interpreta', async () => {
+    stubApi({ '/api/v1/operations': { body: operationsList } });
+
+    const listed = await fetchOperations();
+
+    expect(listed.operations.length).toBeGreaterThan(0);
+    const operation = listed.operations[0]!;
+    // Campos que la consola usa, leídos de la forma publicada (no del fichero).
+    expect(operation.id).toBe('o0000aaaaaaaaaaaaaaa');
+    expect(operation.revision).toMatch(/^r\d{4}$/);
+    expect(operation.resolved).toBe(true);
+    expect(operation.kind.length).toBeGreaterThan(0);
+    expect(operation.requestId.length).toBeGreaterThan(0);
   });
 
   it('una evidencia sin event_id no se representa (nunca por índice)', async () => {
@@ -179,6 +208,44 @@ describe('veredicto, vigencia y contexto', () => {
       tone: 'warn',
     });
     expect(rows[0]!.missing).toContain('no creció');
+  });
+
+  it('el control externo no hereda la decisión ni la regla del puerto que repite', () => {
+    const rows = verdictRows({
+      ...entry.evidence,
+      verdicts: [
+        {
+          port: 'blocked',
+          kind: 'block',
+          verdict: 'bloqueo verificado',
+          verified: true,
+          ruleId: 'drop-blocked',
+          missing: [],
+          baselineEvidence: null,
+        },
+        {
+          port: 'blocked',
+          kind: 'external_control',
+          verdict: 'control externo conserva conectividad',
+          verified: true,
+          ruleId: null,
+          missing: [],
+          baselineEvidence: null,
+        },
+      ],
+    });
+
+    // El control externo repite `blocked` pero no decide nada sobre ese puerto: el baseline
+    // imprimía solo la regla del propio veredicto, y aquí no hay ninguna.
+    expect(rows[1]).toMatchObject({
+      decision: 'sin decisión publicada',
+      installedRule: 'sin regla',
+    });
+    // El veredicto del bloqueo sí lleva su decisión y su pertenencia al plan.
+    expect(rows[0]).toMatchObject({
+      decision: 'BLOCK',
+      installedRule: 'drop-blocked · en el plan',
+    });
   });
 
   it('declara la incertidumbre cuando el backend no puede acreditar el bloqueo', () => {
@@ -347,9 +414,28 @@ describe('panel de verificación', () => {
       'vigente (mismo token)',
     );
     // Event_id, no índice.
-    expect(screen.getByTestId('verify-evidence-head')).toHaveTextContent('0000aaaabbbbccccdddd');
-    // La evidencia en crudo existe cuando hay evidencia registrada (anclaje condicional).
+    expect(screen.getByTestId('verify-evidence-head')).toHaveTextContent('e0000aaaaaaaaaaaaaaa');
+    // La evidencia en crudo existe cuando hay evidencia registrada (y también sin ninguna).
     expect(document.querySelector('[data-tour-id="apply-verify-evidence"]')).not.toBeNull();
+  });
+
+  it('declara la incertidumbre cuando el helper no pudo acreditar (cadena publicada)', async () => {
+    stubApi({
+      '/api/v1/verification/evidence': { body: verificationEvidence },
+      '/api/v1/operations': { body: operationsList },
+    });
+
+    renderApp(['/reglas?tab=Aplicaci%C3%B3n']);
+    // La segunda evidencia de la lista es la que trae `helper_error` como cadena.
+    await screen.findByTestId('verify-verdicts');
+    await userEvent.click(await screen.findByTestId('vf-select-e0001aaaaaaaaaaaaaaa'));
+
+    const alert = await screen.findByText(/Incertidumbre declarada/);
+    expect(alert).toBeInTheDocument();
+    // El texto de la causa sale de la cadena interpretada, no del JSON en crudo del desplegable.
+    expect(
+      screen.getByText(/El helper no pudo acreditar el estado efectivo \(helper_unavailable\)/),
+    ).toBeInTheDocument();
   });
 
   it('un 2xx sin verificación no produce VERIFIED ni evidencia vigente', async () => {

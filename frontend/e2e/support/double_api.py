@@ -121,8 +121,10 @@ def verification_evidence(mode: str, token: dict[str, Any]) -> dict[str, Any]:
         "process": {"pid": os.getpid(), "ok": True},
         "namespace": "net:[1]",
         "helper_version": HELPER_VERSION,
+        # El servidor publica `helper_error` como CADENA `"<código>: <detalle>"`
+        # (`application/services/verification.py`), no como objeto: el doble dice lo mismo.
         "helper_error": (
-            {"code": "helper_unavailable", "message": "El helper no está disponible ahora."}
+            "helper_unavailable: el helper no respondió a la consulta de estado"
             if mode == "unknown"
             else None
         ),

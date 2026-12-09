@@ -1,5 +1,5 @@
 import { getJson, postJson } from './client';
-import { flag, isRecord, numberOf, reasonOf, text, type PublishedReason } from './narrow';
+import { flag, isRecord, numberOf, text, type PublishedReason } from './narrow';
 
 /**
  * Verificación independiente de conectividad (`POST /verification`, `GET /verification/evidence`).
@@ -89,7 +89,14 @@ export interface VerificationEvidence {
   readonly process: { readonly pid: number | null; readonly startTime: number | null };
   readonly namespace: string | null;
   readonly helperVersion: string | null;
-  /** Por qué no se pudo consultar al helper, si no se pudo. */
+  /**
+   * Por qué no se pudo consultar al helper, si no se pudo.
+   *
+   * El backend publica `helper_error` como **cadena** `"<código>: <detalle>"`
+   * (`application/services/verification.py`: `f"{error.code}: {error}"`), no como objeto: aquí se
+   * separa el código de su detalle una sola vez para poder nombrar la causa y enseñar el resto como
+   * texto.
+   */
   readonly helperReason: PublishedReason | null;
   readonly stable: boolean;
   readonly kernelConsistent: boolean;
@@ -114,6 +121,20 @@ export interface EvidenceEntry {
   readonly evidence: VerificationEvidence;
   /** `true` solo si sigue describiendo la revisión efectiva actual. */
   readonly current: boolean;
+}
+
+/**
+ * Causa publicada en `helper_error` como cadena (`"helper_unavailable: …"`).
+ *
+ * Un objeto `{code, message}` no es la forma del contrato: se descarta (devolvería una causa que el
+ * servidor no publicó). Un texto sin `:` se toma entero como código, que es lo único que se sabe.
+ */
+function helperReasonOf(value: unknown): PublishedReason | null {
+  const raw = text(value).trim();
+  if (raw === '') return null;
+  const separator = raw.indexOf(':');
+  if (separator < 0) return { code: raw, message: '' };
+  return { code: raw.slice(0, separator).trim(), message: raw.slice(separator + 1).trim() };
 }
 
 function probesOf(value: unknown): ProbeResult[] {
@@ -236,7 +257,7 @@ function evidenceOf(raw: unknown): VerificationEvidence | null {
     process: { pid: numberOf(process.pid), startTime: numberOf(process.starttime) },
     namespace: text(raw.namespace) || null,
     helperVersion: text(raw.helper_version) || null,
-    helperReason: reasonOf(raw.helper_error),
+    helperReason: helperReasonOf(raw.helper_error),
     stable: raw.stable === true,
     kernelConsistent: raw.kernel_consistent === true,
     effective: revisionOf(raw.effective),

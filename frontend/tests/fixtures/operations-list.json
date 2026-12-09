@@ -1,4 +1,20 @@
 {
-  "operations": [],
+  "operations": [
+    {
+      "id": "o0000aaaaaaaaaaaaaaa",
+      "kind": "Aplicar revisión",
+      "created_at": "2026-01-01T00:00:03Z",
+      "state": "success",
+      "label": "Aplicación exitosa",
+      "resolved": true,
+      "historical": false,
+      "result": "applied",
+      "error": null,
+      "attempts": 1,
+      "request_id": "e8-47cd0daad70c4226a9c7",
+      "helper_op_id": "h1",
+      "revision": "r0001"
+    }
+  ],
   "unresolved": []
 }

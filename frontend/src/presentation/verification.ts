@@ -84,7 +84,12 @@ function expectedFor(evidence: VerificationEvidence, port: string): ExpectedAtte
 
 export function verdictRows(evidence: VerificationEvidence): VerdictRow[] {
   return evidence.verdicts.map((verdict: VerificationVerdict, index) => {
-    const expected = expectedFor(evidence, verdict.port);
+    // La decisión de política se une por **puerto** solo a los veredictos que son la sonda de ese
+    // puerto. El control externo repite `blocked` pero no decide nada sobre él: unirlo por puerto
+    // le atribuía la regla y la decisión del intento bloqueado (el baseline imprimía solo la regla
+    // del propio veredicto).
+    const expected =
+      verdict.kind === 'external_control' ? undefined : expectedFor(evidence, verdict.port);
     return {
       // La clave es la clase de veredicto y el puerto, no la posición: el backend puede publicar
       // más de un veredicto por puerto (el control externo repite `blocked`).
@@ -94,12 +99,8 @@ export function verdictRows(evidence: VerificationEvidence): VerdictRow[] {
       decision: expected === undefined ? 'sin decisión publicada' : expected.action,
       installedRule:
         verdict.ruleId === null
-          ? expected === undefined
-            ? 'sin regla'
-            : expected.installed
-              ? 'sin regla (instalada en el plan)'
-              : 'sin regla'
-          : `${verdict.ruleId} · ${expected?.installed === true ? 'en el plan' : 'fuera del plan'}`,
+          ? 'sin regla'
+          : `${verdict.ruleId} · ${expected?.installed === true ? 'en el plan' : 'sin plan publicado'}`,
       verdict: verdict.verdict,
       verified: verdict.verified,
       tone: verdictTone(verdict.kind, verdict.verified),
