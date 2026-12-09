@@ -12,6 +12,7 @@ import {
   FILTER_KEYS,
   FILTER_LABELS,
   pageSlice,
+  TIME_STEP,
   type FacetSelection,
   type FilterKey,
   when,
@@ -71,7 +72,10 @@ export function EventsPanel({
   const rows = pageSlice(shown, page);
   const ids = rows.map((decision) => decision.eventId);
   const selectedIndex = selectedEventId === null ? null : ids.indexOf(selectedEventId);
-  const span = interval === null ? 0 : Math.round(interval[1] - interval[0]);
+  // El control recorre el intervalo **real** de la fuente, sin cuantizar a segundos: el baseline
+  // usa un `st.slider` flotante sobre `[0, duración]` y una fuente de menos de un segundo tiene que
+  // poder recortarse igual.
+  const span = interval === null ? 0 : interval[1] - interval[0];
   const timeActive = timeRange !== null;
 
   return (
@@ -115,6 +119,7 @@ export function EventsPanel({
                 label="Intervalo (segundos desde el primer flujo)"
                 min={0}
                 max={span}
+                step={TIME_STEP}
                 value={
                   timeRange === null
                     ? [0, span]
@@ -122,7 +127,12 @@ export function EventsPanel({
                 }
                 onChange={(value) =>
                   onTimeRange(
-                    value[0] === 0 && value[1] === span
+                    // El intervalo completo es «sin filtro»: es el valor inicial del baseline, y una
+                    // ventana que lo cubre entera no restringe nada (mismo conjunto, sin descartar
+                    // los eventos sin `ts`, que es lo que sí hace un intervalo). El extremo se
+                    // compara con la resolución del propio control (medio paso): el máximo real de
+                    // la fuente no siempre cae en la rejilla del `step`.
+                    value[0] <= TIME_STEP / 2 && span - value[1] <= TIME_STEP / 2
                       ? null
                       : [interval[0] + value[0], interval[0] + value[1]],
                   )

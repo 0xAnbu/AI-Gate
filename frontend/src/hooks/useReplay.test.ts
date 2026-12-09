@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
+import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useReplay } from './useReplay';
+import { useReplay, type ReplayController, type ReplayOptions } from './useReplay';
 
 /**
  * Estado y reloj del replay (`traffic._replay`).
@@ -23,6 +24,18 @@ function setVisibility(state: 'visible' | 'hidden'): void {
   });
 }
 
+/**
+ * Monta el hook contando sus renders: cada render es, como mucho, una posición publicada.
+ *
+ * Es la unidad con la que se mide la cadencia: la vista pide un fotograma por posición publicada,
+ * así que «renders por segundo» y «peticiones por segundo» son la misma cifra.
+ */
+function useCountedReplay(options: ReplayOptions): { count: number; replay: ReplayController } {
+  const count = useRef(0);
+  count.current += 1;
+  return { count: count.current, replay: useReplay(options) };
+}
+
 /** Avanza reloj y fotogramas a la vez, como haría el navegador con la pestaña visible. */
 function advance(ms: number): void {
   act(() => {
@@ -39,6 +52,62 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('cadencia del fotograma (un tic por segundo, no uno por fotograma)', () => {
+  it('tres segundos de reproducción publican como mucho una posición por segundo', () => {
+    const { result } = renderHook(() => useCountedReplay({ sourceKey: 'fixture:a', now }));
+    const mounted = result.current.count;
+
+    act(() => result.current.replay.start());
+    advance(3100);
+
+    // Montaje + arranque + tres tics (segundos 1, 2 y 3). Con el bucle publicando por fotograma
+    // del navegador serían ~190 renders (y ~190 peticiones) en los mismos 3 s.
+    expect(result.current.count - mounted).toBeLessThanOrEqual(5);
+    // La posición es la del instante muestreado, no un múltiplo del tic: no hay deriva acumulada.
+    expect(result.current.replay.position).toBe(15.5);
+  });
+
+  it('en pausa no se publica ninguna posición más', () => {
+    const { result } = renderHook(() => useCountedReplay({ sourceKey: 'fixture:a', now }));
+    act(() => result.current.replay.start());
+    advance(2000);
+    act(() => result.current.replay.pause());
+    const paused = result.current.count;
+
+    advance(5000);
+    expect(result.current.count).toBe(paused);
+    expect(result.current.replay.position).toBe(10);
+  });
+
+  it('cambiar la velocidad recoloca la posición y mantiene la cadencia de un tic por segundo', () => {
+    const { result } = renderHook(() => useCountedReplay({ sourceKey: 'fixture:a', now }));
+    act(() => result.current.replay.start());
+    advance(2000);
+    const before = result.current.count;
+
+    act(() => result.current.replay.setSpeed('20×'));
+    expect(result.current.replay.position).toBe(40);
+
+    advance(1000);
+    // Un solo tic más (el del segundo 3), no uno por fotograma.
+    expect(result.current.count - before).toBeLessThanOrEqual(2);
+    expect(result.current.replay.position).toBe(60);
+  });
+
+  it('volver a la pestaña no produce una ráfaga: una posición, la del instante real', () => {
+    const { result } = renderHook(() => useCountedReplay({ sourceKey: 'fixture:a', now }));
+    act(() => result.current.replay.start());
+    advance(1000);
+    setVisibility('hidden');
+    advance(6000);
+    const hidden = result.current.count;
+
+    setVisibility('visible');
+    expect(result.current.count - hidden).toBeLessThanOrEqual(2);
+    expect(result.current.replay.position).toBe(35);
+  });
 });
 
 describe('reloj del replay', () => {

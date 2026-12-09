@@ -42,6 +42,14 @@ import {
 const DEFAULT_EVIDENCE = '/home/kali/Development/.aigate-evidence/T07/browser';
 const STATE_DIR = '/tmp/aigate-t07-trafico';
 const VIEWPORT = { width: 1440, height: 900 };
+/**
+ * Techo de peticiones por escenario.
+ *
+ * Un bucle de lecturas (por ejemplo, un reloj de replay que pidiera un fotograma por fotograma del
+ * navegador) no es «tráfico normal»: es un defecto, y tiene que hacer fallar el arnés. El escenario
+ * más hablador no pasa de unas decenas de peticiones.
+ */
+const REQUESTS_PER_SCENARIO = 120;
 const EMPTY_SOURCE = 'upload:0123456789abcdef.json';
 const BROKEN_SOURCE = 'upload:abcdefabcdef0123.json';
 const DEFAULT_SOURCE = 'fixture:events-lab-e7.json';
@@ -185,20 +193,6 @@ async function pick(page, testId, value) {
     if (option !== undefined) option.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   }, value);
   await closeFacet(page);
-}
-
-/** Qué pinta el panel del replay ahora mismo: tablas, filas, avisos y estado de carga. */
-async function panelState(page) {
-  return page.evaluate(() => {
-    const panel = document.querySelector('[data-panel="panel-events-replay"]');
-    if (panel === null) return { tables: -1, rows: -1, alerts: -1, loading: false };
-    return {
-      tables: panel.querySelectorAll('table').length,
-      rows: panel.querySelectorAll('tbody tr').length,
-      alerts: panel.querySelectorAll('[role="alert"]').length,
-      loading: (panel.textContent ?? '').includes('Consultando el fotograma'),
-    };
-  });
 }
 
 /** Filas del panel del replay, tal como se pintan (los ocho últimos flujos revelados). */
@@ -752,7 +746,7 @@ function scenarios(api) {
       id: 'replay-controles',
       label: 'Replay: iniciar, pausar, reiniciar y velocidad sobre el fotograma del servidor',
       reads: true,
-      async run(page, base, checks) {
+      async run(page, base, checks, record) {
         await open(page, base, '/');
         await page.waitForSelector('[data-testid="replay-summary"]', { timeout: 30000 });
         const monitor = await monitorOf(DEFAULT_SOURCE);
@@ -782,6 +776,10 @@ function scenarios(api) {
           initial['Modo'],
         );
 
+        const framesBefore = record.requests.filter((request) =>
+          request.url.includes('/traffic/replay'),
+        ).length;
+        const startedAt = Date.now();
         await page.click('[data-testid="rp-start"]');
         check(
           checks,
@@ -800,6 +798,29 @@ function scenarios(api) {
         );
         const running = await read();
         check(checks, running['Estado'] === 'reproduciendo', 'el estado es «reproduciendo»');
+        // Un fotograma por segundo de reloj de pared (`run_every=1.0` del baseline), no uno por
+        // fotograma del navegador: si el reloj perdiera su cadencia, este presupuesto lo delata.
+        const elapsed = Math.max(1000, Date.now() - startedAt);
+        const issued =
+          record.requests.filter((request) => request.url.includes('/traffic/replay')).length -
+          framesBefore;
+        const budget = Math.ceil(elapsed / 1000) + 2;
+        check(
+          checks,
+          issued <= budget,
+          `el replay no pide más de ${budget} fotogramas en ${elapsed} ms`,
+          `${issued} peticiones`,
+        );
+        facts.replay_request_budget = { elapsed, issued, budget };
+        // Y el reloj no puede adelantar al fotograma servido: la posición pintada es la del
+        // fotograma, así que nunca supera su duración.
+        const clock = /([0-9.]+) s de ([0-9.]+) s/.exec(running['Tiempo reproducido'] ?? '');
+        check(
+          checks,
+          clock !== null && Number(clock[1]) <= Number(clock[2]),
+          'el reloj no adelanta al fotograma servido',
+          running['Tiempo reproducido'],
+        );
         const revealed = await page.locator('[data-panel="panel-events-replay"] tbody tr').count();
         check(checks, revealed > 0, 'el fotograma servido pinta flujos revelados', `${revealed}`);
         await page.click('[data-testid="rp-pause"]');
@@ -957,23 +978,11 @@ function scenarios(api) {
           'el aviso de obsolescencia no convive con un fotograma pintado',
           JSON.stringify(atStale),
         );
-        // Y el aviso se retira cuando el cálculo se rehace contra la revisión vigente.
-        await page
-          .waitForFunction(
-            () =>
-              document.querySelectorAll('[data-panel="panel-events-replay"] [role="alert"]')
-                .length === 0,
-            null,
-            { timeout: 30000 },
-          )
-          .catch(() => undefined);
-        const recovered = await panelState(page);
-        check(
-          checks,
-          recovered.alerts === 0,
-          'el aviso desaparece al rehacer el cálculo contra la revisión nueva',
-          JSON.stringify(recovered),
-        );
+        // La retirada del aviso cuando el cálculo se rehace contra la revisión vigente es
+        // comportamiento de T06 (`TrafficPage` invalida MONITOR al cambiar el digest) y allí está
+        // cubierta (`tests/sources.test.tsx`: «un cambio de revisión fuera de la consola se declara,
+        // y el aviso desaparece al recalcular»). Aquí se comprueba lo de este ámbito: el código
+        // `stale` visible y ningún fotograma de otro cálculo presentado como vigente.
         states.stale = ['stale'];
         facts.states = states;
         facts.stale_digest = { before: monitor.key.ref.digest, after: saved.revision.digest };
@@ -1071,6 +1080,12 @@ async function main() {
         if (pageErrors.length > 0) {
           check(record.checks, false, 'errores de página', pageErrors.join(' | '));
         }
+        check(
+          record.checks,
+          record.requests.length <= REQUESTS_PER_SCENARIO,
+          `el escenario no dispara peticiones en bucle (≤ ${REQUESTS_PER_SCENARIO})`,
+          `${record.requests.length} peticiones`,
+        );
       } catch (error) {
         record.checks.push({ check: 'el escenario se ejecutó', ok: false, detail: String(error) });
         problems.push(`${scenario.id}: ${String(error)}`);

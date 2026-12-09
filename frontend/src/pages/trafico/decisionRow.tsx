@@ -61,7 +61,9 @@ export function decisionRowCells(decision: Decision): ReactNode[] {
     ) : (
       name.text
     ),
-    decision.observed.category ?? 'sin evidencia',
+    // `theme.cell(None)` del baseline escribe la evidencia ausente («sin dato»); «sin evidencia» es
+    // el valor filtrable de la faceta de categoría (`services.facets`), que es otra superficie.
+    decision.observed.category ?? 'sin dato',
     score.absent ? <Absent text={score.text} /> : score.text,
     decision.flow.direction ?? <Absent />,
     revisionLabel(decision.revision),

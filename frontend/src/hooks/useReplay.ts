@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { DEFAULT_SPEED, replayPosition, speedOf } from '../presentation/traffic';
 
@@ -50,17 +50,30 @@ interface Clock {
 
 const IDLE: Clock = { playing: false, offset: 0, started: null };
 
-export function useReplay({
-  sourceKey,
-  now = () => performance.now(),
-}: ReplayOptions): ReplayController {
+/**
+ * Reloj monótono por defecto.
+ *
+ * Es **una sola función** para toda la vida del módulo: un valor por defecto escrito como expresión
+ * (`now = () => performance.now()`) crea una identidad nueva en cada render, y cualquier efecto que
+ * la tuviera en sus dependencias se volvería a montar en cada render —con su estado local a cero—.
+ */
+const DEFAULT_NOW = (): number => performance.now();
+
+export function useReplay({ sourceKey, now = DEFAULT_NOW }: ReplayOptions): ReplayController {
   const [clock, setClock] = useState<Clock>(IDLE);
   const [speedLabel, setSpeedLabel] = useState(DEFAULT_SPEED);
   // Instante del reloj monótono con el que se compone la posición. Con el reloj parado no se
   // consulta: la posición es el desplazamiento acumulado.
-  const [sample, setSample] = useState<number>(() => now());
+  const [sample, setSample] = useState<number>(DEFAULT_NOW);
   const speed = speedOf(speedLabel);
   const position = replayPosition(clock.started, clock.offset, speed, sample);
+
+  // El reloj inyectado se guarda en una referencia: se lee desde callbacks y desde el bucle de
+  // muestreo sin que su identidad pueda reiniciar el bucle (ni entrar en las dependencias).
+  const nowRef = useRef(now);
+  useEffect(() => {
+    nowRef.current = now;
+  }, [now]);
 
   // Otra fuente es otro replay (`if st.session_state.get("rp_source") != loaded.fingerprint`).
   useEffect(() => {
@@ -72,14 +85,18 @@ export function useReplay({
     const startedAt = clock.started;
     if (startedAt === null) return;
     let handle = 0;
-    let lastSecond = -1;
-    // `force` se usa cuando el operador cambia de visibilidad: ahí no se espera al siguiente
-    // segundo de reloj de pared, porque el navegador pudo haber dejado de ejecutar el bucle.
+    // Último segundo de reloj de pared publicado. `start()` ya publicó el instante del arranque,
+    // que es el segundo 0: por eso se parte de 0 y no de -1, y el primer fotograma pedido es el del
+    // segundo 1. Así se pide **un** fotograma por segundo de reloj de pared (`run_every=1.0` del
+    // baseline), no uno por fotograma del navegador.
+    let published = 0;
+    // La posición nunca se acumula: se compone del instante monótono real (`replayPosition`), así
+    // que un tic perdido o lento no acumula deriva.
     const sampleNow = (force: boolean): void => {
-      const instant = now();
+      const instant = nowRef.current();
       const second = Math.floor((instant - startedAt) / 1000);
-      if (!force && second === lastSecond) return;
-      lastSecond = second;
+      if (!force && second <= published) return;
+      published = second;
       setSample(instant);
     };
     const schedule = (): void => {
@@ -94,7 +111,8 @@ export function useReplay({
     }
     const onVisibility = (): void => {
       // Un navegador no ejecuta fotogramas en una pestaña oculta: aquí se suelta el que estuviera
-      // pedido para no dejar trabajo pendiente, y al volver se muestrea el instante real.
+      // pedido para no dejar trabajo pendiente, y al volver se muestrea el instante real **una vez**
+      // (el segundo publicado salta al que toque), sin ráfaga de peticiones.
       if (document.visibilityState === 'hidden') {
         if (handle !== 0) cancelAnimationFrame(handle);
         handle = 0;
@@ -107,33 +125,34 @@ export function useReplay({
     schedule();
     return () => {
       if (handle !== 0) cancelAnimationFrame(handle);
+      handle = 0;
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [clock.playing, clock.started, now]);
+  }, [clock.playing, clock.started]);
 
   const start = useCallback(() => {
-    const instant = now();
+    const instant = nowRef.current();
     setSample(instant);
     setClock((current) => ({
       playing: true,
       offset: current.offset,
       started: instant,
     }));
-  }, [now]);
+  }, []);
 
   const pause = useCallback(() => {
-    const instant = now();
+    const instant = nowRef.current();
     setClock((current) => ({
       playing: false,
       offset: replayPosition(current.started, current.offset, speed, instant),
       started: null,
     }));
-  }, [now, speed]);
+  }, [speed]);
 
   const reset = useCallback(() => {
-    setSample(now());
+    setSample(nowRef.current());
     setClock(IDLE);
-  }, [now]);
+  }, []);
 
   const finish = useCallback((duration: number) => {
     setClock({ playing: false, offset: duration, started: null });
@@ -142,13 +161,10 @@ export function useReplay({
   // La velocidad se aplica al instante actual, igual que el baseline (que recompone la posición
   // con la velocidad nueva en cada fotograma): cambiar de 5× a 1× recoloca la posición; no se
   // simula un cambio suave que el baseline no hace.
-  const setSpeed = useCallback(
-    (label: string) => {
-      setSample(now());
-      setSpeedLabel(label);
-    },
-    [now],
-  );
+  const setSpeed = useCallback((label: string) => {
+    setSample(nowRef.current());
+    setSpeedLabel(label);
+  }, []);
 
   return {
     playing: clock.playing,

@@ -6,6 +6,15 @@ import type { BadgeTone } from '../components/ui/Badge/Badge';
 /** Tamaño de página del baseline (`traffic.PAGE_SIZE`). */
 export const PAGE_SIZE = 25;
 
+/**
+ * Paso del control de intervalo temporal, en segundos.
+ *
+ * El baseline usa un `st.slider` **flotante** sobre `[0, duración real]` (su paso por defecto es
+ * 0.01), no un control de segundos enteros: con paso 1 una fuente de menos de un segundo no se
+ * puede recortar y los dos extremos colapsan en el mismo valor.
+ */
+export const TIME_STEP = 0.01;
+
 /** Velocidades del replay, en el orden del prototipo (`traffic.SPEEDS`). */
 export const SPEEDS: Readonly<Record<string, number>> = {
   '1×': 1,

@@ -12,6 +12,12 @@ export interface RangeSliderProps {
   readonly onChange: (value: readonly [number, number]) => void;
   /** Texto de las marcas: inicio y fin ya formateados. */
   readonly marks?: readonly [string, string];
+  /**
+   * Paso del control. Por defecto el del `st.slider` flotante del baseline (0.01 s), no 1 s: con
+   * paso entero un intervalo de menos de un segundo no se puede recortar y los dos extremos
+   * colapsan en el mismo valor.
+   */
+  readonly step?: number;
 }
 
 /**
@@ -21,7 +27,15 @@ export interface RangeSliderProps {
  * nativa (flechas, `Home`/`End`) y se impide que se crucen. El intervalo completo no filtra
  * nada, que es el valor inicial del baseline.
  */
-export function RangeSlider({ label, min, max, value, onChange, marks }: RangeSliderProps) {
+export function RangeSlider({
+  label,
+  min,
+  max,
+  value,
+  onChange,
+  marks,
+  step = 0.01,
+}: RangeSliderProps) {
   const generated = useId();
   const startId = `range-start-${generated}`;
   const endId = `range-end-${generated}`;
@@ -38,7 +52,7 @@ export function RangeSlider({ label, min, max, value, onChange, marks }: RangeSl
           type="range"
           min={min}
           max={max}
-          step={1}
+          step={step}
           value={start}
           aria-label={`${label}: inicio`}
           onChange={(event) => {
@@ -51,7 +65,7 @@ export function RangeSlider({ label, min, max, value, onChange, marks }: RangeSl
           type="range"
           min={min}
           max={max}
-          step={1}
+          step={step}
           value={end}
           aria-label={`${label}: fin`}
           onChange={(event) => {

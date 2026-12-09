@@ -68,7 +68,12 @@ export function TraficoPage() {
   const [manifestAgent, setManifestAgent] = useState(true);
   const [useModel, setUseModel] = useState(false);
   const [filters, setFilters] = useState<FacetSelection>(NO_FILTERS);
-  const [timeRange, setTimeRange] = useState<readonly [number, number] | null>(null);
+  // Ventana temporal por huella de fuente: el baseline la indexa así (`f_time_<fingerprint>` en la
+  // clave del widget), de modo que cada fuente conserva **su** ventana y volver a una fuente
+  // anterior la restituye, en vez de perderla o aplicarla a otra.
+  const [timeWindows, setTimeWindows] = useState<
+    Readonly<Record<string, readonly [number, number]>>
+  >({});
   const [page, setPage] = useState(1);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
@@ -106,6 +111,8 @@ export function TraficoPage() {
   const decisions = useMemo(() => monitor.data?.decisions ?? [], [monitor.data]);
   // Las opciones de faceta las publica el motor para el conjunto completo: no se derivan aquí.
   const facets = useMemo(() => facetOptions(monitor.data?.facets ?? {}), [monitor.data]);
+  const sourceFingerprint = monitor.data?.sourceFingerprint ?? null;
+  const timeRange = sourceFingerprint === null ? null : (timeWindows[sourceFingerprint] ?? null);
   const shown = useMemo(
     () => filterDecisions(decisions, filters, timeRange),
     [decisions, filters, timeRange],
@@ -120,12 +127,9 @@ export function TraficoPage() {
     setFilters((current) => pruneSelection(current, facets));
   }, [facets]);
 
-  // El intervalo de tiempo está indexado por la huella de la fuente (`f_time_<fingerprint>`): con
-  // otra fuente el control vuelve a su intervalo completo. Sin esto, un rango de la fuente anterior
-  // recortaría por un `ts` que no tiene nada que ver, y el filtro no se vería como tal.
-  const sourceFingerprint = monitor.data?.sourceFingerprint ?? null;
+  // Otro cálculo es otra página: el conjunto filtrado cambia de tamaño y la página que estaba
+  // viendo puede no existir. La ventana temporal **no** se toca: vive bajo su huella.
   useEffect(() => {
-    setTimeRange(null);
     setPage(1);
   }, [sourceFingerprint]);
 
@@ -214,7 +218,10 @@ export function TraficoPage() {
         icon: 'activity',
         value: `${result?.revisions.events ?? 0}`,
         trend: `${shown.length} filtrados`,
-        note: span === null ? 'flujos completados' : `flujos completados · ${span} s de capturas`,
+        note:
+          span === null
+            ? 'flujos completados · sin timestamps'
+            : `flujos completados · ${span} s de capturas`,
       },
       {
         label: 'DECISIONES BLOCK',
@@ -319,7 +326,14 @@ export function TraficoPage() {
             interval={interval}
             timeRange={timeRange}
             onTimeRange={(range) => {
-              setTimeRange(range);
+              if (sourceFingerprint !== null) {
+                setTimeWindows((current) => {
+                  const next = { ...current };
+                  if (range === null) delete next[sourceFingerprint];
+                  else next[sourceFingerprint] = range;
+                  return next;
+                });
+              }
               setPage(1);
             }}
             page={currentPage}

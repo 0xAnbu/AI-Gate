@@ -68,7 +68,9 @@ export function DetailPanel({ decision, selection, seen }: DetailPanelProps) {
                 value: `${observed.sni ?? '—'} / ${observed.httpHost ?? '—'}`,
               },
               { label: 'Servicio Zeek', value: observed.service.join(', ') || <Absent /> },
-              { label: 'Categoría', value: observed.category ?? 'sin evidencia' },
+              // `theme.cell` del baseline: la categoría ausente se declara «sin dato», igual que el
+              // resto de huecos de evidencia del detalle.
+              { label: 'Categoría', value: observed.category ?? 'sin dato' },
               {
                 label: 'Ámbito',
                 value: `${decision.scope.agent ?? 'sin agente'} · ${decision.scope.provenance}`,

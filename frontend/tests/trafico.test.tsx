@@ -169,6 +169,27 @@ describe('vista Tráfico · cabecera y tabla', () => {
     expect(scopeCell).not.toHaveTextContent('—');
   });
 
+  it('la categoría ausente también se declara «sin dato», como la celda del baseline', async () => {
+    stubApi({
+      '/api/v1/traffic/monitor': {
+        body: {
+          ...MONITOR_VARIED,
+          decisions: VARIED_DECISIONS.map((item) => ({
+            ...item,
+            observed: { ...item.observed, category: null },
+          })),
+        },
+      },
+    });
+    renderApp(['/']);
+
+    const table = await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    const firstRow = within(table).getAllByRole('row')[1] as HTMLElement;
+    const cells = within(firstRow).getAllByRole('cell');
+    expect(cells[8]).toHaveTextContent('sin dato');
+    expect(cells[8]).not.toHaveTextContent('sin evidencia');
+  });
+
   it('no pinta paginador cuando todo cabe en una página', async () => {
     stubApi();
     renderApp(['/']);
@@ -704,7 +725,7 @@ describe('filtros semánticos y facetas (F06/F07)', () => {
     expect(screen.getByText(FOOT(2, 4))).toBeInTheDocument();
   });
 
-  it('el intervalo vive bajo la huella de la fuente: otra fuente vuelve al intervalo completo', async () => {
+  it('la ventana temporal vive bajo la huella de la fuente y se restituye al volver', async () => {
     const SECOND_SOURCE = {
       id: 'fixture:events-port.json',
       kind: 'fixture',
@@ -719,13 +740,13 @@ describe('filtros semánticos y facetas (F06/F07)', () => {
     renderApp(['/']);
     await screen.findByRole('table', { name: 'Eventos y decisiones' });
 
-    const start = await screen.findByLabelText(
+    const start_ = await screen.findByLabelText(
       'Intervalo (segundos desde el primer flujo): inicio',
     );
-    fireEvent.change(start, { target: { value: '2' } });
+    fireEvent.change(start_, { target: { value: '2' } });
     expect(screen.getByText(FOOT(2, 4))).toBeInTheDocument();
 
-    // Otra fuente: otro cálculo, con otra huella y otro intervalo observado.
+    // Otra fuente: otro cálculo, otra huella y, por tanto, su propia ventana (sin filtro).
     monitor = {
       ...MONITOR_VARIED,
       key: { source: 'ffffffffffffffff', ref: { ref: 'r0002', digest: 'd61cd88c652bd1a4' } },
@@ -736,11 +757,56 @@ describe('filtros semánticos y facetas (F06/F07)', () => {
     };
     const user = userEvent.setup();
     await user.selectOptions(screen.getByLabelText('Fuente de tráfico'), SECOND_SOURCE.id);
-
     await waitFor(() => expect(screen.getByText(FOOT(4, 4))).toBeInTheDocument());
     expect(screen.getByLabelText('Intervalo (segundos desde el primer flujo): inicio')).toHaveValue(
       '0',
     );
+
+    // Volver a la fuente anterior restituye **su** ventana: la clave del baseline es por huella.
+    monitor = MONITOR_VARIED;
+    await user.selectOptions(screen.getByLabelText('Fuente de tráfico'), SOURCES[0]?.id ?? '');
+    await waitFor(() => expect(screen.getByText(FOOT(2, 4))).toBeInTheDocument());
+  });
+
+  it('un origen de menos de un segundo se puede recortar: el control no cuantiza a segundos', async () => {
+    // Intervalo observado de 0.5 s: con paso entero los dos extremos colapsarían en 0.
+    const subSecond = VARIED_DECISIONS.slice(0, 3).map((item, index) => ({
+      ...item,
+      event_id: `sub-${index}`,
+      ts: 1767225600 + index * 0.2,
+    }));
+    stubApi({
+      '/api/v1/traffic/monitor': {
+        body: { ...MONITOR_VARIED, decisions: subSecond, events: 3, actions: { ALLOW: 3 } },
+      },
+    });
+    renderApp(['/']);
+
+    const start_ = await screen.findByLabelText(
+      'Intervalo (segundos desde el primer flujo): inicio',
+    );
+    // El máximo es la duración real (con la precisión del `ts` del motor), no un entero.
+    expect(Number(start_.getAttribute('max'))).toBeCloseTo(0.4, 3);
+    expect(start_).toHaveAttribute('step', '0.01');
+    expect(screen.getByText(FOOT(3, 3))).toBeInTheDocument();
+
+    // Recortar por 0.2 s deja fuera el primer evento: el motor tiene tres instantes distintos.
+    fireEvent.change(start_, { target: { value: '0.2' } });
+    expect(screen.getByText(FOOT(2, 3))).toBeInTheDocument();
+  });
+
+  it('sin ningún instante observado no se ofrece el control y la métrica lo declara', async () => {
+    const untimed = VARIED_DECISIONS.map((item) => ({ ...item, ts: null }));
+    stubApi({
+      '/api/v1/traffic/monitor': { body: { ...MONITOR_VARIED, decisions: untimed } },
+    });
+    renderApp(['/']);
+
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    expect(
+      screen.queryByLabelText('Intervalo (segundos desde el primer flujo): inicio'),
+    ).toBeNull();
+    expect(screen.getByText('flujos completados · sin timestamps')).toBeInTheDocument();
   });
 
   it('un valor que la fuente nueva no ofrece se descarta en vez de vaciar la tabla', async () => {

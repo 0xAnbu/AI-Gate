@@ -156,6 +156,7 @@ describe('filtros y paginación contra la API real', () => {
 
     // El reloj del cliente pide fotogramas al servidor y la posición avanza con él.
     const framesBefore = countOf('/api/v1/traffic/replay');
+    const startedAt = Date.now();
     const summary = screen.getByTestId('replay-summary');
     await waitFor(
       () => {
@@ -164,6 +165,12 @@ describe('filtros y paginación contra la API real', () => {
       },
       { timeout: 20_000 },
     );
+    // Un fotograma por segundo de reloj de pared, no uno por fotograma del navegador: en ~3 s de
+    // reproducción no puede haber más de cuatro peticiones (una por segundo, más el arranque).
+    const elapsed = Date.now() - startedAt;
+    const issued = countOf('/api/v1/traffic/replay') - framesBefore;
+    expect(issued).toBeLessThanOrEqual(Math.ceil(elapsed / 1000) + 2);
+
     const revealed = await waitFor(() => {
       const table = document.querySelector('[data-panel="panel-events-replay"] tbody');
       expect(table?.querySelectorAll('tr').length ?? 0).toBeGreaterThan(atZero.revealed.length);
@@ -178,5 +185,11 @@ describe('filtros y paginación contra la API real', () => {
     const afterPause = countOf('/api/v1/traffic/replay');
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(countOf('/api/v1/traffic/replay')).toBe(afterPause);
+    // Y el reloj y el fotograma no pueden discrepar: la posición pintada no adelanta al fotograma
+    // que el servidor acaba de servir.
+    const pausedSummary = screen.getByTestId('replay-summary');
+    const painted = /([0-9.]+) s de ([0-9.]+) s/.exec(pausedSummary.textContent ?? '');
+    expect(painted).not.toBeNull();
+    expect(Number(painted?.[1])).toBeLessThanOrEqual(Number(painted?.[2]));
   }, 240_000);
 });
