@@ -87,7 +87,6 @@ async function text(page, selector) {
   return (await locator.innerText()).trim();
 }
 
-
 /**
  * Espera a que un texto aparezca en la página antes de darlo por bueno.
  *
@@ -210,7 +209,11 @@ async function main() {
     // Se consulta el estado antes: la vigencia la juzga el servidor comparando el token.
     await refreshStatus(page);
     const verifiedText = await runVerification(page);
-    const bloqueoVisible = await waitForText(page, 'bloqueo verificado', '[data-testid="verify-verdicts"]');
+    const bloqueoVisible = await waitForText(
+      page,
+      'bloqueo verificado',
+      '[data-testid="verify-verdicts"]',
+    );
     verified.ok('bloqueo verificado', bloqueoVisible, verifiedText);
     const conectividadVisible = await waitForText(page, 'conectividad verificada');
     verified.ok('conectividad verificada', conectividadVisible, verifiedText);
