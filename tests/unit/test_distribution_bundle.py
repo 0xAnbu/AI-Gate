@@ -15,6 +15,9 @@ import re
 import socket
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -67,7 +70,18 @@ def build_checkout(root: Path) -> Path:
 def _run(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
     return subprocess.run(
-        args, cwd=REPO, env=env, capture_output=True, text=True, timeout=120, check=False, **kwargs
+        args,
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        # Los mensajes van en español: la consola de Windows puede no ser UTF-8. Sólo se
+        # afirman fragmentos ASCII, así que la decodificación no puede falsear el resultado.
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+        check=False,
+        **kwargs,
     )
 
 
@@ -192,21 +206,73 @@ def test_check_bundle_exit_codes(tmp_path: Path) -> None:
     assert "bundle: incompatible" in incompatible.stdout
 
 
-def test_the_server_refuses_to_start_without_the_artifact(tmp_path: Path) -> None:
-    result = _run(
+def test_the_server_serves_api_only_when_the_artifact_is_missing(tmp_path: Path) -> None:
+    """Sin artefacto la API sigue siendo útil y la consola contesta 503 accionable."""
+    port = _free_port()
+    env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
+    process = subprocess.Popen(
         [
             sys.executable,
             "-m",
             "aigate.api",
             "--port",
-            str(_free_port()),
+            str(port),
             "--frontend-dist",
             str(tmp_path / "no-existe"),
-        ]
+        ],
+        cwd=REPO,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
-    assert result.returncode == 3
-    assert "no arranco sin consola compilada" in result.stderr
+    try:
+        base = f"http://127.0.0.1:{port}"
+        health = None
+        for _ in range(60):
+            try:
+                with urllib.request.urlopen(f"{base}/api/v1/system/health", timeout=1) as opened:
+                    health = json.load(opened)
+                break
+            except OSError:
+                time.sleep(0.25)
+        assert health is not None, "la API no arrancó sin artefacto"
+        assert health["status"] == "ok"
+        assert health["frontend"]["state"] == "missing"
+
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(f"{base}/reglas", timeout=5)
+        assert refused.value.code == 503
+        body = refused.value.read().decode("utf-8")
+        assert "instalación" in body.lower() or "consola compilada" in body.lower()
+        assert "<html" not in body.lower(), "sin artefacto no hay shell que servir"
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=20)
+        except subprocess.TimeoutExpired:  # pragma: no cover - sólo si el cierre se atasca
+            process.kill()
+            process.wait(timeout=20)
+        for stream in (process.stdout, process.stderr):
+            if stream is not None:
+                stream.close()
+
+
+def test_the_server_refuses_an_incoherent_artifact(tmp_path: Path) -> None:
+    dist = build_checkout(tmp_path)
+    (dist / "aigate-build.json").write_text('{"bundle_format": 99}', encoding="utf-8")
+    port = _free_port()
+    result = _run(
+        [sys.executable, "-m", "aigate.api", "--port", str(port), "--frontend-dist", str(dist)]
+    )
+    assert result.returncode == 4
+    assert "no sirvo un artefacto incoherente" in result.stderr
     assert "make bundle" in result.stderr
+    with socket.socket() as probe:
+        probe.settimeout(0.5)
+        assert probe.connect_ex(("127.0.0.1", port)) != 0, "no debe abrir puerto"
 
 
 # --- launchers: un solo servidor, salud versionada y Node fuera del arranque ---------------------
@@ -220,6 +286,9 @@ def test_linux_launcher_starts_the_single_server_without_node() -> None:
     # Node no participa en el arranque: ni como orden ni en una sustitución de proceso.
     assert re.search(r"(?m)^\s*(exec\s+)?(node|npm|npx)\b", script) is None
     assert "--check-bundle" in script
+    # El launcher sí se niega a arrancar sin consola: ahí vive el contrato del usuario final.
+    assert "BUNDLE_MISSING=3" in script
+    assert "no arranco sin la consola compilada" in script
 
 
 def test_windows_launcher_keeps_the_same_contract() -> None:

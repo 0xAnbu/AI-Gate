@@ -7,12 +7,17 @@ Conserva las precondiciones del contrato anterior (``python -m aigate.dashboard`
 * mismo puerto por defecto (8501).
 
 Y añade la garantía del artefacto: antes de escuchar, el proceso comprueba el manifiesto,
-recalcula los hashes y detecta si las fuentes del frontend cambiaron después de compilar. Un
-artefacto ausente o incoherente no se sirve: el proceso sale con un código distinto de cero y
-un mensaje accionable. Un artefacto obsoleto se anuncia por ``stderr`` y se sirve igual — la
-consola funciona con lo compilado, pero nadie publica una interfaz desfasada en silencio.
+recalcula los hashes y detecta si las fuentes del frontend cambiaron después de compilar.
+Un artefacto **incoherente** (hashes, formato o `api_version` que no cuadran) no se sirve: el
+proceso sale con código 4 y un mensaje accionable. Uno **ausente** conserva el contrato heredado
+de la API —sigue siendo útil sin interfaz— así que arranca sólo la API, avisa por ``stderr`` y
+las rutas de la consola contestan ``503 frontend_missing`` con el motivo para quien administra el
+despliegue; es el launcher (``bash linux-launcher.sh``) el que se niega a arrancar sin consola.
+Un artefacto **obsoleto** se anuncia por ``stderr`` y se sirve igual — la consola funciona con lo
+compilado, pero nadie publica una interfaz desfasada en silencio.
 
-Los mismos códigos de salida sirven para diagnosticar la instalación sin arrancar nada::
+Los mismos códigos de salida sirven para diagnosticar la instalación sin arrancar nada (y sin
+depender de la elevación, porque solo leen ficheros)::
 
     python -m aigate.api --check-bundle
 """
@@ -113,13 +118,6 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    if platform.elevated() and not platform.sandboxed():
-        print(
-            "aigate.api: no se ejecuta con privilegios administrativos. "
-            "Arranca la consola como usuario ordinario.",
-            file=sys.stderr,
-        )
-        return 2
     if not 1024 <= args.port <= 65535:
         print(f"aigate.api: puerto fuera de rango: {args.port}", file=sys.stderr)
         return 2
@@ -127,8 +125,18 @@ def main(argv: list[str] | None = None) -> int:
     settings = ApiSettings.local(address=args.address, port=args.port)
     dist = Path(args.frontend_dist)
 
+    # Diagnóstico puro: no escucha ni escribe nada, así que no lo condiciona la elevación
+    # (los runners de CI y `sudo -E` también necesitan poder preguntar por el artefacto).
     if args.check_bundle:
         return report_bundle(dist, settings.api_version)
+
+    if platform.elevated() and not platform.sandboxed():
+        print(
+            "aigate.api: no se ejecuta con privilegios administrativos. "
+            "Arranca la consola como usuario ordinario.",
+            file=sys.stderr,
+        )
+        return 2
 
     if not port_is_free(args.address, args.port):
         print(
@@ -139,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_PORT_BUSY
 
     report = inspect_bundle(dist, api_version=settings.api_version)
-    if report.state in {STATE_MISSING, STATE_INCOMPATIBLE}:
+    if report.state == STATE_INCOMPATIBLE:
         print(f"aigate.api: {report.message}", file=sys.stderr)
         if report.problems:
             print(
@@ -148,12 +156,25 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
         print(
-            "aigate.api: no arranco sin consola compilada. Recuperación: instala la versión "
-            "empaquetada o reconstruye el artefacto en este checkout con 'make bundle' "
-            "(requiere Node sólo para construir).",
+            "aigate.api: no sirvo un artefacto incoherente. Recuperación: reconstruye el "
+            "artefacto con 'make bundle' o instala la versión empaquetada que acompaña a este "
+            "servidor (Node sólo hace falta para construir).",
             file=sys.stderr,
         )
-        return STATE_EXIT[report.state]
+        return EXIT_INCOMPATIBLE
+    served: Path | None = dist
+    if report.state == STATE_MISSING:
+        # Contrato heredado de la API: sin interfaz compilada la API sigue siendo útil, y las
+        # rutas de la consola contestan 503 con un motivo para quien administra el despliegue.
+        # Quien arranca la consola de un usuario final es el launcher, y ése sí se niega.
+        served = None
+        print(f"aigate.api: {report.message}", file=sys.stderr)
+        print(
+            "aigate.api: AVISO: arranco sólo la API (/api/v1). Sin artefacto no hay consola. "
+            "Para servirla: 'make bundle' (requiere Node sólo para construir) o la versión "
+            "empaquetada de AIGate.",
+            file=sys.stderr,
+        )
     if report.state == STATE_STALE:
         print(f"aigate.api: AVISO: {report.message}", file=sys.stderr)
         for name in report.stale:
@@ -164,9 +185,14 @@ def main(argv: list[str] | None = None) -> int:
     from aigate.api.app import create_app
 
     print(f"aigate.api: consola en http://{args.address}:{args.port}  (salud: {HEALTH_PATH})")
-    print(f"aigate.api: artefacto {report.built_at or '?'} · {report.files} ficheros verificados")
+    if served is None:
+        print("aigate.api: interfaz no disponible (sin artefacto); la API responde en /api/v1")
+    else:
+        print(
+            f"aigate.api: artefacto {report.built_at or '?'} · {report.files} ficheros verificados"
+        )
     uvicorn.run(
-        create_app(settings, frontend_dist=dist),
+        create_app(settings, frontend_dist=served),
         host=args.address,
         port=args.port,
         log_level="info",
