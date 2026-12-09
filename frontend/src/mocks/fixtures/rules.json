@@ -1,0 +1,173 @@
+{
+  "schema": {
+    "endpoint": "GET /api/v1/rules/schema",
+    "status": "200",
+    "body": {
+      "kinds": ["whitelist", "blacklist", "deterministic", "ml"],
+      "actions": ["ALLOW", "BLOCK", "REVIEW"],
+      "allowed_actions": {
+        "whitelist": ["ALLOW"],
+        "blacklist": ["BLOCK"],
+        "deterministic": ["ALLOW", "BLOCK", "REVIEW"],
+        "ml": ["ALLOW", "BLOCK", "REVIEW"]
+      },
+      "protocols": ["tcp", "udp"],
+      "directions": ["outbound", "inbound"],
+      "categories": ["PROVIDER_API", "CLOUD_METADATA", "UNKNOWN"],
+      "default_priority": 100
+    }
+  },
+  "draft": {
+    "endpoint": "GET /api/v1/rules/draft",
+    "status": "200",
+    "body": {
+      "version": 4,
+      "base": "r0002",
+      "head": "r0002",
+      "rules": [
+        {
+          "id": "r-proveedor-allow",
+          "kind": "whitelist",
+          "action": "ALLOW",
+          "scope": "agent:claude-code",
+          "priority": 10,
+          "enabled": true,
+          "reason": "tráfico del agente hacia el proveedor declarado",
+          "match": {
+            "dst_net": ["160.79.104.0/23"],
+            "dst_port": [443],
+            "protocol": ["tcp"],
+            "direction": ["outbound"]
+          }
+        },
+        {
+          "id": "r-metadata-block",
+          "kind": "deterministic",
+          "action": "BLOCK",
+          "scope": "agent:claude-code",
+          "priority": 20,
+          "enabled": true,
+          "reason": "metadatos del proveedor de nube: nunca desde el agente",
+          "match": {
+            "dst_net": ["169.254.169.254/32"],
+            "dst_port": [80, 443],
+            "protocol": ["tcp"],
+            "direction": ["outbound"]
+          }
+        },
+        {
+          "id": "r-comportamiento-review",
+          "kind": "ml",
+          "action": "REVIEW",
+          "scope": "agent:claude-code",
+          "priority": 30,
+          "enabled": false,
+          "reason": "comportamiento agent-like: exige revisión humana antes de decidir",
+          "match": { "ml_score_min": 0.82 }
+        }
+      ]
+    }
+  },
+  "draftEmpty": {
+    "endpoint": "GET /api/v1/rules/draft",
+    "status": "200",
+    "body": { "version": 0, "base": null, "head": null, "rules": [] }
+  },
+  "revisions": {
+    "endpoint": "GET /api/v1/revisions",
+    "status": "200",
+    "body": [
+      {
+        "id": "r0002",
+        "parent": "r0001",
+        "created_at": "2026-01-12T09:15:00Z",
+        "message": "bloqueo de metadatos del proveedor de nube",
+        "rules": 2,
+        "enabled": 2,
+        "digest": "0f0f0f0f0f0f0f0f",
+        "restored_from": null,
+        "is_head": true
+      },
+      {
+        "id": "r0001",
+        "parent": null,
+        "created_at": "2026-01-08T17:40:00Z",
+        "message": "perímetro inicial del agente",
+        "rules": 1,
+        "enabled": 1,
+        "digest": "1a1a1a1a1a1a1a1a",
+        "restored_from": null,
+        "is_head": false
+      }
+    ]
+  },
+  "revisionsEmpty": {
+    "endpoint": "GET /api/v1/revisions",
+    "status": "200",
+    "body": []
+  },
+  "diff": {
+    "endpoint": "GET /api/v1/revisions/diff",
+    "status": "200",
+    "body": {
+      "from": "r0001",
+      "to": "r0002",
+      "added": [
+        {
+          "id": "r-metadata-block",
+          "kind": "deterministic",
+          "action": "BLOCK",
+          "scope": "agent:claude-code",
+          "priority": 20,
+          "enabled": true,
+          "reason": "metadatos del proveedor de nube: nunca desde el agente",
+          "match": { "dst_net": ["169.254.169.254/32"] }
+        }
+      ],
+      "removed": [],
+      "changed": [{ "rule_id": "r-proveedor-allow", "fields": ["priority"] }]
+    }
+  },
+  "validationClean": {
+    "endpoint": "POST /api/v1/rules/validate",
+    "status": "200",
+    "body": { "ok": true, "errors": [], "warnings": [], "rules": [] }
+  },
+  "validationCleanEmpty": {
+    "endpoint": "POST /api/v1/rules/validate",
+    "status": "200",
+    "body": { "ok": true, "errors": [], "warnings": [], "rules": [] }
+  },
+  "revisionConflict": {
+    "endpoint": "POST /api/v1/revisions",
+    "status": "409",
+    "contractGap": "la instantánea no declara ningún 409 ni el envoltorio { error: { code, message } } de las rutas del contrato",
+    "body": {
+      "error": {
+        "code": "revision_conflict",
+        "message": "El borrador cambió desde que lo leíste: recarga antes de guardar.",
+        "details": { "expected_version": "4", "current_version": "5" }
+      }
+    }
+  },
+  "saveOk": {
+    "endpoint": "POST /api/v1/revisions",
+    "status": "201",
+    "body": {
+      "created": true,
+      "revision": {
+        "revision": {
+          "id": "r0003",
+          "parent": "r0002",
+          "created_at": "2026-01-12T09:50:00Z",
+          "message": "guardada desde el modo simulado",
+          "rules": 3,
+          "enabled": 2,
+          "digest": "2b2b2b2b2b2b2b2b",
+          "restored_from": null,
+          "is_head": true
+        }
+      }
+    }
+  }
+}

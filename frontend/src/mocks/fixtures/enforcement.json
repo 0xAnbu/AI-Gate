@@ -1,0 +1,142 @@
+{
+  "operationsMixed": {
+    "endpoint": "GET /api/v1/operations",
+    "status": "200",
+    "body": {
+      "operations": [
+        {
+          "id": "c3e18a5d97b240f6a8d1",
+          "kind": "Aplicar revisión",
+          "created_at": "2026-01-12T09:30:05Z",
+          "state": "sending",
+          "label": "Envío interrumpido: resultado desconocido",
+          "resolved": false,
+          "historical": false,
+          "result": null,
+          "error": "envío interrumpido: el helper no respondió",
+          "attempts": 1,
+          "request_id": "e8-c3e18a5d97b240f6a8d1",
+          "helper_op_id": null,
+          "revision": "r0002"
+        },
+        {
+          "id": "2b9d7f4c10ae83d5e6f2",
+          "kind": "Retirar filtro AIGate",
+          "created_at": "2026-01-11T18:02:44Z",
+          "state": "failed",
+          "label": "Fallida; el estado anterior se conserva",
+          "resolved": true,
+          "historical": false,
+          "result": "failed",
+          "error": "nft: la tabla AIGate no existe en el namespace del agente",
+          "attempts": 1,
+          "request_id": "e8-2b9d7f4c10ae83d5e6f2",
+          "helper_op_id": null,
+          "revision": null
+        }
+      ],
+      "unresolved": [
+        {
+          "id": "c3e18a5d97b240f6a8d1",
+          "kind": "Aplicar revisión",
+          "created_at": "2026-01-12T09:30:05Z",
+          "state": "sending",
+          "label": "Envío interrumpido: resultado desconocido",
+          "resolved": false,
+          "historical": false,
+          "result": null,
+          "error": "envío interrumpido: el helper no respondió",
+          "attempts": 1,
+          "request_id": "e8-c3e18a5d97b240f6a8d1",
+          "helper_op_id": null,
+          "revision": "r0002"
+        }
+      ]
+    }
+  },
+  "operationsNone": {
+    "endpoint": "GET /api/v1/operations",
+    "status": "200",
+    "body": { "operations": [], "unresolved": [] }
+  },
+  "recoveries": {
+    "endpoint": "GET /api/v1/operations/recoveries",
+    "status": "200",
+    "body": {
+      "recoveries": [
+        {
+          "at": "2026-01-12T09:31:00Z",
+          "source": "helper",
+          "reconciled": "sending",
+          "code": "no_response",
+          "action": "reenviar la misma petición"
+        }
+      ],
+      "unreadable": false
+    }
+  },
+  "recoveriesEmpty": {
+    "endpoint": "GET /api/v1/operations/recoveries",
+    "status": "200",
+    "body": { "recoveries": [], "unreadable": false }
+  },
+  "prepareConfirmation": {
+    "endpoint": "POST /api/v1/enforcement/prepare",
+    "status": "201",
+    "body": {
+      "confirmation": {
+        "id": "cf-simulada",
+        "kind": "apply",
+        "state": "open",
+        "created_at": "2026-01-12T09:40:00Z",
+        "expires_at": "2026-01-12T09:45:00Z",
+        "request": { "op": "apply", "ref": "r0002" },
+        "context": { "namespace": "net:[4026532845]" },
+        "invalid_reasons": []
+      }
+    }
+  },
+  "confirmationOpen": {
+    "endpoint": "GET /api/v1/confirmations/{confirmation_id}",
+    "status": "200",
+    "body": {
+      "confirmation": {
+        "id": "cf-simulada",
+        "kind": "apply",
+        "state": "open",
+        "created_at": "2026-01-12T09:40:00Z",
+        "expires_at": "2026-01-12T09:45:00Z",
+        "request": { "op": "apply", "ref": "r0002" },
+        "context": { "namespace": "net:[4026532845]" },
+        "invalid_reasons": []
+      }
+    }
+  },
+  "confirmationExpired": {
+    "endpoint": "GET /api/v1/confirmations/{confirmation_id}",
+    "status": "200",
+    "body": {
+      "confirmation": {
+        "id": "cf-caducada",
+        "kind": "apply",
+        "state": "invalidated",
+        "created_at": "2026-01-12T08:00:00Z",
+        "expires_at": "2026-01-12T08:05:00Z",
+        "request": { "op": "apply", "ref": "r0002" },
+        "context": { "namespace": "net:[4026532845]" },
+        "invalid_reasons": ["caducada"]
+      }
+    }
+  },
+  "confirmationExpiredConflict": {
+    "endpoint": "GET /api/v1/confirmations/{confirmation_id}",
+    "status": "409",
+    "contractGap": "la instantánea no declara ningún 409 ni el envoltorio { error: { code, message } } de las rutas del contrato",
+    "body": {
+      "error": {
+        "code": "confirmation_expired",
+        "message": "La confirmación ha caducado: prepara otra antes de confirmar nada."
+      }
+    }
+  }
+}

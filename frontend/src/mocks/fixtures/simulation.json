@@ -1,0 +1,52 @@
+{
+  "current": {
+    "endpoint": "POST /api/v1/simulation",
+    "status": "200",
+    "body": {
+      "at": "2026-01-12T09:35:00Z",
+      "key": {
+        "source": "sim:fuente-zeek",
+        "base": { "ref": "r0002", "digest": "0f0f0f0f0f0f0f0f" },
+        "candidate": { "ref": "draft", "version": 4 },
+        "model": null
+      },
+      "impact": {
+        "unit": "conexiones",
+        "totals": { "events": 3, "action_changed": 1, "explanation_changed": 0, "unchanged": 2 },
+        "transitions": { "ALLOW→BLOCK": 1 },
+        "responsible_rules": { "r-metadata-block": 1 },
+        "examples": {
+          "action": [
+            {
+              "event_id": "ev-0002",
+              "flow": { "resp_h": "169.254.169.254", "resp_p": 80 },
+              "before": { "action": "ALLOW", "rule_id": null },
+              "after": { "action": "BLOCK", "rule_id": "r-metadata-block" },
+              "change": "action"
+            }
+          ]
+        },
+        "limitations": []
+      },
+      "plan": {
+        "effective_state": "not_applied",
+        "rules": [
+          {
+            "rule_id": "r-metadata-block",
+            "action": "BLOCK",
+            "status": "planned",
+            "mechanism": "nftables",
+            "limitations": [],
+            "conflicts": [],
+            "exceptions": []
+          }
+        ],
+        "install_order": ["r-proveedor-allow", "r-metadata-block"],
+        "excluded": [{ "rule_id": "r-comportamiento-review", "reason": "regla deshabilitada", "status": "excluded" }],
+        "selector_table": [{ "dimension": "dst_port", "values": "80, 443" }],
+        "summary": { "meaning": "cambia 1 de 3 conexiones; nada se aplica sin confirmar" }
+      },
+      "validation": { "ok": true, "errors": [], "warnings": [] }
+    }
+  }
+}

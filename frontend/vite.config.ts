@@ -1,11 +1,14 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+
+import { resolveMockMode } from './src/mocks/mode';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
@@ -75,35 +78,84 @@ function textileTextures(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), textileTextures()],
-  server: {
-    host: '127.0.0.1',
-    port: 5173,
-    strictPort: true,
-    proxy: {
-      '/api': { target: API_TARGET, changeOrigin: false },
+/** Ruta con la que MSW registra su service worker en el navegador. */
+const MOCK_WORKER_PATH = '/mockServiceWorker.js';
+
+/**
+ * Service worker de MSW **solo en el servidor de desarrollo**.
+ *
+ * Se lee de `node_modules/msw` (misma versión que la dependencia) y se sirve con un middleware: no
+ * hay `public/`, así que `vite build` nunca copia el worker a `dist/` y el artefacto distribuido no
+ * puede activar el modo simulado. Es la garantía de exclusión heredada del candidato, comprobada
+ * sobre el artefacto en `.aigate-evidence/T13/mock_isolation.sh`.
+ */
+function mockServiceWorker(): Plugin {
+  const require = createRequire(import.meta.url);
+  return {
+    name: 'aigate-mock-service-worker',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(MOCK_WORKER_PATH, (_request, response, next) => {
+        readFile(require.resolve('msw/mockServiceWorker.js')).then(
+          (bytes) => {
+            response.setHeader('content-type', 'text/javascript; charset=utf-8');
+            response.setHeader('cache-control', 'no-store');
+            response.setHeader('service-worker-allowed', '/');
+            response.end(bytes);
+          },
+          () => next(),
+        );
+      });
     },
-  },
-  preview: {
-    host: '127.0.0.1',
-    port: 4173,
-    proxy: {
-      '/api': { target: API_TARGET, changeOrigin: false },
+  };
+}
+
+export default defineConfig(({ command, mode }) => {
+  // `--mode mock` es el atajo de `npm run dev:mock`; la bandera explícita manda.
+  const flag = process.env.VITE_AIGATE_MOCK ?? (mode === 'mock' ? '1' : undefined);
+  // En `vite build` la bandera es un error de configuración: el build falla aquí, no degrada.
+  const mock = resolveMockMode({ flag, production: command === 'build' }) === 'enabled';
+  // Sin modo simulado hay proxy al backend real; con él, el proxy se retira para que ninguna
+  // petición pueda llegar a un backend aunque un handler faltara (además del comodín 501 de MSW).
+  const proxy = mock ? undefined : { '/api': { target: API_TARGET, changeOrigin: false } };
+
+  return {
+    plugins: mock ? [react(), textileTextures(), mockServiceWorker()] : [react(), textileTextures()],
+    define:
+      flag === undefined
+        ? {}
+        : {
+            'import.meta.env.VITE_AIGATE_MOCK': JSON.stringify(flag),
+            'import.meta.env.VITE_AIGATE_MOCK_STATE': JSON.stringify(
+              process.env.VITE_AIGATE_MOCK_STATE ?? '',
+            ),
+          },
+    server: {
+      host: '127.0.0.1',
+      port: 5173,
+      strictPort: true,
+      ...(proxy === undefined ? {} : { proxy }),
     },
-  },
-  build: {
-    outDir: 'dist',
-    sourcemap: false,
-    assetsDir: 'assets',
-  },
-  test: {
-    environment: 'jsdom',
-    setupFiles: ['./tests/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
-    restoreMocks: true,
-    // Los módulos CSS no se inyectan en las pruebas: ninguna aserción depende de nombres de
-    // clase, solo de roles, texto y atributos accesibles.
-    css: false,
-  },
+    preview: {
+      host: '127.0.0.1',
+      port: 4173,
+      ...(proxy === undefined
+        ? {}
+        : { proxy: { '/api': { target: API_TARGET, changeOrigin: false } } }),
+    },
+    build: {
+      outDir: 'dist',
+      sourcemap: false,
+      assetsDir: 'assets',
+    },
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['./tests/setup.ts'],
+      include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
+      restoreMocks: true,
+      // Los módulos CSS no se inyectan en las pruebas: ninguna aserción depende de nombres de
+      // clase, solo de roles, texto y atributos accesibles.
+      css: false,
+    },
+  };
 });

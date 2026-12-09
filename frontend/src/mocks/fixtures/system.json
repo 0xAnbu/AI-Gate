@@ -1,0 +1,210 @@
+{
+  "session": {
+    "endpoint": "GET /api/v1/session",
+    "status": "200",
+    "body": {
+      "session_cookie": "aigate_session",
+      "csrf_token": "testigo-simulado",
+      "csrf_header": "x-aigate-csrf"
+    }
+  },
+  "health": {
+    "endpoint": "GET /api/v1/system/health",
+    "status": "200",
+    "body": {
+      "instance_id": "sim-instance",
+      "version": "0.1.0-simulado",
+      "api_version": "1",
+      "started_at": "2026-01-12T08:00:00Z",
+      "uptime_seconds": 3600,
+      "status": "ok",
+      "service": "aigate",
+      "frontend": {
+        "state": "missing",
+        "api_version": "1",
+        "built_at": "",
+        "message": "modo simulado: no hay artefacto compilado detrás"
+      }
+    }
+  },
+  "executionRunning": {
+    "endpoint": "GET /api/v1/execution/status",
+    "status": "200",
+    "body": {
+      "status": "VERIFIED",
+      "reason": "",
+      "supported": true,
+      "record": {
+        "execution_id": "e8-simulado",
+        "agent": { "name": "claude-code" },
+        "cgroup": { "path": "/user.slice/aigate-agent.scope" },
+        "network_namespace": { "name": "netns:aigate-agent", "identity": "net:[4026532845]" },
+        "process": { "pid": 4242, "start_time_ticks": 12345 },
+        "verification": { "status": "verified", "observed_at": "2026-01-12T09:00:00Z" }
+      },
+      "observation": { "processes": 3, "observed_at": "2026-01-12T09:29:00Z" }
+    }
+  },
+  "capabilitiesLinux": {
+    "endpoint": "GET /api/v1/system/capabilities",
+    "status": "200",
+    "body": {
+      "platform": "linux",
+      "transport": "sudo",
+      "capabilities": [
+        {
+          "name": "execution",
+          "implementation": "cgroup v2 (systemd-run --user --scope)",
+          "state": "available",
+          "reason": "",
+          "evidence": { "capability": "execution", "platform": "linux" }
+        },
+        {
+          "name": "observation",
+          "implementation": "/proc",
+          "state": "available",
+          "reason": "",
+          "evidence": { "capability": "observation", "path": "/proc" }
+        },
+        {
+          "name": "enforcement",
+          "implementation": "nftables (helper con sudo)",
+          "state": "available",
+          "reason": "",
+          "evidence": { "capability": "enforcement", "tool": "nft" }
+        },
+        {
+          "name": "capture",
+          "implementation": "tcpdump/tshark → Zeek",
+          "state": "unavailable",
+          "reason": "faltan herramientas de captura en PATH: tcpdump",
+          "evidence": { "capability": "capture" }
+        },
+        {
+          "name": "helper",
+          "implementation": "helper privilegiado por stdin/stdout",
+          "state": "available",
+          "reason": "",
+          "evidence": {
+            "capability": "helper",
+            "path": "/usr/local/lib/aigate/aigate-helper"
+          }
+        }
+      ]
+    }
+  },
+  "capabilitiesWindows": {
+    "endpoint": "GET /api/v1/system/capabilities",
+    "status": "200",
+    "body": {
+      "platform": "windows",
+      "transport": "pipe",
+      "capabilities": [
+        {
+          "name": "execution",
+          "implementation": "Job Objects",
+          "state": "unvalidated",
+          "reason": "Job Objects implementados; no acreditados en Windows real",
+          "evidence": { "capability": "execution", "platform": "windows" }
+        },
+        {
+          "name": "observation",
+          "implementation": "tabla de conexiones + ETW",
+          "state": "unvalidated",
+          "reason": "implementado; no acreditado en Windows real",
+          "evidence": { "capability": "observation" }
+        },
+        {
+          "name": "enforcement",
+          "implementation": "WFP (Fwpuclnt)",
+          "state": "unavailable",
+          "reason": "Fwpuclnt.dll no encontrado",
+          "evidence": { "capability": "enforcement", "wfp": "C:/Windows/System32/Fwpuclnt.dll" }
+        },
+        {
+          "name": "helper",
+          "implementation": "servicio local por Named Pipe",
+          "state": "unsupported",
+          "reason": "sin servicio de helper por Named Pipe en esta máquina",
+          "evidence": { "capability": "helper" }
+        },
+        {
+          "name": "install",
+          "implementation": "PowerShell",
+          "state": "implemented",
+          "reason": "sin sondeo de disponibilidad para esta responsabilidad",
+          "evidence": { "capability": "install", "tool": "pwsh" }
+        }
+      ]
+    }
+  },
+  "helperAvailable": {
+    "endpoint": "GET /api/v1/enforcement/status",
+    "status": "200",
+    "body": {
+      "apply_ready": true,
+      "checks": [
+        { "check": "helper", "detail": "helper respondió", "ok": true },
+        { "check": "versión", "detail": "helper 0123456789abcdef / checkout 0123456789abcdef", "ok": true },
+        { "check": "agente acreditado", "detail": "proceso y namespace en vivo", "ok": true },
+        { "check": "namespace", "detail": "net:[4026532845]", "ok": true },
+        { "check": "pendiente", "detail": "sin pendiente", "ok": true }
+      ],
+      "correlation": {
+        "agent": "claude-code",
+        "effective": { "digest": "aaaaaaaaaaaaaaaa", "revision": "r0002" },
+        "epoch": "e3",
+        "generation": 7,
+        "label": "Revisión efectiva reconciliada con el almacén",
+        "namespace": "net:[4026532845]",
+        "state": "reconciled",
+        "store_digest": "aaaaaaaaaaaaaaaa"
+      },
+      "record": {
+        "at": "2026-01-12T09:00:00Z",
+        "identity": { "ok": true, "process": { "pid": 4242, "starttime": 12345 } },
+        "reason": null,
+        "response": {
+          "effective": { "digest": "aaaaaaaaaaaaaaaa", "revision": "r0002" },
+          "epoch": "e3",
+          "error": null,
+          "generation": 7,
+          "helper_version": "0123456789abcdef",
+          "kernel_consistent": true,
+          "namespace": "net:[4026532845]",
+          "ok": true,
+          "pending": null,
+          "scope_verified": true
+        }
+      },
+      "unresolved": []
+    }
+  },
+  "helperAbsent": {
+    "endpoint": "GET /api/v1/enforcement/status",
+    "status": "200",
+    "body": {
+      "apply_ready": false,
+      "checks": [
+        {
+          "check": "helper",
+          "detail": "helper privilegiado no instalado en /usr/local/lib/aigate/aigate-helper",
+          "ok": false
+        },
+        { "check": "versión", "detail": "sin respuesta del helper", "ok": false },
+        { "check": "agente acreditado", "detail": "proceso y namespace en vivo", "ok": true }
+      ],
+      "correlation": null,
+      "record": {
+        "at": "2026-01-12T09:00:00Z",
+        "identity": { "ok": true, "process": { "pid": 4242, "starttime": 12345 } },
+        "reason": {
+          "code": "helper_unavailable",
+          "message": "el helper privilegiado no está instalado: no se puede aplicar ni verificar nada"
+        },
+        "response": null
+      },
+      "unresolved": []
+    }
+  }
+}

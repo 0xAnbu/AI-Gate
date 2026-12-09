@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Consola AIGate: presentaci\u00f3n React sobre el contrato HTTP local /api/v1.",
+  "description": "Consola AIGate: presentación React sobre el contrato HTTP local /api/v1.",
   "engines": {
     "node": ">=22"
   },
@@ -20,13 +20,16 @@
     "format:check": "prettier --check .",
     "gen:api": "node scripts/gen-api.mjs",
     "check:api": "node scripts/check-api-drift.mjs",
+    "mock:fixtures": "node scripts/mock-contract.mjs --write",
     "e2e:visual": "node e2e/run.mjs",
     "e2e:tours": "node e2e/tours.mjs",
     "e2e:traffic": "node e2e/traffic.mjs",
     "e2e:trafico": "node e2e/trafico-detalle.mjs",
     "e2e:reglas": "node e2e/reglas.mjs",
     "e2e:simulacion": "node e2e/simulacion.mjs",
-    "e2e:enforcement": "node e2e/enforcement.mjs"
+    "e2e:enforcement": "node e2e/enforcement.mjs",
+    "dev:mock": "vite --mode mock",
+    "check:mock": "node scripts/mock-contract.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.7",
@@ -47,6 +50,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.0",
     "jsdom": "27.4.0",
+    "msw": "^2.15.0",
     "openapi-typescript": "7.13.0",
     "playwright": "1.56.1",
     "prettier": "3.10.2",
