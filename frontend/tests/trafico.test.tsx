@@ -6,7 +6,9 @@ import {
   CSRF_HEADER,
   CSRF_TOKEN,
   DECISIONS,
+  EVENT_EVIDENCE,
   MONITOR,
+  MONITOR_NO_MODEL,
   REPLAY_DONE,
   jsonResponse,
   pendingResponse,
@@ -126,6 +128,41 @@ describe('vista Tráfico · cabecera y tabla', () => {
     // El filtro es del cliente sobre el resultado del motor: no se vuelve a pedir MONITOR.
     const monitors = requestedPaths().filter((path) => path.includes('/traffic/monitor'));
     expect(monitors).toHaveLength(1);
+  });
+
+  it('sin agente ni dominio escribe «sin dato», como el baseline, y no un guion', async () => {
+    const [base] = DECISIONS;
+    if (base === undefined) throw new Error('falta la decisión de referencia');
+    stubApi({
+      '/api/v1/traffic/monitor': {
+        body: {
+          ...MONITOR,
+          decisions: [
+            {
+              ...base,
+              scope: { ...base.scope, agent: null, provenance: 'external' },
+              observed: { ...base.observed, domain: null, domain_conflict: false },
+            },
+            ...DECISIONS.slice(1),
+          ],
+        },
+      },
+    });
+    renderApp(['/']);
+
+    const table = await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    const cells = await within(table)
+      .findAllByRole('row')
+      .then((rows) => within(rows[1] as HTMLElement).getAllByRole('cell'));
+    // `theme.cell` del baseline: el hueco se escribe, no se sustituye por un guion.
+    const scopeCell = cells[6];
+    const nameCell = cells[7];
+    if (scopeCell === undefined || nameCell === undefined) {
+      throw new Error('la fila no tiene las doce celdas del baseline');
+    }
+    expect(scopeCell).toHaveTextContent('sin dato');
+    expect(nameCell).toHaveTextContent('sin dato');
+    expect(scopeCell).not.toHaveTextContent('—');
   });
 
   it('no pinta paginador cuando todo cabe en una página', async () => {
@@ -348,6 +385,114 @@ describe('vista Tráfico · estados', () => {
         '1 evento(s) de la fuente no traían la identidad mínima (event_id y action) y no se representan.',
       ),
     ).toBeInTheDocument();
+  });
+});
+
+/**
+ * Detalle del evento: evidencia determinista, evidencia ML y explicaciones.
+ *
+ * El reparto de responsabilidades es la garantía que se comprueba aquí: el motor publica las
+ * distinciones del evento (`GET /traffic/evidence`) y la consola las pinta; cuando el modelo falta,
+ * el estado se declara y no se rellena con ceros.
+ */
+describe('detalle del evento · evidencia y explicaciones', () => {
+  async function openFirstEvent(): Promise<HTMLElement> {
+    const user = userEvent.setup();
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'lab-agent-18080-1');
+    return screen.findByText('Detalle del evento');
+  }
+
+  it('pide las distinciones al servidor y las pinta junto a la evidencia determinista', async () => {
+    stubApi();
+    renderApp(['/']);
+    await openFirstEvent();
+
+    expect(screen.getByText('Evidencia determinista')).toBeInTheDocument();
+    expect(screen.getByText('Evidencia ML')).toBeInTheDocument();
+
+    const evidence = await screen.findByTestId('detail-evidence');
+    for (const item of EVENT_EVIDENCE.classes) {
+      expect(evidence).toHaveTextContent(item.class);
+      expect(evidence).toHaveTextContent(item.basis);
+    }
+
+    // La clasificación no se deduce en el navegador: se pide para el evento y la selección.
+    const url = requestedPaths().find((path) => path.includes('/traffic/evidence'));
+    expect(url).toContain('event_id=lab-agent-18080-1');
+    expect(url).toContain('source_id=fixture%3Aevents-lab-e7.json');
+    expect(url).toContain('ref=head');
+  });
+
+  it('sin modelo declara el estado del motor y no inventa ceros', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR_NO_MODEL } });
+    renderApp(['/']);
+    await openFirstEvent();
+
+    const reason = MONITOR_NO_MODEL.ml.reasons[0] ?? '';
+    const ml = screen.getByTestId('detail-ml');
+    expect(ml).toHaveTextContent('absent');
+    expect(ml).toHaveTextContent(reason);
+    // «Score» y «Clase / umbral» se declaran sin dato; un `0 / 0.000` sería una medición falsa.
+    expect(ml).not.toHaveTextContent('0 / 0.000');
+    expect(ml).not.toHaveTextContent('0.0000');
+    expect(within(ml).getAllByText('sin dato')).toHaveLength(3);
+
+    // La tabla repite el estado del motor en «Score ML», no una puntuación.
+    const table = screen.getByRole('table', { name: 'Eventos y decisiones' });
+    expect(within(table).getAllByText('absent')).toHaveLength(6);
+
+    // El resumen publica el estado ML del cálculo y su motivo, como el baseline.
+    const summary = await screen.findByTestId('policy-summary');
+    expect(summary).toHaveTextContent('absent: 6');
+    // El motivo lo publica el motor y se repite donde el baseline lo repite: panel de fuente y
+    // resumen, además del detalle del evento.
+    expect(screen.getAllByText(reason).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('los recuentos por categoría y las facetas son los que publica el motor', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      '/api/v1/traffic/monitor': {
+        body: {
+          ...MONITOR,
+          counts: { PROVIDER_AUX: 5, TOOL_LOCAL: 1 },
+          facets: { ...MONITOR.facets, protocol: ['icmp'] },
+        },
+      },
+    });
+    renderApp(['/']);
+
+    const categories = await screen.findByRole('table', { name: 'Categorías' });
+    // El orden y las cifras son los del motor: no se re-cuentan las decisiones.
+    expect(
+      within(categories)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.textContent),
+    ).toEqual(['PROVIDER_AUX5', 'TOOL_LOCAL1']);
+
+    await user.click(screen.getByTestId('filter-protocol'));
+    expect(screen.getByRole('option', { name: 'icmp' })).toBeInTheDocument();
+  });
+
+  it('la evidencia que el contrato rechaza se declara con su código', async () => {
+    stubApi({
+      '/api/v1/traffic/evidence': {
+        respond: () =>
+          jsonResponse(
+            { error: { code: 'stale', message: 'El cálculo previo no corresponde.' } },
+            409,
+          ),
+      },
+    });
+    renderApp(['/']);
+    await openFirstEvent();
+
+    expect(await screen.findByText('No se pudo leer la evidencia del evento')).toBeInTheDocument();
+    expect(screen.getByText('stale')).toBeInTheDocument();
+    // Sin distinciones servidas no se pinta ninguna tabla de clasificación.
+    expect(screen.queryByTestId('detail-evidence')).toBeNull();
   });
 });
 

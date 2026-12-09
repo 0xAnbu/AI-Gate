@@ -35,6 +35,7 @@ const ROUTES: readonly RouteContract[] = [
       'summary-panel',
       'events-panel',
       'events-filters',
+      'events-time-filter',
       'events-table',
       'events-inspector',
       'execution-panel',

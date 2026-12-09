@@ -135,10 +135,13 @@ describe('reconciliación pasos ejecutables + pendientes', () => {
       }
       if (step.blocker === 'missing-await') expect(step.anchorsToAdd).toContain('rule-editor');
     }
-    // Todos los dueños del reparto son tickets reales. T06 ya no tiene pasos aquí: publicó su
-    // único pendiente (`t-model`) al anclar el interruptor ML en T06.
+    // Todos los dueños del reparto son tickets reales. T06 y T07 ya no tienen pasos aquí: T06
+    // publicó su único pendiente (`t-model`) al anclar el interruptor ML, y T07 el suyo (`t-time`)
+    // al anclar el control de intervalo temporal.
     const owners = new Set(PENDING_STEPS.map((step) => step.owner));
-    expect([...owners].toSorted()).toEqual(OWNERS.filter((owner) => owner !== 'T06'));
+    expect([...owners].toSorted()).toEqual(
+      OWNERS.filter((owner) => owner !== 'T06' && owner !== 'T07'),
+    );
   });
 });
 
@@ -230,9 +233,9 @@ describe('catálogo ejecutable', () => {
   });
 
   it('el catálogo no conoce anclajes que el shell no publique', () => {
-    // El inventario de anclajes no se toca desde el contenido: 30 exactos (los 29 de T04/T05 más
-    // `source-use-model`, que publica T06 en el interruptor de evidencia ML).
-    expect(TOUR_ANCHORS).toHaveLength(30);
+    // El inventario de anclajes no se toca desde el contenido: 31 exactos (los 29 de T04/T05 más
+    // `source-use-model` y `events-time-filter`, que publica T06 en los dos controles que ancla).
+    expect(TOUR_ANCHORS).toHaveLength(31);
     for (const { step } of CATALOG_STEPS) {
       if (step.target === null) continue;
       expect(TOUR_ANCHORS.some((anchor) => anchor.id === step.target)).toBe(true);

@@ -156,6 +156,54 @@ describe('fuentes contra la API real', () => {
   }, 120_000);
 });
 
+describe('detalle y explicaciones contra la API real', () => {
+  it('pinta la clasificación de evidencia que resuelve el servidor y los recuentos del motor', async () => {
+    const user = userEvent.setup();
+    const sourceId = (await publishedSources())[0]?.id ?? '';
+    const monitor = await runMonitor({
+      sourceId,
+      ref: 'head',
+      manifestAgent: true,
+      useModel: false,
+    });
+    const eventId = monitor.decisions[0]?.eventId ?? '';
+    expect(eventId).not.toBe('');
+
+    renderApp(['/']);
+    const inspector = await screen.findByTestId('detail-event');
+    await waitFor(() => expect(within(inspector).getAllByRole('option').length).toBeGreaterThan(1));
+    await user.selectOptions(inspector, eventId);
+
+    // La consola pide la evidencia del evento a la API y pinta lo que llega: el servidor resuelve
+    // las distinciones del maestro §2, no el navegador.
+    const served = await net.fetch(
+      `/api/v1/traffic/evidence?source_id=${encodeURIComponent(sourceId)}` +
+        `&ref=head&manifest_agent=true&use_model=false&event_id=${encodeURIComponent(eventId)}`,
+    );
+    const payload: unknown = await served.json();
+    const classes =
+      typeof payload === 'object' &&
+      payload !== null &&
+      Array.isArray((payload as { classes?: unknown }).classes)
+        ? ((payload as { classes: { class: string; basis: string }[] }).classes ?? [])
+        : [];
+    expect(classes.length).toBeGreaterThan(0);
+
+    const evidence = await screen.findByTestId('detail-evidence');
+    for (const item of classes) {
+      expect(evidence).toHaveTextContent(item.class);
+      expect(evidence).toHaveTextContent(item.basis);
+    }
+
+    // Y los recuentos por categoría del resumen son los del motor, no un recuento del cliente.
+    const categories = await screen.findByRole('table', { name: 'Categorías' });
+    for (const [category, amount] of Object.entries(monitor.categories)) {
+      expect(categories).toHaveTextContent(category);
+      expect(categories).toHaveTextContent(`${amount}`);
+    }
+  }, 120_000);
+});
+
 describe('sistema y capacidades contra la API real', () => {
   it('publica la identidad de la instancia y el informe de capacidades del servidor', async () => {
     const health: unknown = await (await net.fetch('/api/v1/system/health')).json();

@@ -188,7 +188,9 @@ describe('carga de eventos', () => {
     expect(notice).toHaveTextContent(created.id);
     // La consola muestra la etiqueta del servidor, nunca el nombre que eligió el operador.
     expect(document.body.textContent).not.toContain('passwd.json');
-    expect(await screen.findByLabelText('Fuente de tráfico')).toHaveValue(created.id);
+    // La selección salta a la fuente creada cuando la lista publicada la incluye: se espera la
+    // lectura, no el primer render con la lista anterior.
+    await waitFor(() => expect(screen.getByLabelText('Fuente de tráfico')).toHaveValue(created.id));
   });
 
   it('subir dos veces el mismo contenido no crea una segunda fuente y lo dice', async () => {

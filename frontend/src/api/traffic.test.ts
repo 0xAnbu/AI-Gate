@@ -1,6 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { categoryCounts, monitorResultOf, type MonitorResult } from './traffic';
+import { fetchEvidence, monitorResultOf, type MonitorResult } from './traffic';
+
+/** Respuesta mínima del contrato para una lectura sin sesión (GET). */
+function stubJson(body: unknown, status = 200): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => body,
+    })),
+  );
+}
 
 const DECISION = {
   event_id: 'lab-agent-18080-a',
@@ -81,7 +93,6 @@ describe('lectura de MONITOR', () => {
       revision: 'r0002',
       events: 6,
       unit: 'eventos (flujos completados)',
-      mode: 'MONITOR',
       effectiveState: 'not_applied',
       notes: [],
     });
@@ -124,9 +135,9 @@ describe('tipos de una decisión', () => {
   });
 });
 
-describe('recuento por categoría', () => {
-  it('ordena de mayor a menor y respeta el orden de aparición en los empates', () => {
-    const decisions = monitorResultOf({
+describe('agregados que publica el motor', () => {
+  it('lee los recuentos por categoría con el orden del servidor, sin recalcularlos', () => {
+    const result = monitorResultOf({
       decisions: [
         DECISION,
         {
@@ -134,21 +145,94 @@ describe('recuento por categoría', () => {
           event_id: 'b',
           observed: { ...DECISION.observed, category: 'PROVIDER_API' },
         },
-        { ...DECISION, event_id: 'c', observed: { ...DECISION.observed, category: 'TOOL_LOCAL' } },
-        {
-          ...DECISION,
-          event_id: 'd',
-          observed: { ...DECISION.observed, category: 'PROVIDER_API' },
-        },
       ],
-    } as never).decisions;
-    expect(categoryCounts(decisions)).toEqual({ PROVIDER_API: 2, TOOL_LOCAL: 2 });
+      counts: { PROVIDER_API: 2, TOOL_LOCAL: 1 },
+    } as never);
+    // El orden de `Counter.most_common()` llega en el objeto: la consola lo conserva.
+    expect(Object.entries(result.categories)).toEqual([
+      ['PROVIDER_API', 2],
+      ['TOOL_LOCAL', 1],
+    ]);
+    // Un recuento que el motor no publicó no se estima desde las decisiones.
+    expect(result.categories).not.toHaveProperty('sin evidencia');
   });
 
-  it('nombra la ausencia de categoría en vez de descartarla', () => {
-    const decisions = monitorResultOf({
-      decisions: [{ ...DECISION, observed: { ...DECISION.observed, category: null } }],
-    } as never).decisions;
-    expect(categoryCounts(decisions)).toEqual({ 'sin evidencia': 1 });
+  it('publica las opciones de faceta servidas y descarta lo que no son listas', () => {
+    const result = monitorResultOf({
+      decisions: [DECISION],
+      facets: { protocol: ['tcp', 'udp'], scope: ['lab-agent (historical)'], roto: 'no-es-lista' },
+    } as never);
+    expect(result.facets).toEqual({
+      protocol: ['tcp', 'udp'],
+      scope: ['lab-agent (historical)'],
+    });
+  });
+
+  it('declara la procedencia de la fuente con su sesión, o su ausencia', () => {
+    const conProcedencia = monitorResultOf({
+      decisions: [DECISION],
+      provenance: { kind: 'LAB_DEMO', session_id: '20261208T181446Z-demo' },
+    } as never);
+    expect(conProcedencia.provenance).toEqual({
+      kind: 'LAB_DEMO',
+      session: '20261208T181446Z-demo',
+    });
+    const sinSesion = monitorResultOf({
+      decisions: [DECISION],
+      provenance: { kind: 'FIXTURE' },
+    } as never);
+    expect(sinSesion.provenance).toEqual({ kind: 'FIXTURE', session: null });
+    expect(monitorResultOf({ decisions: [DECISION] } as never).provenance).toBeNull();
+  });
+});
+
+describe('evidencia de un evento', () => {
+  it('pide las distinciones del evento con la selección y la huella vistas', async () => {
+    stubJson({
+      key: { source: '41224daff84051db', ref: { ref: 'r0002', digest: 'd61cd88c652bd1a4' } },
+      event_id: 'lab-agent-18080-a',
+      classes: [
+        {
+          class: 'Contexto de agente (histórico)',
+          basis: 'perímetro registrado en el manifiesto; no acredita pertenencia actual',
+        },
+        { class: '', basis: 'distinción sin clase: no se puede pintar' },
+      ],
+      provenance: null,
+    });
+    const evidence = await fetchEvidence(
+      { sourceId: 'fixture:events-lab-e7.json', ref: 'head', manifestAgent: true, useModel: false },
+      'lab-agent-18080-a',
+      { sourceFingerprint: '41224daff84051db', refDigest: 'd61cd88c652bd1a4' },
+    );
+
+    expect(evidence.classes).toEqual([
+      {
+        className: 'Contexto de agente (histórico)',
+        basis: 'perímetro registrado en el manifiesto; no acredita pertenencia actual',
+      },
+    ]);
+    const [call] = vi.mocked(fetch).mock.calls;
+    const url = String(call?.[0]);
+    expect(url).toContain('/api/v1/traffic/evidence?');
+    expect(url).toContain('event_id=lab-agent-18080-a');
+    expect(url).toContain('source_id=fixture%3Aevents-lab-e7.json');
+    expect(url).toContain('ref_digest=d61cd88c652bd1a4');
+    expect(url).toContain('source_fingerprint=41224daff84051db');
+  });
+
+  it('un fallo del contrato conserva su código estable', async () => {
+    stubJson({ error: { code: 'stale', message: 'El cálculo previo no corresponde.' } }, 409);
+    await expect(
+      fetchEvidence(
+        {
+          sourceId: 'fixture:events-lab-e7.json',
+          ref: 'head',
+          manifestAgent: true,
+          useModel: false,
+        },
+        'lab-agent-18080-a',
+      ),
+    ).rejects.toMatchObject({ code: 'stale', status: 409 });
   });
 });

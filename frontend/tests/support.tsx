@@ -208,6 +208,49 @@ export const MONITOR = {
   sources: ['synthetic:fixtures/policy/events-lab-e7.json'],
 };
 
+/** MONITOR con el modelo E5 **solicitado** y sin bundle: el motor declara `absent` por evento. */
+export const MONITOR_NO_MODEL = {
+  ...MONITOR,
+  actions: { ALLOW: 6 },
+  ml: {
+    states: { absent: 6 },
+    reasons: [
+      'sin clasificación ML: No hay modelo en models/flow-classifier. Entrena con: make train',
+    ],
+    model_versions: [],
+  },
+  decisions: DECISIONS.map((item) => ({
+    ...item,
+    ml: {
+      status: 'absent',
+      reason:
+        'sin clasificación ML: No hay modelo en models/flow-classifier. Entrena con: make train',
+      score: null,
+      predicted_class: null,
+      model_threshold: null,
+      model_version: null,
+      contract_id: null,
+    },
+  })),
+};
+
+/** `GET /api/v1/traffic/evidence`: las distinciones del maestro §2, resueltas en backend. */
+export const EVENT_EVIDENCE = {
+  key: { source: '41224daff84051db', ref: { ref: 'r0002', digest: 'd61cd88c652bd1a4' } },
+  event_id: 'lab-agent-18080-1',
+  classes: [
+    {
+      class: 'Contexto de agente (histórico)',
+      basis: 'perímetro registrado en el manifiesto; no acredita pertenencia actual',
+    },
+    {
+      class: 'Servicio de IA (destino)',
+      basis: 'categoría PROVIDER_API por provenance-rules-v1 (nombre o IP observados)',
+    },
+  ],
+  provenance: null,
+};
+
 /**
  * Fotograma del replay que publica el servidor (`GET /api/v1/traffic/replay`).
  *
@@ -394,6 +437,7 @@ const DEFAULT_TABLE: Record<string, Stub> = {
   '/api/v1/sources': { body: SOURCES },
   '/api/v1/traffic/monitor': { body: MONITOR },
   '/api/v1/traffic/replay': { body: REPLAY },
+  '/api/v1/traffic/evidence': { body: EVENT_EVIDENCE },
   '/api/v1/rules/draft': { body: DRAFT },
   '/api/v1/rules/schema': { body: RULES_SCHEMA },
   '/api/v1/rules/validate': { body: VALIDATION },
