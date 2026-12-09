@@ -7,6 +7,7 @@ de CORS y que las lecturas no tocan el helper.
 
 from __future__ import annotations
 
+import socket
 import time
 from pathlib import Path
 
@@ -480,3 +481,27 @@ def test_entrypoint_binds_only_the_validated_loopback_address(
     assert entry.main(["--address", "127.0.0.1", "--port", "8502"]) == 0
     assert served["host"] == "127.0.0.1"
     assert served["port"] == 8502
+
+
+def test_port_probe_uses_the_family_of_the_requested_address() -> None:
+    """`::1` y `127.0.0.1` son sockets distintos: la sonda no puede asumir IPv4.
+
+    Con la familia fija, un puerto libre en IPv6 se anunciaba «ocupado» y el arranque moría con
+    código 6; y un listener IPv6 no ocupa el mismo puerto en IPv4.
+    """
+    from aigate.api.__main__ import port_is_free
+
+    listener = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    try:
+        listener.bind(("::1", 0))
+    except OSError as error:  # pragma: no cover - depende del host
+        listener.close()
+        pytest.skip(f"este host no tiene ::1 utilizable: {error}")
+    listener.listen(1)
+    try:
+        port = int(listener.getsockname()[1])
+        assert port_is_free("::1", port) is False, "un listener IPv6 ocupa el puerto en ::1"
+        assert port_is_free("127.0.0.1", port) is True, "en IPv4 es otro socket"
+    finally:
+        listener.close()
+    assert port_is_free("::1", port) is True, "liberado el listener, ::1 vuelve a estar libre"

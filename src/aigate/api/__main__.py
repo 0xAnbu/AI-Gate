@@ -58,8 +58,14 @@ STATE_EXIT = {
 
 
 def port_is_free(address: str, port: int) -> bool:
-    """¿Se puede escuchar en ``address:port``? Sólo comprueba: nunca toca a quien lo ocupa."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+    """¿Se puede escuchar en ``address:port``? Sólo comprueba: nunca toca a quien lo ocupa.
+
+    La sonda usa la familia de la dirección pedida: ``::1`` y ``127.0.0.1`` son sockets
+    distintos, así que un puerto libre en IPv6 no lo ocupa un listener IPv4 (ni al revés) y
+    sondear la familia equivocada diría «ocupado» sobre un puerto libre.
+    """
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as probe:
         try:
             probe.bind((address, port))
         except OSError:

@@ -287,6 +287,60 @@ def test_the_server_serves_api_only_when_the_artifact_is_missing(tmp_path: Path)
         _drain(process)
 
 
+def test_the_server_serves_ipv6_loopback_when_asked(tmp_path: Path) -> None:
+    """`--address ::1` sobre un puerto libre debe escuchar, no morir con «puerto ocupado»."""
+    _requires_ordinary_user()
+    probe = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    try:
+        probe.bind(("::1", 0))
+    except OSError as error:  # pragma: no cover - depende del host
+        probe.close()
+        pytest.skip(f"este host no tiene ::1 utilizable: {error}")
+    port = int(probe.getsockname()[1])
+    probe.close()
+
+    env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "aigate.api",
+            "--address",
+            "::1",
+            "--port",
+            str(port),
+            "--frontend-dist",
+            str(tmp_path / "no-existe"),
+        ],
+        cwd=REPO,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    try:
+        health = None
+        for _ in range(60):
+            try:
+                url = f"http://[::1]:{port}/api/v1/system/health"
+                with urllib.request.urlopen(url, timeout=1) as opened:
+                    health = json.load(opened)
+                break
+            except OSError:
+                if process.poll() is not None:
+                    break
+                time.sleep(0.25)
+        if health is None:
+            _out, err = _drain(process)
+            pytest.fail(f"no escuchó en ::1:{port} (rc={process.poll()}): {err}")
+        assert health["status"] == "ok"
+        assert health["frontend"]["state"] == "missing"
+    finally:
+        _drain(process)
+
+
 def test_the_server_refuses_an_incoherent_artifact(tmp_path: Path) -> None:
     _requires_ordinary_user()
     dist = build_checkout(tmp_path)
