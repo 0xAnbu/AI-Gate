@@ -10,7 +10,7 @@ razón (§13). Registro de aplazamientos: `/home/kali/Development/.aigate-contro
 |---|---|
 | Baseline congelado (no modificado) | `1f8e06bc0770dc84d8db8bbcf9b8cc3dad4ffc9c` (`main`) |
 | Código entregado | **`8e737ef`** (rama `refactor/react-controlled-migration-pr`; `afd8a31` + documentación de T18 y las texturas restauradas, §16) |
-| Diff acumulado | 147 commits · 357 ficheros · +73 317 / −11 427 (`git rev-list --count 1f8e06b..8e737ef`, `git diff --numstat`) |
+| Diff acumulado | 149 commits · 357 ficheros · +73 334 / −11 427 (`git rev-list --count 1f8e06b..8e737ef`, `git diff --shortstat 1f8e06b..8e737ef`) |
 | Este informe | se publica en el commit de documentación de T18 (`git log -1 --format=%h -- docs/refactor/FINAL_REPORT.md`) |
 | PR | #30 (abierta, base `main`; **sin merge**) |
 | CI de referencia | run **48400374829** en `8e737ef` — **success, 8 jobs** (ubuntu + windows, E2E con Chromium real) |

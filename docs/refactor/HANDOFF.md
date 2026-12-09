@@ -1,7 +1,7 @@
 # RELEVO — qué queda y cómo se retoma
 
 Documento de traspaso de la migración a consola única React/TypeScript. Estado de partida:
-`2ad4aab` (rama `refactor/react-controlled-migration-pr`, PR #30), sobre el baseline `1f8e06b`. El informe de lo entregado es
+`8e737ef` (rama `refactor/react-controlled-migration-pr`, PR #30), sobre el baseline `1f8e06b`. El informe de lo entregado es
 `docs/refactor/FINAL_REPORT.md`; aquí sólo va lo que **no** está cerrado y cómo continuarlo.
 
 ## 1. Lo que queda, por orden de valor
@@ -48,3 +48,11 @@ sólo cambian documentos y textos, la evidencia sigue valiendo; cualquier cambio
 - Un doble nunca acredita enforcement. El tramo privilegiado real se acredita sólo en `lab.sh`.
 - `docs/refactor/**` es el registro de la migración: puede nombrar lo retirado. La documentación
   viva no, y el gate `no_streamlit` lo comprueba.
+
+## Convención de SHA (para no inducir a error)
+
+- **SHA de entrega (código)**: `8e737ef`, acreditado por el run **48400374829** (8 jobs en verde).
+- **Cabeza de la rama**: puede ser posterior; los commits que siguen a `8e737ef` son **solo documentación**
+  y no cambian código. La correspondencia exacta run↔SHA, con la ejecución de cada uno, está en
+  `.aigate-evidence/T18/ci_status.md`.
+- Los números de diff citados en `FINAL_REPORT.md` se miden sobre `1f8e06b..8e737ef`.
