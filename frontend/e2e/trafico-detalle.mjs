@@ -53,8 +53,6 @@ const REQUESTS_PER_SCENARIO = 120;
 const EMPTY_SOURCE = 'upload:0123456789abcdef.json';
 const BROKEN_SOURCE = 'upload:abcdefabcdef0123.json';
 const DEFAULT_SOURCE = 'fixture:events-lab-e7.json';
-/** Origen sintético del arnés (30 eventos): la comparación con el baseline sube este mismo fichero. */
-const FIXTURE = path.join(DEFAULT_EVIDENCE, 'treinta-eventos.json');
 /** `POST /traffic/monitor` es una lectura por contrato: no cuenta como mutación. */
 const READ_POSTS = new Set(['/api/v1/traffic/monitor', '/api/v1/sources/upload']);
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -97,6 +95,8 @@ function option(name, fallback) {
   return index === -1 ? fallback : args[index + 1];
 }
 const evidence = option('evidence-dir', DEFAULT_EVIDENCE);
+/** Se genera en el directorio de evidencias de ESTA ejecución: nunca una ruta absoluta fija. */
+const FIXTURE = path.join(evidence, 'treinta-eventos.json');
 const only = option('only', null);
 const negative = option('negative', null);
 
