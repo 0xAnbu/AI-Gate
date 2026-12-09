@@ -135,6 +135,43 @@ export function filterDecisions(
   });
 }
 
+/**
+ * Descarta los valores que la fuente ya no ofrece (`traffic._filters`: «descarta valores que esta
+ * fuente no tiene»).
+ *
+ * Los filtros son estado del operador y sobreviven a un cambio de fuente; un valor que la fuente
+ * nueva no publica dejaría la tabla vacía por un motivo que ya no existe. Se descarta **solo** lo
+ * que falta, y se devuelve el mismo objeto cuando no hay nada que descartar para no repintar.
+ */
+export function pruneSelection(selected: FacetSelection, options: FacetOptions): FacetSelection {
+  let changed = false;
+  const next: Record<FilterKey, readonly string[]> = { ...NO_FILTERS, ...selected };
+  for (const key of FILTER_KEYS) {
+    const kept = selected[key].filter((value) => options[key].includes(value));
+    if (kept.length === selected[key].length) continue;
+    next[key] = kept;
+    changed = true;
+  }
+  return changed ? next : selected;
+}
+
+/** Páginas que ocupan los eventos filtrados (`max(1, ceil(total / PAGE_SIZE))` del baseline). */
+export function pageCount(total: number): number {
+  return Math.max(1, Math.ceil(total / PAGE_SIZE));
+}
+
+/** Página pedida, recortada al rango real (`page = min(max(page, 1), pages)` del baseline). */
+export function clampPage(page: number, pages: number): number {
+  return Math.min(Math.max(page, 1), pages);
+}
+
+/** Eventos de una página: el corte `shown[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]` del baseline. */
+export function pageSlice<T>(items: readonly T[], page: number): T[] {
+  const current = clampPage(page, pageCount(items.length));
+  const start = (current - 1) * PAGE_SIZE;
+  return items.slice(start, start + PAGE_SIZE);
+}
+
 /** Intervalo observado de la fuente (`loaded.interval` del baseline), ya en segundos. */
 export function observedInterval(decisions: readonly Decision[]): [number, number] | null {
   let first: number | null = null;
