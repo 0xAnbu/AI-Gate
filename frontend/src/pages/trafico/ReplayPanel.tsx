@@ -1,17 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import type { Decision } from '../../api/decisions';
-import type { MonitorSelection } from '../../api/traffic';
+import type { MonitorSelection, SeenIdentity } from '../../api/traffic';
 import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
-import { Callout } from '../../components/ui/Callout/Callout';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
 import { rowCells } from '../../components/ui/DataTable/rowCells';
 import { Select } from '../../components/ui/Form/Select';
 import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
 import { Panel } from '../../components/ui/Panel/Panel';
-import { EmptyState, LoadingState } from '../../components/ui/States/States';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States/States';
 import { useReplayFrame } from '../../hooks/useTraffic';
 import {
   actionTone,
@@ -22,6 +21,7 @@ import {
   when,
 } from '../../presentation/traffic';
 import { revisionLabel } from '../../presentation/execution';
+import { codeOf, messageOf } from '../../presentation/errorText';
 import styles from './TraficoPage.module.css';
 
 export interface ReplayPanelProps {
@@ -31,6 +31,12 @@ export interface ReplayPanelProps {
   readonly selection: MonitorSelection | null;
   /** Eventos evaluados por MONITOR, solo para el total del pie. */
   readonly total: number;
+  /**
+   * Identidad del cálculo de MONITOR que el operador está viendo. Viaja con cada petición de
+   * fotograma para que el servidor conteste `stale` si la fuente o la revisión cambiaron: la
+   * vigencia la decide el backend, no una comparación del navegador.
+   */
+  readonly seen: SeenIdentity | null;
 }
 
 function cell(decision: Decision): ReactNode[] {
@@ -65,7 +71,7 @@ function cell(decision: Decision): ReactNode[] {
  * `offset` acumulado y la velocidad— que se muestrea cada segundo, como el `run_every=1.0` del
  * baseline. Alimenta MONITOR y nunca APPLY: ningún botón envía una petición de escritura.
  */
-export function ReplayPanel({ sourceLabel, selection, total }: ReplayPanelProps) {
+export function ReplayPanel({ sourceLabel, selection, total, seen }: ReplayPanelProps) {
   const [playing, setPlaying] = useState(false);
   const [offset, setOffset] = useState(0);
   const [started, setStarted] = useState<number | null>(null);
@@ -89,7 +95,7 @@ export function ReplayPanel({ sourceLabel, selection, total }: ReplayPanelProps)
 
   const speed = SPEEDS[speedLabel] ?? 5;
   const position = Math.round(replayPosition(started, offset, speed, now) * 1000) / 1000;
-  const replay = useReplayFrame(selection, position, speed);
+  const replay = useReplayFrame(selection, position, speed, seen);
   const frame = replay.data ?? null;
   const finished = frame?.done === true;
 
@@ -188,9 +194,11 @@ export function ReplayPanel({ sourceLabel, selection, total }: ReplayPanelProps)
         ]}
       />
       {replay.isError ? (
-        <Callout tone="fail" role="alert">
-          No se pudo leer el fotograma del replay.
-        </Callout>
+        <ErrorState
+          title="No se pudo leer el fotograma del replay"
+          detail={messageOf(replay.error)}
+          code={codeOf(replay.error)}
+        />
       ) : frame === null ? (
         <LoadingState label="Consultando el fotograma del replay…" />
       ) : revealed.length === 0 ? (
