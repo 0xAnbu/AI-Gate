@@ -1,0 +1,151 @@
+{
+  "evidences": [
+    {
+      "evidence": {
+        "agent": "lab-agent",
+        "correlation": {
+          "agent": "lab-agent",
+          "effective": {
+            "digest": "aaaaaaaaaaaaaaaa",
+            "revision": "r0001"
+          },
+          "generation": 7,
+          "label": "Revisión efectiva reconciliada con el almacén",
+          "namespace": "net:[7]",
+          "state": "reconciled",
+          "store_digest": "aaaaaaaaaaaaaaaa"
+        },
+        "counter_delta": {
+          "drop-blocked": 2
+        },
+        "counters_after": {
+          "drop-blocked": 12
+        },
+        "counters_before": {
+          "drop-blocked": 10
+        },
+        "created_at": "2026-01-01T00:00:03Z",
+        "effective": {
+          "digest": "aaaaaaaaaaaaaaaa",
+          "revision": "r0001"
+        },
+        "endpoints": {
+          "allowed_port": 8443,
+          "blocked_port": 9443,
+          "host": "10.203.7.1"
+        },
+        "expected": {
+          "allowed": {
+            "action": "ALLOW",
+            "installed": false,
+            "rule_id": null
+          },
+          "blocked": {
+            "action": "BLOCK",
+            "installed": true,
+            "rule_id": "drop-blocked"
+          }
+        },
+        "finished_at": "2026-01-01T00:00:02Z",
+        "helper_error": null,
+        "helper_version": "0123456789abcdef",
+        "id": "0000aaaabbbbccccdddd",
+        "kernel_consistent": true,
+        "namespace": "net:[7]",
+        "note": "Procesos de prueba (FIXTURE agent_probe.py y su hijo), no agentes LLM reales; el control externo es el proceso de la consola en el namespace del host.",
+        "probes": {
+          "agent_allowed": {
+            "elapsed_ms": 4,
+            "http_status": 200,
+            "ok": true,
+            "outcome": "http_200"
+          },
+          "agent_blocked": {
+            "elapsed_ms": 800,
+            "http_status": null,
+            "ok": false,
+            "outcome": "timeout"
+          },
+          "child_allowed": {
+            "elapsed_ms": 5,
+            "http_status": 200,
+            "ok": true,
+            "outcome": "http_200"
+          },
+          "child_blocked": {
+            "elapsed_ms": 800,
+            "http_status": null,
+            "ok": false,
+            "outcome": "timeout"
+          },
+          "external_allowed": {
+            "elapsed_ms": 3,
+            "http_status": 200,
+            "ok": true,
+            "outcome": "http_200"
+          },
+          "external_blocked": {
+            "elapsed_ms": 2,
+            "http_status": 200,
+            "ok": true,
+            "outcome": "http_200"
+          }
+        },
+        "process": {
+          "ok": true,
+          "pid": 4242,
+          "starttime": 12345
+        },
+        "servers": {
+          "ready": {
+            "allowed": true,
+            "blocked": true
+          },
+          "started": false
+        },
+        "stable": true,
+        "started_at": "2026-01-01T00:00:00Z",
+        "token_after": {
+          "epoch": "e3",
+          "generation": 7
+        },
+        "token_before": {
+          "epoch": "e3",
+          "generation": 7
+        },
+        "verdicts": [
+          {
+            "kind": "reachable",
+            "missing": [],
+            "port": "allowed",
+            "rule_id": null,
+            "verdict": "conectividad verificada",
+            "verified": true
+          },
+          {
+            "baseline": {
+              "at": "2026-01-01T00:00:00Z",
+              "evidence": "0000bbbbccccddddeeee"
+            },
+            "kind": "block",
+            "missing": [],
+            "port": "blocked",
+            "rule_id": "drop-blocked",
+            "verdict": "bloqueo verificado",
+            "verified": true
+          },
+          {
+            "kind": "external_control",
+            "missing": [],
+            "port": "blocked",
+            "rule_id": null,
+            "verdict": "control externo conserva conectividad",
+            "verified": true
+          }
+        ]
+      },
+      "current": false
+    }
+  ],
+  "status_at": null
+}
