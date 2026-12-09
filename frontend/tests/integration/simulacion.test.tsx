@@ -156,9 +156,8 @@ describe('F20 · la vista pinta el resultado del motor', () => {
 
     await simulateThroughUi(sources[0]!.id);
 
-    expect(
-      screen.getByText('Sin modelo declarado: el motor no consultó el bundle E5'),
-    ).toBeInTheDocument();
+    // Como el baseline: el estado ausente se declara, no se rellena con ceros.
+    expect(rowsOf(screen.getByTestId('sim-summary'))['Modelo ML']).toBe('desactivado');
     expect(screen.getByTestId('sim-model-absent')).toBeInTheDocument();
   }, 120_000);
 });

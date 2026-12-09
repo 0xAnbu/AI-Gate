@@ -64,7 +64,7 @@ const ROUTES: readonly RouteContract[] = [
   {
     route: '/reglas?tab=Simulaci%C3%B3n',
     ready: 'Simulación del borrador',
-    ids: ['rules-tabs', 'simulation-panel'],
+    ids: ['rules-tabs', 'simulation-panel', 'sim-impact-panel', 'sim-plan-panel', 'sim-plan-table'],
   },
   {
     route: '/reglas?tab=Aplicaci%C3%B3n',
@@ -101,9 +101,6 @@ const CONDITIONAL_VERIFIED = [
   'rule-editor-scope',
   'rule-editor-selectors',
   'rule-editor-submit',
-  'sim-impact-panel',
-  'sim-plan-panel',
-  'sim-plan-table',
 ] as const;
 
 /** 30 eventos: más de una página con PAGE_SIZE = 25, para que el paginador exista de verdad. */
@@ -226,22 +223,30 @@ describe('inventario de anclajes del shell', () => {
     // asertos no cambian.
   }, 20_000);
 
-  it('los anclajes condicionales de la simulación aparecen con un resultado delante', async () => {
+  it('los anclajes de la simulación existen antes y después de simular', async () => {
     const user = userEvent.setup();
     stubApi();
     renderApp(['/reglas?tab=Simulaci%C3%B3n']);
     await screen.findByText('Simulación del borrador');
-    // Sin resultado no hay impacto ni plan que resaltar: los tres anclajes son del estado posterior
-    // a simular y no se publican antes.
-    expect(anchors('sim-impact-panel')).toHaveLength(0);
-    expect(anchors('sim-plan-panel')).toHaveLength(0);
+    // Sin resultado las áreas están, con su estado vacío: el tutorial puede llevarte a ellas y la
+    // vista dice que todavía no hay nada que leer.
+    for (const id of ['sim-impact-panel', 'sim-plan-panel', 'sim-plan-table']) {
+      expect(anchors(id), `falta el anclaje «${id}»`).toHaveLength(1);
+    }
+    expect(
+      screen.getByText('Simula el borrador para ver qué decisiones cambiarían sobre los datos.'),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Simular borrador' }));
+    await screen.findByTestId('sim-summary');
     for (const id of ['sim-impact-panel', 'sim-plan-panel', 'sim-plan-table']) {
       await waitFor(() => expect(anchors(id), `falta el anclaje «${id}»`).toHaveLength(1), {
         timeout: 5000,
       });
     }
+    // Con resultado, el área de impacto ya publica el panel del motor.
+    expect(document.querySelector('[data-panel="panel-sim-impact"]')).not.toBeNull();
+    expect(document.querySelector('[data-panel="panel-sim-impact-empty"]')).toBeNull();
   }, 20_000);
 
   it('los anclajes condicionales declaran cuándo existen', () => {

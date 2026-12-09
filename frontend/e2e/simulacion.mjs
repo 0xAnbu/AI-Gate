@@ -362,7 +362,7 @@ function scenarios(api) {
         );
         check(
           checks,
-          summary['Modelo ML'] === 'Sin modelo declarado: el motor no consultó el bundle E5',
+          summary['Modelo ML'] === 'desactivado',
           'la vista declara el modelo ausente en vez de un cero',
           summary['Modelo ML'],
         );
@@ -415,7 +415,7 @@ function scenarios(api) {
         );
         check(
           checks,
-          (refreshed['Modelo ML'] ?? '').startsWith('Declarado:'),
+          (refreshed['Modelo ML'] ?? '').includes('models'),
           'con el modelo declarado la huella publica su ruta',
           refreshed['Modelo ML'],
         );

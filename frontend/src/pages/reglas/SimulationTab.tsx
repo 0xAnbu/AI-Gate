@@ -188,10 +188,9 @@ export function SimulationTab({
                 },
                 {
                   label: 'Modelo ML',
-                  value:
-                    simulation.key.model === null
-                      ? 'Sin modelo declarado: el motor no consultó el bundle E5'
-                      : `Declarado: ${simulation.key.model}`,
+                  // Como el baseline (`key["model"] or "desactivado"`): la ruta del bundle
+                  // declarado o el estado ausente declarado. Nunca un cero que parezca medición.
+                  value: simulation.key.model ?? 'desactivado',
                 },
                 { label: 'Origen del resultado', value: causeLabel(recomputed) },
               ]}
@@ -207,14 +206,21 @@ export function SimulationTab({
           </>
         )}
       </Panel>
-      {simulation === null ? null : (
-        <div className={styles.gridWide}>
-          <div className={styles.column}>
+      <div className={styles.gridWide}>
+        <div className={styles.column} data-tour-id="sim-impact-panel">
+          {simulation === null ? (
+            <Panel
+              title="Impacto del borrador"
+              subtitle="Sin resultado todavía"
+              testId="panel-sim-impact-empty"
+            >
+              <EmptyState title="Simula el borrador para ver qué decisiones cambiarían sobre los datos." />
+            </Panel>
+          ) : (
             <Panel
               title="Impacto observado sobre los datos"
               subtitle="Decisiones antes → después"
               testId="panel-sim-impact"
-              tourId="sim-impact-panel"
             >
               {simulation.impact === null ? (
                 <EmptyState title="Sin fuente de datos: el plan es válido pero no hay impacto empírico." />
@@ -283,14 +289,24 @@ export function SimulationTab({
                 </>
               )}
             </Panel>
-          </div>
-          <div className={styles.columnNarrow}>
+          )}
+        </div>
+        <div className={styles.columnNarrow} data-tour-id="sim-plan-panel">
+          {simulation === null ? (
+            <Panel
+              title="Plan de enforcement"
+              subtitle="Sin resultado todavía"
+              variant="side"
+              testId="panel-side-plan-empty"
+            >
+              <EmptyState title="Simula el borrador para ver el plan que llegaría al filtro de red." />
+            </Panel>
+          ) : (
             <Panel
               title="Plan de enforcement"
               subtitle="Traducibilidad de la revisión completa (E7)"
               variant="side"
               testId="panel-side-plan"
-              tourId="sim-plan-panel"
             >
               {simulation.plan === null ? (
                 <EmptyState title="El plan no se pudo calcular para esta revisión." />
@@ -357,29 +373,34 @@ export function SimulationTab({
                 </>
               )}
             </Panel>
-          </div>
+          )}
         </div>
-      )}
-      {simulation?.plan === null || simulation === null ? null : (
-        <Expander
-          summary="Tabla selector → decisión → mecanismo → limitación"
-          testId="plan-table"
-          tourId="sim-plan-table"
-        >
-          <DataTable
-            label="Tabla selector → decisión → mecanismo → limitación"
-            columns={['Selector', 'Decisión', 'Mecanismo', 'Limitación']}
-            rows={simulation.plan.selectorTable.map((row) => [
-              row.selector ?? '',
-              row.decision ?? '',
-              row.mechanism ?? '',
-              row.limitation ?? '',
-            ])}
-            wrap
-            maxHeight="none"
-          />
-        </Expander>
-      )}
+      </div>
+      <div data-tour-id="sim-plan-table">
+        {simulation === null || simulation.plan === null ? (
+          <p className={styles.muted}>
+            La tabla de traducibilidad aparecerá cuando haya un resultado de la simulación.
+          </p>
+        ) : (
+          <Expander
+            summary="Tabla selector → decisión → mecanismo → limitación"
+            testId="plan-table"
+          >
+            <DataTable
+              label="Tabla selector → decisión → mecanismo → limitación"
+              columns={['Selector', 'Decisión', 'Mecanismo', 'Limitación']}
+              rows={simulation.plan.selectorTable.map((row) => [
+                row.selector ?? '',
+                row.decision ?? '',
+                row.mechanism ?? '',
+                row.limitation ?? '',
+              ])}
+              wrap
+              maxHeight="none"
+            />
+          </Expander>
+        )}
+      </div>
     </>
   );
 }

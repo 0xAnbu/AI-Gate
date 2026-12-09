@@ -880,7 +880,6 @@ export const TOUR_CATALOG: TourCatalog = {
           tab: 'Simulación',
           target: 'sim-impact-panel',
           position: 'left',
-          reach: 'conditional',
           covers: ['s-impact'],
         },
         {
@@ -892,7 +891,6 @@ export const TOUR_CATALOG: TourCatalog = {
           tab: 'Simulación',
           target: 'sim-plan-panel',
           position: 'left',
-          reach: 'conditional',
           covers: ['s-plan'],
         },
         {
@@ -904,7 +902,6 @@ export const TOUR_CATALOG: TourCatalog = {
           tab: 'Simulación',
           target: 'sim-plan-table',
           position: 'top',
-          reach: 'conditional',
           covers: ['s-plan-table'],
         },
       ],
@@ -1183,7 +1180,6 @@ export const TOUR_CATALOG: TourCatalog = {
           tab: 'Simulación',
           target: 'sim-impact-panel',
           position: 'left',
-          reach: 'conditional',
         },
         {
           id: 'fs-plan',
@@ -1194,7 +1190,6 @@ export const TOUR_CATALOG: TourCatalog = {
           tab: 'Simulación',
           target: 'sim-plan-panel',
           position: 'left',
-          reach: 'conditional',
         },
       ],
     },

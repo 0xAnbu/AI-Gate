@@ -152,23 +152,22 @@ describe('F20 · impacto, huellas y estado del modelo', () => {
   it('declara el modelo ausente en vez de rellenarlo con ceros', () => {
     render(<SimulationTab {...props()} />);
 
-    expect(
-      screen.getByText('Sin modelo declarado: el motor no consultó el bundle E5'),
-    ).toBeInTheDocument();
+    // Como el baseline: el estado ausente se declara («desactivado»), no se sustituye por un cero.
+    expect(screen.getByText('desactivado')).toBeInTheDocument();
     const absent = screen.getByTestId('sim-model-absent');
     expect(within(absent).getByText(/no publica scores ni ceros/)).toBeInTheDocument();
     // El resultado no inventa un score que el motor no publicó.
     expect(screen.queryByText('0')).not.toBeInTheDocument();
   });
 
-  it('con el modelo declarado la huella lo publica y el aviso de ausencia desaparece', () => {
+  it('con el modelo declarado la huella publica su ruta', () => {
     const withModel: Simulation = {
       ...SIMULATION,
       key: { ...SIMULATION.key, model: '/opt/aigate/models/e5' },
     };
     render(<SimulationTab {...props({ simulation: withModel, useModel: true })} />);
 
-    expect(screen.getByText('Declarado: /opt/aigate/models/e5')).toBeInTheDocument();
+    expect(screen.getByText('/opt/aigate/models/e5')).toBeInTheDocument();
     expect(screen.queryByTestId('sim-model-absent')).not.toBeInTheDocument();
   });
 
