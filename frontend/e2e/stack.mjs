@@ -166,6 +166,10 @@ export function startApi({ port, stateDir, entry = null }) {
   const out = openSync(path.join(stateDir, 'api.log'), 'w');
   const env = {
     ...process.env,
+    // La API bajo prueba tiene que ser la de ESTE árbol: el venv puede tener `aigate` instalado
+    // en modo editable desde otro checkout y entonces el servidor serviría otro `frontend/dist`
+    // (y la comparación visual mediaría un artefacto ajeno al SHA que se está validando).
+    PYTHONPATH: path.join(ROOT, 'src'),
     AIGATE_POLICY_STORE: path.join(stateDir, 'policy'),
     AIGATE_CONSOLE_DIR: path.join(stateDir, 'console'),
     AIGATE_LAB_RUN_DIR: path.join(stateDir, 'run'),
