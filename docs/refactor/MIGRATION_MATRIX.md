@@ -208,9 +208,9 @@
 | S03 | VALIDATED | `run:bash .aigate-evidence/T16/data_compat.sh` | Datos compatibles en ambos sentidos con el baseline (bytes y semántica). |
 | S04 | VALIDATED | `test:tests/unit/test_integrity.py`<br>`test:tests/unit/test_manifest.py` | Integridad y vigencia del bundle; bundle ausente → MONITOR determinista. |
 | S05 | IMPLEMENTED | `file:.aigate-evidence/T13/mock_isolation.sh` | Aislamiento de mocks acreditado en T13 (gate mock_isolation) y no re-ejecutado aquí; los mocks nunca acreditan enforcement en esta campaña. |
-| V01 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Texturas burdeos servidas desde el bundle; hashes de assets verificados por el arnés. |
-| V02 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Fondo por capas del tema; comparado píxel a píxel contra el baseline congelado. |
-| V03 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Superficies/texturas de Card presentes; estructura y geometría contra el manifiesto. |
+| V01 | VALIDATED | `run:bash .aigate-evidence/T18/visual_full.sh` | Texturas servidas desde el bundle; sus bytes y SHA-256 los fija `frontend/tests/textures.test.ts` (vitest) y el arnés compara estructura y geometría en los 44 estados. |
+| V02 | VALIDATED | `run:bash .aigate-evidence/T18/visual_full.sh` | Fondo por capas del tema; comparado contra el baseline congelado (estructura y geometría; el % de píxeles es informativo). |
+| V03 | VALIDATED | `run:bash .aigate-evidence/T18/visual_full.sh` | Superficies y texturas de tarjeta presentes; la geometría la mide el arnés y los bytes los fija `frontend/tests/textures.test.ts`. |
 | V04 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Sidebar de dos vistas reales; anclajes y orden comprobados por estado. |
 | V05 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Cabecera y chips de estado semántico; textos obligatorios por estado. |
 | V06 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Jerarquía (hero, panel, métricas, pie) comprobada por geometría declarada. |

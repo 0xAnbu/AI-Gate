@@ -62,7 +62,7 @@ cambio rompe el comportamiento.
 | Un texto literal de una vista | El fichero de la vista en `frontend/src/pages/` | La prueba de esa vista en `frontend/tests/` |
 | Un color, superficie o sombra | `frontend/src/styles/themes/burgundy.css` | `frontend/e2e/run.mjs` (capturas + `docs/refactor/VISUAL_PROTOCOL.md`) |
 | Un espaciado, radio, medida o capa | `frontend/src/styles/tokens.css` | `frontend/e2e/run.mjs` (geometría esperada en `frontend/e2e/expectations.mjs`) |
-| La textura del abrigo | `frontend/src/styles/globals.css` y el plugin `aigate-textures` de `frontend/vite.config.ts` (lee `AIGATE_TEXTURE_DIR` y emite `dist/assets/textures/*.webp`) | `frontend/e2e/run.mjs` (capturas y piso de ruido entre motores) |
+| La textura del abrigo | Los tres WebP en `frontend/src/assets/` (bytes y derechos: D-059), su declaración en `frontend/src/styles/themes/burgundy.css` y el plugin `aigate-textures` de `frontend/vite.config.ts` (emite `dist/assets/textures/*.webp`; `AIGATE_TEXTURE_DIR` cambia el directorio) | `frontend/tests/textures.test.ts` (existencia, firma WebP y SHA-256) y `frontend/e2e/run.mjs` (capturas y piso de ruido) |
 | La tipografía | `frontend/src/styles/typography.css` (+ escala en `tokens.css`) | `frontend/e2e/run.mjs` |
 | Un icono | `frontend/src/components/ui/Icon/Icon.tsx` | `frontend/tests/reglas.test.tsx` («iconos y controles del baseline») |
 | Un breakpoint (1180 / 970 / 700 px) | Las media queries viven en el CSS Module del componente: `frontend/src/layouts/MainLayout.module.css`, `Sidebar.module.css`, `frontend/src/components/shell/{Topbar,MetricsStrip,PageHero}/*.module.css`, `frontend/src/components/ui/DataTable/DataTable.module.css`, `frontend/src/pages/{trafico,reglas}/*.module.css`. Los cortes están documentados en la cabecera de `frontend/src/styles/tokens.css` | `frontend/e2e/run.mjs` (4 viewports; `GEOMETRY` por viewport) |
@@ -143,6 +143,6 @@ a píxel (`docs/refactor/VISUAL_PROTOCOL.md`). Un incumplimiento es un fallo con
 | El progreso de tutoriales es **por navegador** (`localStorage`) | No viaja entre equipos ni perfiles; no hay estado de tutorial en el servidor. |
 | El artefacto es un producto derivado | Si cambian las fuentes hay que reconstruirlo (`make bundle`); `make bundle-check` avisa con 5 (obsoleto) y el servidor rechaza un artefacto incoherente. `frontend/dist` no se edita nunca a mano. |
 | Node sólo se necesita para construir | La ejecución (`make up`, `python -m aigate.api`) no usa Node ni `node_modules`. |
-| Las texturas dependen de `AIGATE_TEXTURE_DIR` | Si el directorio no está, el plugin no emite nada y la interfaz usa el degradado y los colores de tokens: se lee igual, sin tejido. |
+| Las texturas se emiten en el build, no se sirven de una CDN | Si `AIGATE_TEXTURE_DIR` apunta a un directorio sin los tres WebP, el plugin no emite nada y la interfaz usa el degradado y los colores de tokens: se lee igual, sin tejido. `textures.test.ts` impide llegar a ese estado sin darse cuenta. |
 | El modo simulado no acredita enforcement | Los datos de `frontend/src/mocks` sólo reproducen la forma del contrato; el aviso fijo lo declara. |
 | Windows real no está acreditado | El arranque del producto en Windows es un gap declarado (fila F40, BLOCKED); el cliente no cambia por plataforma. |
