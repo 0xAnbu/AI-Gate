@@ -134,12 +134,19 @@ async function reopen(page, base) {
 /** Ejecuta la verificación y espera a que la evidencia publicada esté en pantalla. */
 async function runVerification(page) {
   await page.locator('[data-testid="vf-run"]').click();
+  // El contenedor aparece antes que su contenido: se espera a que el veredicto esté escrito, no a
+  // que exista el nodo. Sin esto, en un runner lento se leía solo la cabecera de la tabla.
   await page.waitForFunction(
-    () => document.querySelector('[data-testid="verify-verdicts"]') !== null,
+    () => {
+      const node = document.querySelector('[data-testid="verify-verdicts"]');
+      if (node === null) return false;
+      const text = (node.innerText ?? '').trim();
+      return text.length > 40 && /veredicto|VEREDICTO/i.test(text);
+    },
     undefined,
     { timeout: 30000 },
   );
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(200);
   return text(page, '[data-testid="verify-verdicts"]');
 }
 
