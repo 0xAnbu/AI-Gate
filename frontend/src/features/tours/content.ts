@@ -1073,8 +1073,6 @@ export const TOUR_CATALOG: TourCatalog = {
           view: 'reglas',
           target: 'save-revision-trigger',
           position: 'bottom',
-          // El editor que abrió el paso anterior deja de tapar la página (`cleanup` del baseline).
-          prepare: ['close-rule-editor'],
         },
         {
           id: 'fc-fin',
