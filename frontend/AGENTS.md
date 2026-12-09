@@ -5,16 +5,16 @@ Guía completa, tablas «quiero cambiar X → archivo Y» y fronteras con su pru
 
 ## Mapa
 
-| Directorio | Contenido | Regla |
-|---|---|---|
-| `src/api/` | Única puerta HTTP: `client.ts`, módulos por área, `narrow.ts`, `generated/schema.d.ts` | Nadie más escribe `/api/v1` ni usa `fetch`. |
-| `src/hooks/` | Hooks de React Query (`useTraffic`, `useRules`, `useSystem`, `useVerification`, `useSourceUpload`, `useReplay`) | Aquí se leen los datos del servidor; las páginas no llaman a `fetch`. |
-| `src/presentation/` | Funciones puras (etiquetas, tonos, formato) | Sin peticiones, sin estado. |
-| `src/pages/`, `src/components/`, `src/layouts/` | Vistas y piezas de interfaz | Pintan; no deciden ni hablan HTTP. |
-| `src/features/tours/` | Motor de tutoriales | El progreso es local al navegador. |
-| `src/styles/` | `tokens.css`, `themes/burgundy.css`, `typography.css`, `globals.css` | Sólo aquí hay colores literales. |
-| `src/mocks/` | Modo simulado (MSW) | Nunca se importa de forma estática. |
-| `tests/`, `tests/integration/`, `e2e/` | Pruebas jsdom, contra la API real y en Chromium | Una prueba nueva va aquí, no en un script suelto. |
+| Directorio                                      | Contenido                                                                                                       | Regla                                                                 |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `src/api/`                                      | Única puerta HTTP: `client.ts`, módulos por área, `narrow.ts`, `generated/schema.d.ts`                          | Nadie más escribe `/api/v1` ni usa `fetch`.                           |
+| `src/hooks/`                                    | Hooks de React Query (`useTraffic`, `useRules`, `useSystem`, `useVerification`, `useSourceUpload`, `useReplay`) | Aquí se leen los datos del servidor; las páginas no llaman a `fetch`. |
+| `src/presentation/`                             | Funciones puras (etiquetas, tonos, formato)                                                                     | Sin peticiones, sin estado.                                           |
+| `src/pages/`, `src/components/`, `src/layouts/` | Vistas y piezas de interfaz                                                                                     | Pintan; no deciden ni hablan HTTP.                                    |
+| `src/features/tours/`                           | Motor de tutoriales                                                                                             | El progreso es local al navegador.                                    |
+| `src/styles/`                                   | `tokens.css`, `themes/burgundy.css`, `typography.css`, `globals.css`                                            | Sólo aquí hay colores literales.                                      |
+| `src/mocks/`                                    | Modo simulado (MSW)                                                                                             | Nunca se importa de forma estática.                                   |
+| `tests/`, `tests/integration/`, `e2e/`          | Pruebas jsdom, contra la API real y en Chromium                                                                 | Una prueba nueva va aquí, no en un script suelto.                     |
 
 ## Reglas duras
 
@@ -30,24 +30,24 @@ Guía completa, tablas «quiero cambiar X → archivo Y» y fronteras con su pru
 
 ## Dónde NO tocar
 
-| Zona | Por qué |
-|---|---|
-| `frontend/dist/` | Artefacto generado por `npm run build`; lo valida `--check-bundle`. |
-| `frontend/src/api/generated/schema.d.ts` | Derivado de `src/aigate/api/openapi-v1.json`; `npm run check:api` detecta la edición. |
-| `frontend/src/mocks/fixtures/.contract.json` | Huella generada; se regenera con `npm run mock:fixtures`. |
-| `src/aigate/**`, `tests/**` (Python) | Fuera del ámbito del cliente: cambia el contrato, no el cliente, cuando la decisión es del servidor. |
-| `package.json` (versiones) | Fijadas en lockfile; actualizarlas no es parte de un cambio de interfaz. |
+| Zona                                         | Por qué                                                                                              |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `frontend/dist/`                             | Artefacto generado por `npm run build`; lo valida `--check-bundle`.                                  |
+| `frontend/src/api/generated/schema.d.ts`     | Derivado de `src/aigate/api/openapi-v1.json`; `npm run check:api` detecta la edición.                |
+| `frontend/src/mocks/fixtures/.contract.json` | Huella generada; se regenera con `npm run mock:fixtures`.                                            |
+| `src/aigate/**`, `tests/**` (Python)         | Fuera del ámbito del cliente: cambia el contrato, no el cliente, cuando la decisión es del servidor. |
+| `package.json` (versiones)                   | Fijadas en lockfile; actualizarlas no es parte de un cambio de interfaz.                             |
 
 ## Comandos (desde `frontend/`)
 
-| Comando | Uso |
-|---|---|
-| `npm run dev` / `npm run dev:mock` | Desarrollo con la API real (proxy `/api`) o sin backend (MSW, `?mock=<estado>`). |
-| `npx vitest run <fichero>` | Una prueba concreta, sin la suite entera. |
-| `npm run typecheck` | `tsc --noEmit`, obligatorio tras tocar tipos. |
-| `npm run check:api` / `npm run check:mock` | Deriva del contrato y de los fixtures. |
-| `npm run build` | `tsc` + `vite build` + manifiesto del artefacto. |
-| `npm run lint` / `npm run format:check` | Estilo. |
+| Comando                                    | Uso                                                                              |
+| ------------------------------------------ | -------------------------------------------------------------------------------- |
+| `npm run dev` / `npm run dev:mock`         | Desarrollo con la API real (proxy `/api`) o sin backend (MSW, `?mock=<estado>`). |
+| `npx vitest run <fichero>`                 | Una prueba concreta, sin la suite entera.                                        |
+| `npm run typecheck`                        | `tsc --noEmit`, obligatorio tras tocar tipos.                                    |
+| `npm run check:api` / `npm run check:mock` | Deriva del contrato y de los fixtures.                                           |
+| `npm run build`                            | `tsc` + `vite build` + manifiesto del artefacto.                                 |
+| `npm run lint` / `npm run format:check`    | Estilo.                                                                          |
 
 ## Verificación antes de entregar
 
