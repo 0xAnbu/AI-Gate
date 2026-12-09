@@ -91,6 +91,12 @@ async function setMode(tokens) {
   writeFileSync(MODE_FILE, `${tokens}\n`);
 }
 
+/** Consulta el estado del helper: sin esa lectura ninguna evidencia puede ser «vigente». */
+async function refreshStatus(page) {
+  await page.locator('[data-testid="ap-status"]').click();
+  await page.waitForTimeout(700);
+}
+
 /** Ejecuta la verificación y espera a que la evidencia publicada esté en pantalla. */
 async function runVerification(page) {
   await page.locator('[data-testid="vf-run"]').click();
@@ -111,6 +117,8 @@ async function main() {
 
   buildIfNeeded();
   prepareState(STATE_DIR);
+  // El doble lee el modo de este fichero en cada llamada: hay que decírselo al hijo.
+  process.env.AIGATE_T10_DOUBLE_MODE = MODE_FILE;
   await setMode('ok');
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
@@ -232,7 +240,8 @@ async function main() {
     vigencia.ok('lista por event_id', /[0-9a-f]{20}/.test(history), history.slice(0, 400));
     vigencia.ok('hay una histórica', history.includes('histórica'), history.slice(0, 400));
     vigencia.ok('hay una vigente', history.includes('vigente'), history.slice(0, 400));
-    const historicalButton = page.locator('[data-testid^="vf-select-"]').first();
+    // La más antigua de la lista es la sembrada por el doble (token anterior): la histórica.
+    const historicalButton = page.locator('[data-testid^="vf-select-"]').last();
     if ((await historicalButton.count()) > 0) {
       await historicalButton.click();
       await page.waitForTimeout(400);
