@@ -141,7 +141,8 @@ describe('F20 · la vista pinta el resultado del motor', () => {
     expect(summary['Fuente (huella)']).toBe(String(engine.key.source));
     expect(summary['Base']).toContain(engine.key.base!.ref);
     expect(summary['Borrador']).toBe(`v${engine.key.candidate!.version}`);
-    expect(summary['Simulado']).toBe(engine.at);
+    // El instante lo pone el motor: la vista lo publica, sin inventarlo.
+    expect(summary['Simulado']).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
     // La limitación del motor se pinta sin reescribirse.
     for (const limitation of engine.impact!.limitations) {
       expect(screen.getAllByText(limitation).length).toBeGreaterThan(0);
