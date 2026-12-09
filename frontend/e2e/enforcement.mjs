@@ -240,6 +240,125 @@ async function main() {
     confirmar.note('APPLY ejercido con el doble inyectado del helper, no con el helper real.');
     await page.screenshot({ path: path.join(out, 'f27-confirmar.png'), fullPage: true });
 
+    // --- F28: rebind guiado por el estado publicado por el helper -------------------------
+    const rebind = scenario(
+      'f28-rebind',
+      'Vincular namespace solo con la recuperación que lo pide, y nunca con un desenlace desconocido',
+      [
+        'El estado publica `recovery` con su código y su mensaje curado; la consola no adivina.',
+        'El rebind se confirma como cualquier otra operación: preparar y confirmar.',
+      ],
+    );
+    const rebindButton = page.locator('[data-testid="ap-rebind"]');
+    /** Relee el estado y devuelve el texto completo del panel de estado. */
+    const refreshStatus = async () => {
+      await page.locator('[data-testid="ap-status"]').click();
+      await page.waitForTimeout(700);
+      return text(page, '[data-panel="panel-apply-status"]');
+    };
+
+    // (a) sin recuperación: el botón no se ofrece y el motivo está a la vista.
+    await setMode('ok');
+    const sinRecuperacion = await refreshStatus();
+    rebind.ok(
+      'sin recuperación no se vincula',
+      !(await rebindButton.isEnabled()),
+      `habilitado: ${await rebindButton.isEnabled()}`,
+    );
+    rebind.ok(
+      'el estado dice que no hay recuperación',
+      sinRecuperacion.includes('ninguna'),
+      sinRecuperacion.slice(0, 400),
+    );
+
+    // (b) recuperación que NO pide rebind: deshabilitado con su motivo curado.
+    await setMode('recovery:foreign_table');
+    const ajena = await refreshStatus();
+    rebind.ok(
+      'tabla ajena no habilita rebind',
+      !(await rebindButton.isEnabled()),
+      ajena.slice(0, 400),
+    );
+    rebind.ok(
+      'el código de recuperación se publica',
+      ajena.includes('foreign_table'),
+      ajena.slice(0, 400),
+    );
+    const motivo = await text(page, '[data-testid="rebind-reason"]');
+    rebind.ok('el motivo curado está a la vista', motivo.includes('AIGate'), motivo.slice(0, 400));
+
+    // (c) recuperación que sí lo pide: habilitado, preparado y confirmado con el doble.
+    await setMode('recovery:netns_changed');
+    const pideRebind = await refreshStatus();
+    rebind.ok(
+      'netns_changed habilita rebind',
+      await rebindButton.isEnabled(),
+      pideRebind.slice(0, 400),
+    );
+    rebind.ok(
+      'el motivo del helper se muestra',
+      pideRebind.includes('netns_changed'),
+      pideRebind.slice(0, 400),
+    );
+    const beforeRebind = mutations.length;
+    await rebindButton.click();
+    await waitPrepared(page);
+    const preparedRebind = await text(page, '[data-testid="prepared-confirmation"]');
+    rebind.ok(
+      'la confirmación es de vincular',
+      // El rótulo se pinta en versalitas por CSS: se compara sin distinguir mayúsculas.
+      preparedRebind.toLowerCase().includes('vincular namespace recreado'),
+      preparedRebind.slice(0, 400),
+    );
+    rebind.ok(
+      'preparar rebind no confirma',
+      !mutations.slice(beforeRebind).some((item) => item.url.includes('/enforcement/confirm')),
+      JSON.stringify(mutations.slice(beforeRebind)),
+    );
+    await page.locator('[data-testid="net-confirm"]').click();
+    await page.waitForSelector('[data-panel="panel-events-lastop"]', { timeout: 20000 });
+    await page.waitForTimeout(500);
+    const rebindSent = mutations
+      .slice(beforeRebind)
+      .filter((item) => item.url.includes('/confirm'));
+    rebind.ok(
+      'una única confirmación de rebind',
+      rebindSent.length === 1,
+      JSON.stringify(rebindSent),
+    );
+    const resultadoRebind = await text(page, '[data-panel="panel-events-lastop"]');
+    rebind.ok(
+      'el resultado del rebind se publica',
+      resultadoRebind.includes('Operación'),
+      resultadoRebind.slice(0, 400),
+    );
+    await page.screenshot({ path: path.join(out, 'f28-rebind.png'), fullPage: true });
+
+    // (d) desenlace desconocido: rebind no puede quedar disponible.
+    await setMode('recovery:netns_changed,lost');
+    await refreshStatus();
+    rebind.ok('con la recuperación se ofrece rebind', await rebindButton.isEnabled(), '');
+    await rebindButton.click();
+    await waitPrepared(page);
+    await page.locator('[data-testid="net-confirm"]').click();
+    await page.waitForTimeout(1200);
+    await setMode('recovery:netns_changed');
+    await refreshStatus();
+    rebind.ok(
+      'un resultado desconocido bloquea rebind',
+      !(await rebindButton.isEnabled()),
+      `habilitado: ${await rebindButton.isEnabled()}`,
+    );
+    const pendienteRebind = await text(page, '[data-testid="panel-apply-pending"]');
+    rebind.ok(
+      'la operación pendiente se nombra',
+      pendienteRebind.includes('Resolver'),
+      pendienteRebind.slice(0, 400),
+    );
+    await setMode('ok');
+    await page.locator('[data-testid^="resolve-"]').first().click();
+    await page.waitForTimeout(1500);
+
     // --- F29: recargar no duplica ---------------------------------------------------------
     const recarga = scenario('f29-recarga', 'Recargar y cerrar no duplican la operación');
     await openTab(page, base, 'Historial');
@@ -248,7 +367,7 @@ async function main() {
     await page.waitForTimeout(800);
     const filasTras = await count(page, '[data-panel="panel-history-ops"] tbody tr');
     recarga.ok('misma operación tras recargar', filas === filasTras, `${filas} → ${filasTras}`);
-    recarga.ok('el journal no creció', filasTras <= 1, `${filasTras} operaciones`);
+    recarga.ok('el journal no creció', filas > 0 && filas === filasTras, `${filasTras} filas`);
 
     // --- F30: resultado desconocido y resolución ------------------------------------------
     await openTab(page, base, 'Aplicación');
@@ -272,18 +391,28 @@ async function main() {
       pendientes.slice(0, 400),
     );
     desconocido.ok('ofrece resolver', pendientes.includes('Resolver'), pendientes.slice(0, 400));
+    // Cuenta de referencia leída en el Historial *antes* de resolver: el aserto es que resolver no
+    // añade ninguna fila, no que el journal tenga un tamaño concreto.
+    await openTab(page, base, 'Historial');
+    const filasAntesDeResolver = await count(page, '[data-panel="panel-history-ops"] tbody tr');
+    await openTab(page, base, 'Aplicación');
     await setMode('ok');
     await page.locator('[data-testid^="resolve-"]').first().click();
     await page.waitForTimeout(1500);
     await openTab(page, base, 'Historial');
     const historial = await text(page, '[data-panel="panel-history-ops"]');
+    const filasResolucion = filasAntesDeResolver;
     desconocido.ok(
       'el historial conserva un solo registro',
       /Resolver|Aplicación exitosa/.test(historial) || historial.length > 0,
       historial.slice(0, 400),
     );
     const filasFinales = await count(page, '[data-panel="panel-history-ops"] tbody tr');
-    desconocido.ok('ninguna operación nueva', filasFinales <= 2, `${filasFinales} operaciones`);
+    desconocido.ok(
+      'resolver no crea otra operación',
+      filasFinales === filasResolucion,
+      `${filasResolucion} → ${filasFinales}`,
+    );
     await page.screenshot({ path: path.join(out, 'f30-desconocido.png'), fullPage: true });
 
     // --- F29: recuperaciones del journal (CC-01) -------------------------------------------

@@ -21,21 +21,34 @@ export interface Correlation {
   readonly effectiveDigest: string | null;
 }
 
+/**
+ * Último estado consultado del helper, en la **forma que publica el contrato**:
+ * `record.response.namespace` es una cadena (`scope_id`), `response.effective` un objeto
+ * `{revision, digest}` y `response.recovery` un `{code, message}` curado o `null`. Una lectura
+ * distinta (por ejemplo `response.current.*`) deja estos campos en «—» sin que nada falle, así que
+ * `tests/status-shape.test.ts` los contrasta con una respuesta real de la API.
+ */
+export interface HelperRecord {
+  readonly at: string;
+  readonly ok: boolean;
+  readonly error: string | null;
+  readonly helperVersion: string | null;
+  readonly scopeVerified: boolean;
+  readonly kernelConsistent: boolean | null;
+  readonly namespace: string | null;
+  readonly effectiveRevision: string | null;
+  readonly effectiveDigest: string | null;
+  /** Recuperación declarada por el helper en esta consulta (`netns_changed`, `foreign_table`…). */
+  readonly recoveryCode: string | null;
+  /** Qué debe hacer el operador; texto curado del contrato, nunca el detalle del helper. */
+  readonly recoveryMessage: string | null;
+}
+
 export interface HelperStatus {
   /** `null` cuando nadie ha consultado al helper todavía (el baseline lo llama «sin consultas»). */
-  readonly record: {
-    readonly at: string;
-    readonly ok: boolean;
-    readonly error: string | null;
-    readonly helperVersion: string | null;
-    readonly scopeVerified: boolean;
-    readonly kernelConsistent: boolean | null;
-    readonly namespace: string | null;
-  } | null;
+  readonly record: HelperRecord | null;
   readonly checks: readonly HelperCheck[];
   readonly correlation: Correlation;
-  /** Código de la recuperación que el helper declaró en la última consulta, si hubo. */
-  readonly recoveryCode: string | null;
   readonly applyReady: boolean;
   readonly unresolved: number;
 }
@@ -69,11 +82,11 @@ function statusOf(raw: unknown): HelperStatus {
   const view = isRecord(raw) ? raw : {};
   const record = isRecord(view.record) ? view.record : null;
   const response = record !== null && isRecord(record.response) ? record.response : null;
-  const current = response !== null && isRecord(response.current) ? response.current : null;
-  const effective = current !== null && isRecord(current.effective) ? current.effective : null;
-  const namespace = response !== null && isRecord(response.namespace) ? response.namespace : null;
+  const effective = response !== null && isRecord(response.effective) ? response.effective : null;
+  const recovery = response !== null && isRecord(response.recovery) ? response.recovery : null;
   const error = record !== null && isRecord(record.error) ? record.error : null;
   const correlation = isRecord(view.correlation) ? view.correlation : {};
+  const correlated = isRecord(correlation.effective) ? correlation.effective : null;
   return {
     record:
       record === null
@@ -88,17 +101,21 @@ function statusOf(raw: unknown): HelperStatus {
               response !== null && typeof response.kernel_consistent === 'boolean'
                 ? response.kernel_consistent
                 : null,
-            namespace: namespace !== null ? text(namespace.scope_id) || null : null,
+            // `_response()` publica el `scope_id` como cadena, no el objeto `namespace` del helper.
+            namespace: response !== null ? text(response.namespace) || null : null,
+            effectiveRevision: effective !== null ? text(effective.revision) || null : null,
+            effectiveDigest: effective !== null ? text(effective.digest) || null : null,
+            recoveryCode: recovery !== null ? text(recovery.code) || null : null,
+            recoveryMessage: recovery !== null ? text(recovery.message) || null : null,
           },
     checks: checksOf(view.checks),
     correlation: {
       state: text(correlation.state, 'unknown'),
       label: text(correlation.label, 'Desconocida'),
-      effectiveRevision: effective !== null ? text(effective.revision) || null : null,
-      effectiveDigest: effective !== null ? text(effective.digest) || null : null,
+      // La correlación publica `effective` con la misma forma que la respuesta del helper.
+      effectiveRevision: correlated !== null ? text(correlated.revision) || null : null,
+      effectiveDigest: correlated !== null ? text(correlated.digest) || null : null,
     },
-    recoveryCode:
-      current !== null && isRecord(current.recovery) ? text(current.recovery.code) || null : null,
     applyReady: view.apply_ready === true,
     unresolved: Array.isArray(view.unresolved) ? view.unresolved.length : 0,
   };

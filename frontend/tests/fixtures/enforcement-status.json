@@ -1,0 +1,91 @@
+{
+  "apply_ready": false,
+  "checks": [
+    {
+      "check": "helper",
+      "detail": "helper respondió",
+      "ok": true
+    },
+    {
+      "check": "versión",
+      "detail": "helper 0123456789abcdef / checkout 943363e7e3eb56d8",
+      "ok": false
+    },
+    {
+      "check": "agente acreditado",
+      "detail": "proceso y namespace en vivo",
+      "ok": true
+    },
+    {
+      "check": "namespace",
+      "detail": "net:[7]",
+      "ok": true
+    },
+    {
+      "check": "recuperación",
+      "detail": "netns_changed",
+      "ok": false
+    },
+    {
+      "check": "pendiente",
+      "detail": "sin pendiente",
+      "ok": true
+    },
+    {
+      "check": "kernel coherente",
+      "detail": "netns_changed",
+      "ok": true
+    },
+    {
+      "check": "revisión efectiva",
+      "detail": "Discrepancia: mismo id, digest distinto",
+      "ok": false
+    }
+  ],
+  "correlation": {
+    "agent": "lab-agent",
+    "binding": null,
+    "effective": {
+      "digest": "aaaaaaaaaaaaaaaa",
+      "revision": "r0001"
+    },
+    "epoch": "e3",
+    "generation": 7,
+    "label": "Discrepancia: mismo id, digest distinto",
+    "namespace": "net:[7]",
+    "state": "mismatch",
+    "store_digest": "435794cc6f67db0e"
+  },
+  "record": {
+    "at": "2026-01-01T00:00:00Z",
+    "identity": {
+      "ok": true,
+      "process": {
+        "pid": 4242,
+        "starttime": 12345
+      }
+    },
+    "reason": null,
+    "response": {
+      "binding": null,
+      "effective": {
+        "digest": "aaaaaaaaaaaaaaaa",
+        "revision": "r0001"
+      },
+      "epoch": "e3",
+      "error": null,
+      "generation": 7,
+      "helper_version": "0123456789abcdef",
+      "kernel_consistent": true,
+      "namespace": "net:[7]",
+      "ok": true,
+      "pending": null,
+      "recovery": {
+        "code": "netns_changed",
+        "message": "El namespace del laboratorio cambió: acredita el agente en el nuevo namespace y vuelve a vincularlo antes de aplicar nada."
+      },
+      "scope_verified": true
+    }
+  },
+  "unresolved": []
+}

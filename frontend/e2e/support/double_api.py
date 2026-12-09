@@ -11,8 +11,10 @@ real queda pendiente para T16 (``lab_status.md``).
     python frontend/e2e/support/double_api.py --port 8599
 
 El modo del doble se lee de ``$AIGATE_T10_DOUBLE_MODE`` (fichero de una línea que escribe el
-arnés) en cada llamada: ``ok`` (por defecto), ``lost`` (la mutación se ejecuta y la respuesta se
-pierde), ``failed`` (el helper declara un fallo) o ``unavailable`` (no hay helper).
+arnés) en cada llamada. Los tokens se combinan separados por comas: ``lost`` (la mutación se
+ejecuta y la respuesta se pierde), ``failed`` (el helper declara un fallo), ``unavailable`` (no
+hay helper) y ``recovery:<código>`` (el helper declara esa recuperación en ``current.recovery``,
+por ejemplo ``recovery:netns_changed``).
 """
 
 from __future__ import annotations
@@ -42,8 +44,8 @@ RESULTS = {
 }
 
 
-def helper_status(generation: int = 3) -> dict[str, Any]:
-    """Estado coherente del helper doble: ámbito acreditado y ninguna revisión efectiva."""
+def helper_status(generation: int = 3, recovery: str | None = None) -> dict[str, Any]:
+    """Estado coherente del helper doble, con la recuperación que el arnés pida."""
     return {
         "ok": True,
         "helper_version": HELPER_VERSION,
@@ -53,7 +55,7 @@ def helper_status(generation: int = 3) -> dict[str, Any]:
         "current": {
             "token": {"epoch": "e", "generation": generation},
             "generation": generation,
-            "recovery": None,
+            "recovery": None if recovery is None else {"code": recovery, "detail": "doble"},
             "pending": None,
             "effective": None,
             "history": [],
@@ -69,28 +71,37 @@ class DoubleTransport:
         self.executed: list[str] = []
         self.mode_file = Path(os.environ.get("AIGATE_T10_DOUBLE_MODE", "/tmp/aigate-t10-mode"))
 
-    def mode(self) -> str:
+    def modes(self) -> set[str]:
         try:
-            return self.mode_file.read_text(encoding="utf-8").strip() or "ok"
+            raw = self.mode_file.read_text(encoding="utf-8").strip()
         except OSError:
-            return "ok"
+            return set()
+        return {token.strip() for token in raw.split(",") if token.strip()}
+
+    def recovery(self) -> str | None:
+        for token in self.modes():
+            if token.startswith("recovery:"):
+                return token.split(":", 1)[1] or None
+        return None
 
     def call(self, request: dict[str, Any]) -> dict[str, Any]:
         op = request.get("op")
-        if self.mode() == "unavailable":
+        modes = self.modes()
+        recovery = self.recovery()
+        if "unavailable" in modes:
             raise EnforcementUnavailable("helper_missing", "no hay helper disponible")
         if op == "status":
-            return helper_status(self.generation)
+            return helper_status(self.generation, recovery)
         if op == "preview":
             return {
                 "ok": True,
-                "current": helper_status(self.generation)["current"],
+                "current": helper_status(self.generation, recovery)["current"],
                 "changes": ["+bl-lab-host", "-wl-lab-allowed"],
             }
         self.executed.append(str(request.get("request_id")))
-        if self.mode() == "failed":
+        if "failed" in modes:
             return {"ok": False, "result": "failed", "op_id": f"h{len(self.executed)}"}
-        if self.mode() == "lost":
+        if "lost" in modes:
             raise EnforcementUnavailable("transport_timeout", "sin respuesta del helper")
         return {"ok": True, "result": RESULTS.get(str(op), "applied"), "op_id": f"h{len(self.executed)}"}
 

@@ -76,6 +76,24 @@ STATUS_REASONS: dict[str, str] = {
     "agent_record_missing": "No hay agente de laboratorio registrado en esta instalación.",
     "agent_process_missing": "El agente de laboratorio registrado ya no está en ejecución.",
     "unreadable_record": "El registro del agente de laboratorio no se puede leer.",
+    # Recuperaciones que el helper declara en `current.recovery` (vocabulario de
+    # `aigate.enforcement.helper`, `BLOCKING_RECOVERY` incluidas). Se publican con su acción
+    # recomendada para que la consola pueda explicar por qué una operación no está disponible.
+    "netns_changed": (
+        "El namespace del laboratorio cambió: acredita el agente en el nuevo namespace y vuelve a "
+        "vincularlo antes de aplicar nada."
+    ),
+    "legacy_unbound": (
+        "El estado no tiene namespace registrado: acredita el agente y vincúlalo antes de aplicar."
+    ),
+    "foreign_table": (
+        "La tabla inet aigate_policy no es de AIGate: retírala o renómbrala fuera de la consola "
+        "antes de continuar."
+    ),
+    "restore_unverified": (
+        "La última restauración no se pudo verificar: aplica una revisión o retira el filtro y "
+        "comprueba después la coherencia del kernel."
+    ),
     "helper_rejected": (
         "El helper rechazó la consulta; el detalle queda en el registro del servidor."
     ),

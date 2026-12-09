@@ -745,3 +745,143 @@ def test_resolving_an_operation_under_another_id_cannot_resend_it(
     assert [item["id"] for item in helper_client.get("/api/v1/operations").json()["operations"]] == [
         lost["id"]
     ]
+
+
+# --- forma del estado publicada (frontera cliente/servidor) ---------------------------
+
+
+class _RichStatusHelper(FakeHelper):
+    """Doble que declara revisión efectiva y una recuperación bloqueante reales."""
+
+    def call(self, request: dict) -> dict:
+        if request["op"] != "status":
+            return super().call(request)
+        self.requests.append(request)
+        return {
+            "ok": True,
+            "helper_version": "0123456789abcdef",
+            "scope_verified": True,
+            "namespace": {"not_host": True, "scope_id": "net:[7]"},
+            "kernel_consistent": True,
+            "current": {
+                "token": {"epoch": "e3", "generation": 7},
+                "generation": 7,
+                "recovery": {"code": "netns_changed", "detail": "detalle del helper con rutas"},
+                "pending": None,
+                "effective": {"revision": "r0001", "digest": "a" * 16},
+                "history": [],
+            },
+        }
+
+
+def _normalised_status(body: dict) -> dict:
+    """Quita lo que cambia entre ejecuciones (pid, instante) para poder fijar la forma."""
+
+    def walk(value):
+        if isinstance(value, dict):
+            walked = {key: walk(item) for key, item in value.items()}
+            if "pid" in walked and "starttime" in walked:
+                walked["pid"], walked["starttime"] = 4242, 12345
+            if isinstance(walked.get("at"), str) and walked["at"].endswith("Z"):
+                walked["at"] = "2026-01-01T00:00:00Z"
+            return walked
+        if isinstance(value, list):
+            return [walk(item) for item in value]
+        return value
+
+    return walk(body)
+
+
+def test_the_published_status_shape_matches_the_frontend_fixture(
+    api_settings, tmp_path: Path
+) -> None:
+    """El cliente lee la forma publicada; si el servidor la cambia, esta prueba lo dice.
+
+    La instantánea `frontend/tests/fixtures/enforcement-status.json` es el cuerpo real de
+    ``GET /enforcement/status`` con revisión efectiva y recuperación declaradas, y la consume
+    ``frontend/tests/status-shape.test.ts``. Se compara la forma completa (normalizando pid e
+    instante) para que ningún campo del cliente (`namespace`, `effective`, `recovery`,
+    `correlation.effective`) pueda quedarse en «—» sin que algo falle.
+    """
+    from aigate.enforcement import demo
+
+    helper = _RichStatusHelper()
+    config = ConsoleConfig(
+        root=Path(__file__).resolve().parents[2],
+        store_dir=tmp_path / "policy",
+        console_dir=tmp_path / "console",
+        run_dir=tmp_path / "run",
+    )
+    from aigate.enforcement.client import agent_process
+
+    process = agent_process(__import__("os").getpid())
+    config.run_dir.mkdir(parents=True, exist_ok=True)
+    (config.run_dir / "agent.json").write_text(
+        json.dumps({"pid": process["pid"], "starttime": process["starttime"]}), encoding="utf-8"
+    )
+    console = Console(config, helper)
+    console.store.save_rules(
+        demo.revision_rules(demo.LabConfig())["nominal"], "lab", expected_head=None
+    )
+    client = TestClient(create_app(api_settings, console=console), base_url=LOCAL)
+    session = client.get("/api/v1/session").json()
+    headers = {
+        "origin": LOCAL,
+        "x-aigate-csrf": session["csrf_token"],
+        "cookie": f"{session['session_cookie']}={client.cookies.get(session['session_cookie'])}",
+    }
+    assert client.post("/api/v1/enforcement/status/refresh", headers=headers).status_code == 200
+
+    body = client.get("/api/v1/enforcement/status").json()
+
+    fixture = Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/enforcement-status.json"
+    assert fixture.is_file(), "falta la instantánea que consume el cliente"
+    assert _normalised_status(body) == json.loads(fixture.read_text(encoding="utf-8")), (
+        "la forma publicada cambió: regenera frontend/tests/fixtures/enforcement-status.json "
+        "y ajusta src/api/enforcement.ts"
+    )
+
+
+def test_recovery_codes_are_published_with_a_curated_message(
+    api_settings, tmp_path: Path
+) -> None:
+    """Las recuperaciones del helper tienen código y mensaje curados, nunca el detalle crudo."""
+    from aigate.enforcement import demo
+
+    for code in ("netns_changed", "legacy_unbound", "foreign_table", "restore_unverified"):
+        assert code in STATUS_REASONS, code
+
+    helper = _RichStatusHelper()
+    config = ConsoleConfig(
+        root=Path(__file__).resolve().parents[2],
+        store_dir=tmp_path / "policy",
+        console_dir=tmp_path / "console",
+        run_dir=tmp_path / "run",
+    )
+    from aigate.enforcement.client import agent_process
+
+    process = agent_process(__import__("os").getpid())
+    config.run_dir.mkdir(parents=True, exist_ok=True)
+    (config.run_dir / "agent.json").write_text(
+        json.dumps({"pid": process["pid"], "starttime": process["starttime"]}), encoding="utf-8"
+    )
+    console = Console(config, helper)
+    console.store.save_rules(
+        demo.revision_rules(demo.LabConfig())["nominal"], "lab", expected_head=None
+    )
+    client = TestClient(create_app(api_settings, console=console), base_url=LOCAL)
+    session = client.get("/api/v1/session").json()
+    headers = {
+        "origin": LOCAL,
+        "x-aigate-csrf": session["csrf_token"],
+        "cookie": f"{session['session_cookie']}={client.cookies.get(session['session_cookie'])}",
+    }
+    assert client.post("/api/v1/enforcement/status/refresh", headers=headers).status_code == 200
+
+    response = client.get("/api/v1/enforcement/status")
+
+    recovery = response.json()["record"]["response"]["recovery"]
+    assert recovery["code"] == "netns_changed"
+    assert recovery["message"] == STATUS_REASONS["netns_changed"]
+    assert "detalle del helper" not in response.text
+    assert str(config.console_dir) not in response.text

@@ -428,7 +428,6 @@ export function ReglasPage() {
               record: null,
               checks: [],
               correlation,
-              recoveryCode: null,
               applyReady: false,
               unresolved: 0,
             }

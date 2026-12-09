@@ -74,7 +74,20 @@ export function ApplyTab({
   const applyBlockers = blockingChecks(helper.checks, 'apply');
   const rollbackBlockers = blockingChecks(helper.checks, 'rollback');
   const cleanupBlockers = blockingChecks(helper.checks, 'cleanup');
-  const rebindReady = REBIND_RECOVERIES.includes(helper.recoveryCode ?? '');
+  const recoveryCode = helper.record?.recoveryCode ?? null;
+  const recoveryMessage = helper.record?.recoveryMessage ?? null;
+  // Vincular solo procede con la recuperación que lo pide; con una operación sin desenlace el
+  // servidor rechaza cualquier preparación, así que el botón no se ofrece.
+  const rebindAllowed = REBIND_RECOVERIES.includes(recoveryCode ?? '');
+  const rebindReady = rebindAllowed && helper.record?.ok === true && unresolved.length === 0;
+  const rebindReason =
+    recoveryCode === null
+      ? 'Solo se habilita con recuperación netns_changed o legacy_unbound del helper.'
+      : rebindAllowed
+        ? unresolved.length > 0
+          ? 'Hay una operación sin resolver: resuélvela antes de vincular el namespace.'
+          : 'Vuelve a vincular el namespace recreado por el laboratorio.'
+        : (recoveryMessage ?? 'El helper no pide revincular el namespace.');
   const reasons =
     helper.record === null
       ? ['consulta el estado del helper']
@@ -192,11 +205,7 @@ export function ApplyTab({
               icon="network"
               block
               disabled={!rebindReady || preparing}
-              title={
-                rebindReady
-                  ? 'Vuelve a vincular el namespace recreado por el laboratorio.'
-                  : 'Solo se habilita con recuperación netns_changed o legacy_unbound.'
-              }
+              title={rebindReason}
               testId="ap-rebind"
               tourId="apply-rebind"
               onClick={() => onPrepare('rebind')}
@@ -204,6 +213,13 @@ export function ApplyTab({
               Vincular namespace
             </Button>
           </div>
+          {rebindReady || (recoveryCode === null && unresolved.length === 0) ? null : (
+            <div data-testid="rebind-reason">
+              <Callout tone="warn" role="status">
+                {rebindReason}
+              </Callout>
+            </div>
+          )}
           <div data-testid="prepared-confirmation">
             <SectionTitle>
               {confirmation === null
@@ -386,7 +402,20 @@ export function ApplyTab({
                           ? 'coherente con la revisión'
                           : 'no coherente',
                   },
-                  { label: 'Recuperación', value: helper.recoveryCode ?? 'ninguna' },
+                  {
+                    label: 'Recuperación',
+                    value:
+                      recoveryCode === null ? (
+                        'ninguna'
+                      ) : (
+                        <span className={styles.actions}>
+                          <Badge tone="warn" dot={false}>
+                            {recoveryCode}
+                          </Badge>
+                          {recoveryMessage ?? ''}
+                        </span>
+                      ),
+                  },
                 ]}
               />
               <SectionTitle>Comprobaciones previas (G.1)</SectionTitle>
