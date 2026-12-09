@@ -1018,15 +1018,34 @@ async function checkFirstAccessOffer(page, base, evidence) {
     'sin tarjeta de ofrecimiento ni de paso',
   );
 
-  await openRoute(page, base, '/');
-  await page.waitForTimeout(1200);
-  const again = await page.evaluate(
-    () => document.querySelector('[data-testid="tour-offer"]') !== null,
-  );
-  add('no se repite tras recargar', again === false, `tarjeta tras recargar: ${again}`);
-  add('sin mutaciones de red', mutations.length === 0, mutations.join(', ') || 'ninguna');
-
+  add('descartar no muta nada', mutations.length === 0, mutations.join(', ') || 'ninguna');
   page.off('request', watch);
+
+  // Recarga: la introducción ya quedó ofrecida, así que no se repite. Lo que sí toca —y es el orden
+  // secuencial del baseline— es el tutorial de la sección de la vista.
+  await openRoute(page, base, '/');
+  await page.waitForTimeout(1400);
+  const afterReload = await page.evaluate(() => {
+    const node = document.querySelector('[data-testid="tour-offer"]');
+    const stored = JSON.parse(window.localStorage.getItem('aigate.tours.v2') ?? '{}');
+    return {
+      label: node === null ? null : node.getAttribute('aria-label'),
+      intro: stored.tours?.intro ?? null,
+      section: stored.tours?.['seccion-trafico'] ?? null,
+    };
+  });
+  add(
+    'la introducción no se repite tras recargar',
+    afterReload.label === null ? true : !afterReload.label.includes('Primera vez'),
+    `tarjeta tras recargar: «${afterReload.label}» · intro ${JSON.stringify(afterReload.intro)}`,
+  );
+  add(
+    'después de la introducción se ofrece la sección (secuencial)',
+    afterReload.intro?.offered === true &&
+      afterReload.label === 'Tutorial de Vista Tráfico' &&
+      afterReload.section?.offered === true,
+    `«${afterReload.label}» · sección ${JSON.stringify(afterReload.section)}`,
+  );
   return { checks, issues, screenshot };
 }
 
