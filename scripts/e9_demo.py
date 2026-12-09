@@ -42,6 +42,10 @@ from pathlib import Path
 from typing import Any, Final
 
 ROOT: Final = Path(__file__).resolve().parents[1]
+# El script importa `aigate` en tiempo de ejecución (`aigate.dashboard.services`): antepone su
+# propio árbol para que la demo publique en la consola de ESTE checkout y no en la que hubiera
+# instalada en el intérprete (misma convención que `e7_userns_lab.py`/`e8_userns_lab.py`).
+sys.path.insert(0, str(ROOT / "src"))
 DEFAULT_OUT: Final = ROOT / "var" / "demo"
 SCRIPT: Final = Path(__file__).resolve()
 

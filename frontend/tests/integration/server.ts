@@ -80,6 +80,10 @@ export async function startApi(entry?: string): Promise<ApiServer> {
     cwd: REPO,
     env: {
       ...process.env,
+      // La API bajo prueba tiene que ser la de ESTE árbol: sin esto, un entorno con `aigate`
+      // instalado desde otro checkout arrancaría código ajeno y la prueba mediría el árbol
+      // equivocado (misma razón por la que los launchers exportan PYTHONPATH=src).
+      PYTHONPATH: path.join(REPO, 'src'),
       AIGATE_POLICY_STORE: path.join(stateDir, 'policy'),
       AIGATE_CONSOLE_DIR: path.join(stateDir, 'console'),
       AIGATE_LAB_RUN_DIR: path.join(stateDir, 'run'),

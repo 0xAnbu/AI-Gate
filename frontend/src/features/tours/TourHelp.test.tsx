@@ -44,7 +44,11 @@ function memoryStorage(): ProgressStorage & { readonly data: Map<string, string>
  * Marco de prueba equivalente al real: proveedor + botón de ayuda + la vista. Se compone aquí en
  * lugar de montar `MainLayout` para poder espiar el contexto del tutorial con `Probe`.
  */
-function renderHelp(initial: string[] = ['/'], storage?: ProgressStorage) {
+function renderHelp(initial: string[] = ['/'], storage: ProgressStorage = memoryStorage()) {
+  // Almacén propio por render: el `localStorage` del entorno es compartido entre las pruebas del
+  // fichero y el progreso que deja una (la tarjeta de primer acceso marca `skipped` al pintarse)
+  // reaparecía en la siguiente, haciendo que una fila dijera «omitido» donde se espera un
+  // recorrido intacto. Cada prueba arranca sin progreso, como un operador nuevo.
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
