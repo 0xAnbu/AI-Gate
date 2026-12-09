@@ -11,7 +11,7 @@ import { PageFooter } from '../../components/shell/PageFooter/PageFooter';
 import { PageFrame } from '../../components/shell/PageFrame/PageFrame';
 import { PageHero } from '../../components/shell/PageHero/PageHero';
 import { useExecutionContext } from '../../hooks/useSystem';
-import { useRevisions } from '../../hooks/useRules';
+import { rulesKeys, useRevisions } from '../../hooks/useRules';
 import { useSourceUpload } from '../../hooks/useSourceUpload';
 import { trafficKeys, useMonitor, useSources } from '../../hooks/useTraffic';
 import { executionTone, revisionLabel } from '../../presentation/execution';
@@ -128,13 +128,34 @@ export function TraficoPage() {
   }, [ref, revisions.data]);
 
   /**
-   * El cálculo que se está pintando puede no ser el vigente por dos motivos, y los dos se dicen:
-   * llega de otra selección (`isPlaceholderData`) o su digest ya no es el de la revisión.
+   * Vigencia del cálculo que se está pintando.
+   *
+   * Dos motivos, y los dos se dicen: el resultado llega de otra selección (`isPlaceholderData`) o
+   * su digest ya no es el de la revisión. La comparación de digests exige que el listado de
+   * revisiones se haya leído **después** del cálculo: con una lectura anterior no se puede afirmar
+   * nada —ni que el cálculo es vigente ni que no lo es—, y concluir con ella producía un aviso
+   * invertido y permanente cuando la revisión había cambiado entre las dos lecturas.
    */
+  const monitorAt = monitor.dataUpdatedAt;
+  const revisionsAt = revisions.dataUpdatedAt;
+  const revisionsFresh = monitor.data !== undefined && revisionsAt >= monitorAt;
   const placeholderStale =
     monitor.isPlaceholderData && monitor.data !== undefined && monitor.data !== null;
-  const revisionStale = staleReason(monitor.data ?? null, ref, currentDigest);
+  const revisionStale = revisionsFresh
+    ? staleReason(monitor.data ?? null, ref, currentDigest)
+    : null;
   const stale = placeholderStale || revisionStale !== null;
+
+  // El listado de revisiones se relee en la misma cadencia que el cálculo: cada vez que MONITOR
+  // publica un resultado, la comparación de identidad se hace contra una lectura posterior. Sin
+  // esto, un cambio de revisión fuera de la consola se quedaba invisible para siempre.
+  const refetchRevisions = revisions.refetch;
+  useEffect(() => {
+    if (monitorAt === 0) return;
+    if (revisionsAt >= monitorAt) return;
+    if (revisions.isFetching || revisions.isError) return;
+    void refetchRevisions();
+  }, [monitorAt, revisionsAt, revisions.isFetching, revisions.isError, refetchRevisions]);
 
   // Identidad cambiada: el cálculo cacheado deja de valer y se pide de nuevo. La invalidación es
   // explícita (una vez por digest observado) para no entrar en un bucle si el servidor repite el
@@ -226,8 +247,11 @@ export function TraficoPage() {
             icon="refresh"
             testId="reload"
             onClick={() => {
+              // Recargar la fuente relee todo lo que identifica el cálculo, incluido el listado de
+              // revisiones contra el que se comprueba su vigencia.
               void queryClient.invalidateQueries({ queryKey: trafficKeys.sources });
               void queryClient.invalidateQueries({ queryKey: trafficKeys.monitorRoot });
+              void queryClient.invalidateQueries({ queryKey: rulesKeys.revisions });
               void execution.refetch();
             }}
           >

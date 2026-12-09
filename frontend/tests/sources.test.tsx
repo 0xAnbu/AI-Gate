@@ -51,6 +51,15 @@ function monitorSelection(): { source_id: string; ref: string; use_model: boolea
   }[];
 }
 
+/** Cuántas veces se pidió el listado de revisiones (la lectura contra la que se comprueba). */
+function revisionReads(): number {
+  return vi
+    .mocked(fetch)
+    .mock.calls.filter(
+      ([url]) => new URL(String(url), 'http://127.0.0.1').pathname === '/api/v1/revisions',
+    ).length;
+}
+
 /** El fichero que viajó en el multipart, si hubo carga. */
 function uploadedFile(): File | null {
   const call = vi
@@ -326,7 +335,9 @@ describe('identidad del cálculo y vigencia de la caché', () => {
     await waitFor(() => expect(calls).toBe(2));
 
     // Se sigue viendo el resultado anterior, pero declarado: chip y aviso con su código.
-    expect(await screen.findByText('CÁLCULO ANTERIOR')).toBeInTheDocument();
+    // El chip de la cabecera dice lo mismo; se comprueba con `waitFor` porque la vista se está
+    // repintando mientras relee la identidad (el nodo del chip se sustituye en cada pasada).
+    await waitFor(() => expect(screen.getByText('CÁLCULO ANTERIOR')).toBeInTheDocument());
     const stale = await screen.findByTestId('monitor-stale');
     expect(stale).toHaveAttribute('data-code', 'stale_result');
     expect(stale).toHaveTextContent('corresponde a la selección anterior');
@@ -349,6 +360,88 @@ describe('identidad del cálculo y vigencia de la caché', () => {
     expect(stale).toHaveTextContent('Vuelve a ejecutar MONITOR');
     // Y el cálculo cacheado se invalida: MONITOR se vuelve a pedir.
     await waitFor(() => expect(monitorSelection().length).toBeGreaterThan(1));
+  });
+
+  it('relee el listado tras el cálculo y con la revisión intacta no declara obsolescencia', async () => {
+    stubApi();
+    renderApp(['/']);
+    await screen.findByTestId('source-identity');
+
+    // Una lectura antes del cálculo (montaje) y otra después: la comparación de identidad se hace
+    // siempre contra una lectura posterior al resultado que se está pintando.
+    await waitFor(() => expect(revisionReads()).toBeGreaterThanOrEqual(2));
+    expect(screen.queryByTestId('monitor-stale')).toBeNull();
+    expect(screen.queryByText('CÁLCULO ANTERIOR')).toBeNull();
+    // Y no se recalcula nada: MONITOR se pidió una vez.
+    expect(monitorSelection()).toHaveLength(1);
+  });
+
+  it('no concluye nada con un listado anterior al cálculo: lo relee y no inventa obsolescencia', async () => {
+    // La primera lectura del listado miente (digest que no es el evaluado); la segunda, ya
+    // posterior al cálculo, dice la verdad. Con un listado más antiguo que MONITOR no se puede
+    // afirmar que el cálculo esté obsoleto, así que el aviso no puede aparecer.
+    let reads = 0;
+    const moved = REVISIONS.map((revision) =>
+      revision.is_head ? { ...revision, digest: 'ffff0000ffff0000' } : revision,
+    );
+    stubApi({
+      '/api/v1/revisions': {
+        respond: () => {
+          reads += 1;
+          return jsonResponse(reads === 1 ? moved : REVISIONS);
+        },
+      },
+    });
+    renderApp(['/']);
+    await screen.findByTestId('source-identity');
+
+    await waitFor(() => expect(revisionReads()).toBeGreaterThanOrEqual(2));
+    expect(screen.queryByTestId('monitor-stale')).toBeNull();
+    expect(screen.queryByText('CÁLCULO ANTERIOR')).toBeNull();
+    expect(monitorSelection()).toHaveLength(1);
+  });
+
+  it('un cambio de revisión fuera de la consola se declara, y el aviso desaparece al recalcular', async () => {
+    const user = userEvent.setup();
+    let digest: string = MONITOR.key.ref.digest; // vigente = la que evaluó MONITOR
+    let monitorBody = MONITOR;
+    stubApi({
+      '/api/v1/revisions': {
+        respond: () =>
+          jsonResponse(
+            REVISIONS.map((revision) => (revision.is_head ? { ...revision, digest } : revision)),
+          ),
+      },
+      '/api/v1/traffic/monitor': { respond: () => jsonResponse(monitorBody) },
+    });
+    renderApp(['/']);
+    await screen.findByTestId('source-identity');
+    expect(screen.queryByTestId('monitor-stale')).toBeNull();
+
+    // Alguien guarda una revisión fuera de la consola; recargar la fuente relee el listado.
+    digest = 'ffff0000ffff0000';
+    await user.click(screen.getByTestId('reload'));
+
+    const stale = await screen.findByTestId('monitor-stale');
+    expect(stale).toHaveTextContent('ffff0000ffff0000');
+    expect(stale).toHaveTextContent(MONITOR.key.ref.digest);
+    // El chip de la cabecera dice lo mismo; se comprueba con `waitFor` porque la vista se está
+    // repintando mientras relee la identidad (el nodo del chip se sustituye en cada pasada).
+    await waitFor(() => expect(screen.getByText('CÁLCULO ANTERIOR')).toBeInTheDocument());
+
+    // El motor vuelve a calcular contra la revisión nueva: el aviso deja de tener sentido y se va
+    // (no queda un cartel permanente con un cálculo fresco).
+    monitorBody = {
+      ...MONITOR,
+      key: { source: MONITOR.key.source, ref: { ref: 'r0002', digest: 'ffff0000ffff0000' } },
+    };
+    await user.click(screen.getByTestId('reload'));
+
+    await waitFor(() => expect(screen.queryByTestId('monitor-stale')).toBeNull());
+    expect(screen.queryByText('CÁLCULO ANTERIOR')).toBeNull();
+    // La identidad publicada es la nueva: el cálculo es el vigente.
+    const identity = await screen.findByTestId('source-identity');
+    await waitFor(() => expect(identity).toHaveTextContent('ffff0000ffff0000'));
   });
 
   it('con la identidad vigente no hay ningún aviso de obsolescencia', async () => {

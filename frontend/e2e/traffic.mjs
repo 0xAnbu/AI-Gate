@@ -693,6 +693,16 @@ function scenarios(api) {
           scenario_rows: table.rows,
           categories: categories.rows.map((row) => [row[0], Number(row[1])]),
         };
+
+        // Control negativo (b): una escritura provocada **dentro** del escenario de lectura. No se
+        // fabrica ningún fallo: la petición sale de la página, el vigilante de red la apunta y el
+        // guardia de mutaciones del arnés la declara por su camino normal.
+        if (negative === 'mutation') {
+          await page.evaluate(() =>
+            fetch('/api/v1/system/health', { method: 'POST' }).catch(() => undefined),
+          );
+          await page.waitForTimeout(300);
+        }
       },
     },
     {
@@ -1040,14 +1050,20 @@ function scenarios(api) {
       id: 'carga',
       label: 'Estado de carga mientras la lectura de la fuente está en vuelo',
       reads: true,
-      async run(page, base, checks) {
+      async run(page, base, checks, record) {
+        // Condición de red, no un doble: se **pausan** las peticiones de la API 6 s con el dominio
+        // `Fetch` de CDP y luego se dejan seguir sin tocar la respuesta. Así el estado de carga dura
+        // lo suficiente para capturarlo, y los datos que llegan después son los del servidor.
         const cdp = await page.context().newCDPSession(page);
-        await cdp.send('Network.enable');
-        await cdp.send('Network.emulateNetworkConditions', {
-          offline: false,
-          latency: 900,
-          downloadThroughput: (1024 * 1024) / 8,
-          uploadThroughput: (512 * 1024) / 8,
+        await cdp.send('Fetch.enable', {
+          patterns: [{ urlPattern: '*/api/v1/*', requestStage: 'Request' }],
+        });
+        cdp.on('Fetch.requestPaused', (event) => {
+          setTimeout(() => {
+            void cdp
+              .send('Fetch.continueRequest', { requestId: event.requestId })
+              .catch(() => undefined);
+          }, 6000);
         });
         try {
           await page.goto(`${base}/`, { waitUntil: 'commit', timeout: 60000 });
@@ -1058,13 +1074,19 @@ function scenarios(api) {
             (await page.locator('[data-testid="events-table"]').count()) === 0,
             'mientras carga no se pinta una tabla',
           );
+          // La captura se toma con las lecturas todavía pausadas; después se comprueba que lo
+          // capturado seguía siendo el estado de carga (no la vista ya resuelta).
+          await page.screenshot({ path: record.screenshotPath, animations: 'disabled' });
+          record.screenshot = record.screenshotPath;
+          const stillLoading = await page.locator('text=Evaluando la fuente elegida…').count();
+          check(
+            checks,
+            stillLoading === 1,
+            'la captura conserva el estado de carga',
+            `textos de carga visibles tras la captura: ${stillLoading}`,
+          );
         } finally {
-          await cdp.send('Network.emulateNetworkConditions', {
-            offline: false,
-            latency: 0,
-            downloadThroughput: -1,
-            uploadThroughput: -1,
-          });
+          await cdp.send('Fetch.disable').catch(() => undefined);
           await cdp.detach().catch(() => undefined);
         }
       },
@@ -1179,6 +1201,9 @@ async function main() {
         requests: [],
         checks: [],
         problems: [],
+        // Un escenario puede capturar su propio estado (el de carga solo existe mientras la
+        // lectura está en vuelo); el arnés respeta esa captura y no fotografía después.
+        screenshotPath: path.join(evidence, `${scenario.id}.png`),
       };
       const pageErrors = [];
       page.on('request', (request) => {
@@ -1191,9 +1216,10 @@ async function main() {
       page.on('pageerror', (error) => pageErrors.push(String(error)));
       try {
         await scenario.run(page, base, record.checks, record);
-        const screenshot = path.join(evidence, `${scenario.id}.png`);
-        await page.screenshot({ path: screenshot, animations: 'disabled' });
-        record.screenshot = screenshot;
+        if (record.screenshot === undefined) {
+          await page.screenshot({ path: record.screenshotPath, animations: 'disabled' });
+          record.screenshot = record.screenshotPath;
+        }
 
         // Cero mutaciones no deseadas: `POST /traffic/monitor` es una lectura por contrato y cada
         // escenario declara las escrituras que necesita.
@@ -1209,25 +1235,6 @@ async function main() {
             `mutación no declarada en un escenario de ${scenario.reads ? 'lectura' : 'escritura declarada'}`,
             `${request.method} ${pathname}`,
           );
-        }
-        if (negative === 'mutation' && scenario.reads && scenario.id === 'monitor-con-datos') {
-          // Control negativo (b): una escritura provocada dentro de un escenario de lectura tiene
-          // que hacer fallar el arnés. Se provoca desde la propia página, como haría un defecto.
-          await page.evaluate(() =>
-            fetch('/api/v1/system/health', { method: 'POST' }).catch(() => undefined),
-          );
-          const injected = page.context().pages()[0]
-            ? { method: 'POST', url: `${base}/api/v1/system/health`, postData: '' }
-            : null;
-          if (injected !== null) {
-            record.requests.push(injected);
-            check(
-              record.checks,
-              false,
-              'mutación no declarada en un escenario de lectura',
-              `${injected.method} /api/v1/system/health`,
-            );
-          }
         }
         if (pageErrors.length > 0) {
           check(record.checks, false, 'errores de página', pageErrors.join(' | '));
