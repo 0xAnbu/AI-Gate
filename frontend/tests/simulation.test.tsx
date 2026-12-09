@@ -227,10 +227,14 @@ describe('F21 · obsolescencia e invalidación', () => {
 
   it('dice cuál de las dos cosas ha ocurrido: acción del operador o refresco explícito', () => {
     const { rerender } = render(<SimulationTab {...props({ recomputed: 'operator' })} />);
-    expect(screen.getByText('Acción del operador («Simular borrador»)')).toBeInTheDocument();
+    expect(screen.getByTestId('sim-origin')).toHaveTextContent(
+      'Origen del resultado: Acción del operador («Simular borrador»)',
+    );
 
     rerender(<SimulationTab {...props({ recomputed: 'refresh' })} />);
-    expect(screen.getByText('Refresco explícito («Recalcular»)')).toBeInTheDocument();
+    expect(screen.getByTestId('sim-origin')).toHaveTextContent(
+      'Origen del resultado: Refresco explícito («Recalcular»)',
+    );
     expect(causeLabel(null)).toBe('Sin declarar');
   });
 

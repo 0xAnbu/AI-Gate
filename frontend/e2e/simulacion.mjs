@@ -407,11 +407,12 @@ function scenarios(api) {
           .catch(() => undefined);
         await settle(page);
         const refreshed = await summaryRows(page);
+        const origin = squash(await page.locator('[data-testid="sim-origin"]').innerText());
         check(
           checks,
-          refreshed['Origen del resultado'] === 'Refresco explícito («Recalcular»)',
+          origin.includes('Refresco explícito («Recalcular»)'),
           'la vista publica que el resultado viene de un refresco explícito',
-          refreshed['Origen del resultado'],
+          origin,
         );
         check(
           checks,
@@ -610,9 +611,10 @@ function scenarios(api) {
         );
         check(
           checks,
-          summary['Origen del resultado'] === 'Acción del operador («Simular borrador»)',
+          (await page.locator('[data-testid="sim-origin"]').innerText()).includes(
+            'Acción del operador («Simular borrador»)',
+          ),
           'la vista dice que el resultado vino de la acción del operador',
-          summary['Origen del resultado'],
         );
         facts.obsoletoRevision = { stale };
       },

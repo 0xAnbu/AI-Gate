@@ -192,9 +192,16 @@ export function SimulationTab({
                   // declarado o el estado ausente declarado. Nunca un cero que parezca medición.
                   value: simulation.key.model ?? 'desactivado',
                 },
-                { label: 'Origen del resultado', value: causeLabel(recomputed) },
               ]}
             />
+            {/*
+              El origen va fuera de `sim-summary`: la lista de datos es la del baseline (orden y
+              número de términos congelados en el protocolo visual) y esto es información añadida.
+            */}
+            <p
+              className={styles.muted}
+              data-testid="sim-origin"
+            >{`Origen del resultado: ${causeLabel(recomputed)}`}</p>
             {simulation.key.model === null ? (
               <div data-testid="sim-model-absent">
                 <Callout tone="info">
