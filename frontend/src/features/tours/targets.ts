@@ -100,11 +100,11 @@ export function performTourAction(action: SafeStepAction): boolean {
     case 'close-rule-editor': {
       // La vista de Reglas escucha esta orden y abre o cierra su diálogo: el motor no importa
       // ninguna pantalla ni escribe nada. Sin oyente, la acción no cambia el estado.
-      const detail = { action };
-      const before = document.querySelectorAll('[data-tour-id="rule-editor"]').length;
-      window.dispatchEvent(new CustomEvent(TOUR_ACTION_EVENT, { detail }));
-      const after = document.querySelectorAll('[data-tour-id="rule-editor"]').length;
-      return before !== after;
+      // La orden se entrega y el motor vuelve a esperar el anclaje: el diálogo lo monta React en el
+      // siguiente render, así que medir el DOM aquí diría «no cambió» y el paso fallaría por llegar
+      // un fotograma antes. Lo que se declara es que la acción se ejecutó.
+      window.dispatchEvent(new CustomEvent(TOUR_ACTION_EVENT, { detail: { action } }));
+      return true;
     }
   }
 }
