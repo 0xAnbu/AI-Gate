@@ -950,7 +950,6 @@ async function checkFirstAccessOffer(page, base, evidence) {
     if (MUTATING_METHODS.has(request.method()))
       mutations.push(`${request.method()} ${request.url()}`);
   };
-  page.on('request', watch);
 
   // Primer acceso sobre el almacén vacío: hace falta un documento del origen antes de limpiarlo.
   await openRoute(page, base, '/');
@@ -1003,6 +1002,9 @@ async function checkFirstAccessOffer(page, base, evidence) {
   );
   const screenshot = await capture(page, path.join(evidence, 'shots', 'first-access-offer.png'));
 
+  // La ventana de «sin mutaciones» empieza con la tarjeta ya pintada: la carga de la consola hace
+  // su POST de MONITOR (lectura de estado) y eso no es un efecto del ofrecimiento ni del descarte.
+  page.on('request', watch);
   await page.locator('[data-testid="tour-offer-dismiss"]').click();
   await page.waitForSelector('[data-testid="tour-offer"]', { state: 'detached', timeout: 15000 });
   const dismissed = await page.evaluate(
