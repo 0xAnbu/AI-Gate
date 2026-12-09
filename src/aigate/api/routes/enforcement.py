@@ -349,7 +349,9 @@ def read_confirmation(
             **published,
             "expired": expired,
             "consumed": published.get("state") == "consumed",
-            "expires_in": max(0, int(expires_at - now)) if isinstance(expires_at, int | float) else 0,
+            "expires_in": max(0, int(expires_at - now))
+            if isinstance(expires_at, int | float)
+            else 0,
         }
     }
 

@@ -607,9 +607,7 @@ def test_recoveries_and_confirmation_reads_never_touch_the_journal(
     before = _journal_files(helper_console)
 
     assert helper_client.get("/api/v1/operations/recoveries").status_code == 200
-    assert (
-        helper_client.get(f"/api/v1/confirmations/{confirmation['id']}").status_code == 200
-    )
+    assert helper_client.get(f"/api/v1/confirmations/{confirmation['id']}").status_code == 200
 
     assert _journal_files(helper_console) == before
     assert helper.requests == [], "una lectura del journal no consulta al helper"
@@ -742,9 +740,9 @@ def test_resolving_an_operation_under_another_id_cannot_resend_it(
     assert other.status_code == 404
     assert other.json()["error"]["code"] == "not_found"
     assert len(helper.mutations()) == before, "un id ajeno no reenvía nada"
-    assert [item["id"] for item in helper_client.get("/api/v1/operations").json()["operations"]] == [
-        lost["id"]
-    ]
+    assert [
+        item["id"] for item in helper_client.get("/api/v1/operations").json()["operations"]
+    ] == [lost["id"]]
 
 
 # --- forma del estado publicada (frontera cliente/servidor) ---------------------------
@@ -834,7 +832,9 @@ def test_the_published_status_shape_matches_the_frontend_fixture(
 
     body = client.get("/api/v1/enforcement/status").json()
 
-    fixture = Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/enforcement-status.json"
+    fixture = (
+        Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/enforcement-status.json"
+    )
     assert fixture.is_file(), "falta la instantánea que consume el cliente"
     assert _normalised_status(body) == json.loads(fixture.read_text(encoding="utf-8")), (
         "la forma publicada cambió: regenera frontend/tests/fixtures/enforcement-status.json "
@@ -842,9 +842,7 @@ def test_the_published_status_shape_matches_the_frontend_fixture(
     )
 
 
-def test_recovery_codes_are_published_with_a_curated_message(
-    api_settings, tmp_path: Path
-) -> None:
+def test_recovery_codes_are_published_with_a_curated_message(api_settings, tmp_path: Path) -> None:
     """Las recuperaciones del helper tienen código y mensaje curados, nunca el detalle crudo."""
     from aigate.enforcement import demo
 

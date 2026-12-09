@@ -280,7 +280,9 @@ class PendingStep:
     anchors: tuple[str, ...]
 
 
-def read_pending() -> tuple[list[PendingStep], list[str], list[tuple[str, str | None]], dict[str, int]]:
+def read_pending() -> tuple[
+    list[PendingStep], list[str], list[tuple[str, str | None]], dict[str, int]
+]:
     pending = (TOURS / "pending.ts").read_text(encoding="utf-8")
     steps: list[PendingStep] = []
     for item in objects(exported(pending, "PENDING_STEPS")):
@@ -384,7 +386,9 @@ def build_matrix() -> tuple[dict, list[Problem]]:
     baseline_ids = {step.id for step in baseline.steps}
     for step in published.steps:
         if step.id not in baseline_ids:
-            problems.append(Problem("extra-step", f"`{step.tour}/{step.id}` no está en el baseline"))
+            problems.append(
+                Problem("extra-step", f"`{step.tour}/{step.id}` no está en el baseline")
+            )
 
     # Orden: los pasos publicados de un recorrido son una subsiguiente de los del baseline.
     for tour_id in baseline.tour_order:
@@ -545,7 +549,9 @@ def build_matrix() -> tuple[dict, list[Problem]]:
     for anchor in anchors:
         if anchor.id not in used and anchor.id not in reserved:
             problems.append(
-                Problem("orphan-anchor", f"`{anchor.id}` se publica y ningún paso ni objetivo lo usa")
+                Problem(
+                    "orphan-anchor", f"`{anchor.id}` se publica y ningún paso ni objetivo lo usa"
+                )
             )
         if anchor.reserved and anchor.id in used:
             problems.append(
@@ -600,11 +606,25 @@ def build_matrix() -> tuple[dict, list[Problem]]:
             "features": len(published.features),
         },
         "pending": {
-            "steps": [{"tour": step.tour, "id": step.id, "owner": step.owner, "blocker": step.blocker, "covers": list(step.covers), "targets": list(step.baseline_targets)} for step in pending_steps],
+            "steps": [
+                {
+                    "tour": step.tour,
+                    "id": step.id,
+                    "owner": step.owner,
+                    "blocker": step.blocker,
+                    "covers": list(step.covers),
+                    "targets": list(step.baseline_targets),
+                }
+                for step in pending_steps
+            ],
             "features": pending_features,
             "anchors": [{"anchor": anchor, "owner": owner} for anchor, owner in pending_anchors],
         },
-        "anchors": {"published": len(anchors), "used": len(used), "conditional": sum(1 for anchor in anchors if anchor.state == "conditional")},
+        "anchors": {
+            "published": len(anchors),
+            "used": len(used),
+            "conditional": sum(1 for anchor in anchors if anchor.state == "conditional"),
+        },
         "tours": [
             {
                 "id": tour_id,
@@ -612,9 +632,15 @@ def build_matrix() -> tuple[dict, list[Problem]]:
                 "baseline_steps": sum(1 for step in baseline.steps if step.tour == tour_id),
                 "published_steps": sum(1 for step in published.steps if step.tour == tour_id),
                 "pending_steps": sum(1 for step in pending_steps if step.tour == tour_id),
-                "features": sum(1 for step in published.steps if step.tour == tour_id for _ in step.covers),
+                "features": sum(
+                    1 for step in published.steps if step.tour == tour_id for _ in step.covers
+                ),
                 "targets": sorted(
-                    {step.target for step in published.steps if step.tour == tour_id and step.target}
+                    {
+                        step.target
+                        for step in published.steps
+                        if step.tour == tour_id and step.target
+                    }
                 ),
             }
             for tour_id in baseline.tour_order
@@ -658,16 +684,27 @@ def cross_check_baseline(directory: Path) -> list[Problem]:
 
     inventory = read_baseline()
     problems: list[Problem] = []
-    deviations: list[dict] = []
     real_tours = {tour["id"]: tour["level"] for tour in tour_content.TOURS}
     if real_tours != inventory.tours:
-        problems.append(Problem("baseline-divergence", "los recorridos copiados no son los del baseline"))
+        problems.append(
+            Problem("baseline-divergence", "los recorridos copiados no son los del baseline")
+        )
     real_steps = [
-        (tour["id"], index, step["id"], step.get("target"), step.get("position") or "auto", tuple(step.get("covers", [])))
+        (
+            tour["id"],
+            index,
+            step["id"],
+            step.get("target"),
+            step.get("position") or "auto",
+            tuple(step.get("covers", [])),
+        )
         for tour in tour_content.TOURS
         for index, step in enumerate(tour["steps"], start=1)
     ]
-    copied = [(step.tour, step.index, step.id, step.target, step.position, step.covers) for step in inventory.steps]
+    copied = [
+        (step.tour, step.index, step.id, step.target, step.position, step.covers)
+        for step in inventory.steps
+    ]
     if real_steps != copied:
         mismatched = [
             f"{real} ≠ {copied_value}"
@@ -675,13 +712,20 @@ def cross_check_baseline(directory: Path) -> list[Problem]:
             if real != copied_value
         ]
         problems.append(
-            Problem("baseline-divergence", "los pasos copiados no son los del baseline: " + "; ".join(mismatched[:3]))
+            Problem(
+                "baseline-divergence",
+                "los pasos copiados no son los del baseline: " + "; ".join(mismatched[:3]),
+            )
         )
     real_features = [item["id"] for item in tour_content.INVENTORY]
     if real_features != inventory.features:
-        problems.append(Problem("baseline-divergence", "las funcionalidades copiadas no son las del baseline"))
+        problems.append(
+            Problem("baseline-divergence", "las funcionalidades copiadas no son las del baseline")
+        )
     if set(tour_content.TARGETS) != set(inventory.targets):
-        problems.append(Problem("baseline-divergence", "los objetivos copiados no son los del baseline"))
+        problems.append(
+            Problem("baseline-divergence", "los objetivos copiados no son los del baseline")
+        )
     return problems
 
 
@@ -706,15 +750,19 @@ def human(result: dict, problems: list[Problem]) -> str:
     )
     pendientes = result["pending"]["steps"]
     lines.append(
-        f"Pendiente: {len(pendientes)} paso(s) · {len(result['pending']['features'])} funcionalidad(es) · "
+        f"Pendiente: {len(pendientes)} paso(s) · "
+        f"{len(result['pending']['features'])} funcionalidad(es) · "
         f"{len(result['pending']['anchors'])} anclaje(s) por publicar"
     )
     lines.append(
-        f"Anclajes: {result['anchors']['published']} publicados ({result['anchors']['conditional']} condicionales) · "
+        f"Anclajes: {result['anchors']['published']} publicados "
+        f"({result['anchors']['conditional']} condicionales) · "
         f"{result['anchors']['used']} usados por pasos"
     )
     lines.append("")
-    lines.append(f"{'Recorrido':<34}{'Niv':>4}{'Pasos':>7}{'Ejec':>6}{'Pend':>6}{'Func':>6}{'Obj':>5}")
+    lines.append(
+        f"{'Recorrido':<34}{'Niv':>4}{'Pasos':>7}{'Ejec':>6}{'Pend':>6}{'Func':>6}{'Obj':>5}"
+    )
     for tour in result["tours"]:
         lines.append(
             f"{tour['id']:<34}{tour['level']:>4}{tour['baseline_steps']:>7}"
@@ -744,13 +792,23 @@ def human(result: dict, problems: list[Problem]) -> str:
         for problem in problems:
             lines.append(f"  - [{problem.code}] {problem.detail}")
     else:
-        lines.append("Sin fallos: la matriz cruza el inventario completo con el contenido y los anclajes.")
+        lines.append(
+            "Sin fallos: la matriz cruza el inventario completo con el contenido y los anclajes."
+        )
     return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--json", action="store_true", help="salida JSON en vez de tablas")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help=(
+            "valida la matriz sin imprimir el informe completo: una línea de totales y los "
+            "fallos, si hay; el código de salida es 0 sólo si no hay fallos"
+        ),
+    )
     parser.add_argument(
         "--baseline",
         type=Path,
@@ -767,8 +825,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.baseline is not None:
         problems += cross_check_baseline(args.baseline)
         result["baseline_checked"] = str(args.baseline)
-        result["problems"] = [{"code": problem.code, "detail": problem.detail} for problem in problems]
+        result["problems"] = [
+            {"code": problem.code, "detail": problem.detail} for problem in problems
+        ]
 
+    if args.check:
+        # Modo de validación (lo que ejecuta `tests/unit/test_dashboard_tour.py`): los mismos
+        # totales y los mismos fallos que imprime `human`, en una línea, sin el informe.
+        print(
+            f"matriz: {result['baseline']['tours']} recorridos · "
+            f"{result['published']['steps']} pasos ejecutables · "
+            f"{len(result['pending']['steps'])} pendientes · "
+            f"{len(result.get('deviations', []))} desviaciones · "
+            f"{len(problems)} fallo(s)"
+        )
+        for problem in problems:
+            print(f"  - [{problem.code}] {problem.detail}", file=sys.stderr)
+        return 0 if not problems else 1
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
