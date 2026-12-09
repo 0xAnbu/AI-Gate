@@ -117,8 +117,17 @@ def _probe_observation() -> Probe:
 def _probe_capture() -> Probe:
     if platform.WINDOWS:  # pragma: no cover - solo se ejecuta en Windows
         pktmon = Path("C:/Windows/System32/Pktmon.exe")
-        state = "unvalidated" if pktmon.is_file() else "unavailable"
-        reason = "" if pktmon.is_file() else "Pktmon.exe no encontrado"
+        present = pktmon.is_file()
+        state = "unvalidated" if present else "unavailable"
+        # Un estado `unvalidated` explica siempre qué falta por acreditar: la captura real con
+        # Pktmon y su procesado con Zeek no están medidos en Windows (mandato: no declarar una
+        # plataforma validada sin evidencia).
+        reason = (
+            "Pktmon disponible; la captura real y su procesado con Zeek no están acreditados "
+            "en Windows"
+            if present
+            else "Pktmon.exe no encontrado"
+        )
         return Probe(state, reason, {"capability": "capture", "pktmon": str(pktmon)})
     missing = [tool for tool in ("tcpdump", "zeek") if not _tool(tool)]
     evidence = {"capability": "capture"}

@@ -8,6 +8,7 @@ de CORS y que las lecturas no tocan el helper.
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -81,6 +82,31 @@ def test_capability_states_are_exactly_the_five_of_the_mandate() -> None:
 
     item = schema["components"]["schemas"]["CapabilityItem"]["properties"]["state"]
     assert tuple(item["enum"]) == CAPABILITY_STATES
+
+
+def test_windows_capture_declares_why_it_is_unvalidated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """En Windows la captura está sin acreditar, y eso se explica: Pktmon no mide el procesado.
+
+    Un estado `unvalidated` sin motivo no distingue «no se ha probado» de «no aplica»; el
+    mandato exige que la plataforma no declarada como validada diga qué falta.
+    """
+    from aigate.application import capabilities as module
+
+    pktmon = tmp_path / "Pktmon.exe"
+    pktmon.write_text("", encoding="utf-8")
+    monkeypatch.setattr(module.platform, "WINDOWS", True)
+
+    monkeypatch.setattr(module, "Path", lambda _value: pktmon)
+    present = module._probe_capture()
+    assert present.state == "unvalidated"
+    assert "Zeek" in present.reason
+
+    monkeypatch.setattr(module, "Path", lambda _value: tmp_path / "no-existe.exe")
+    absent = module._probe_capture()
+    assert absent.state == "unavailable"
+    assert absent.reason == "Pktmon.exe no encontrado"
 
 
 def test_capability_report_normalizes_probe_results() -> None:
