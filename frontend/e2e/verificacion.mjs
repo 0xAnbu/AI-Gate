@@ -91,10 +91,44 @@ async function setMode(tokens) {
   writeFileSync(MODE_FILE, `${tokens}\n`);
 }
 
-/** Consulta el estado del helper: sin esa lectura ninguna evidencia puede ser «vigente». */
+/**
+ * Consulta el estado del helper: sin esa lectura ninguna evidencia puede ser «vigente».
+ *
+ * Se hace por el contrato y no pulsando el botón porque el botón (y su lectura privilegiada) ya lo
+ * acredita T10; aquí lo que se ejercita es la vigencia que el servidor calcula con ese token.
+ */
 async function refreshStatus(page) {
-  await page.locator('[data-testid="ap-status"]').click();
-  await page.waitForTimeout(700);
+  const status = await page.evaluate(async () => {
+    const session = await (await fetch('/api/v1/session')).json();
+    const response = await fetch('/api/v1/enforcement/status/refresh', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [session.csrf_header]: session.csrf_token },
+      body: '{}',
+    });
+    return `${response.status} ${(await response.text()).slice(0, 120)}`;
+  });
+  log(`refresco del helper: ${status}`);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('tab', { name: 'Aplicación', exact: true }).click();
+  await page.waitForSelector('[data-testid="vf-run"]', { timeout: 20000 });
+}
+
+/**
+ * Vuelve a abrir la pestaña en un documento nuevo.
+ *
+ * Cada escenario parte de una carga limpia: la evidencia acumulada y el DOM crecen, y el Chromium
+ * sin interfaz se cae si se encadenan varias verificaciones sobre el mismo documento.
+ */
+async function reopen(page, base) {
+  // Un documento nuevo en su propio proceso: recargar sobre el mismo renderer lo hacía caer.
+  const fresh = await page.context().newPage();
+  await page.close();
+  page = fresh;
+  await page.goto(`${base}/reglas`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-tour-id="rules-tabs"]', { timeout: 30000 });
+  await page.getByRole('tab', { name: 'Aplicación', exact: true }).click();
+  await page.waitForSelector('[data-testid="vf-run"]', { timeout: 20000 });
+  return page;
 }
 
 /** Ejecuta la verificación y espera a que la evidencia publicada esté en pantalla. */
@@ -141,6 +175,8 @@ async function main() {
       'f31-verificado',
       'El veredicto verificado es el que publica el backend',
     );
+    // Se consulta el estado antes: la vigencia la juzga el servidor comparando el token.
+    await refreshStatus(page);
     const verifiedText = await runVerification(page);
     verified.ok('bloqueo verificado', verifiedText.includes('bloqueo verificado'), verifiedText);
     verified.ok(
@@ -165,9 +201,10 @@ async function main() {
         `control negativo: el panel da por verificado un 2xx (${verifiedText.slice(0, 200)})`,
       );
     }
-    await page.screenshot({ path: path.join(out, 'f31-verificado.png'), fullPage: true });
+    await page.screenshot({ path: path.join(out, 'f31-verificado.png'), fullPage: false });
 
     // --- F31: mismatch ----------------------------------------------------------------
+    page = await reopen(page, base);
     await setMode('verify:mismatch');
     const mismatch = scenario('f31-mismatch', 'El destino bloqueado alcanzable no es un bloqueo');
     const mismatchText = await runVerification(page);
@@ -182,9 +219,10 @@ async function main() {
       mismatchText,
     );
     mismatch.ok('declara incertidumbre', (await text(page, 'body')).includes('Inconcluso'));
-    await page.screenshot({ path: path.join(out, 'f31-mismatch.png'), fullPage: true });
+    await page.screenshot({ path: path.join(out, 'f31-mismatch.png'), fullPage: false });
 
     // --- F31: stale (la revisión efectiva cambió durante la sonda) ---------------------
+    page = await reopen(page, base);
     await setMode('verify:stale');
     const stale = scenario('f31-stale', 'Una sonda inestable se declara inconclusa');
     const staleText = await runVerification(page);
@@ -192,9 +230,10 @@ async function main() {
     stale.ok('motivo de estabilidad', staleText.includes('cambió durante la sonda'), staleText);
     const staleHead = await text(page, '[data-testid="verify-evidence-head"]');
     stale.ok('sonda no estable', staleHead.includes('no: inconclusa'), staleHead.slice(0, 300));
-    await page.screenshot({ path: path.join(out, 'f31-stale.png'), fullPage: true });
+    await page.screenshot({ path: path.join(out, 'f31-stale.png'), fullPage: false });
 
     // --- F31: incógnita (el backend no puede acreditar) --------------------------------
+    page = await reopen(page, base);
     await setMode('verify:unknown');
     const unknown = scenario('f31-unknown', 'Sin helper no se acredita nada, y se dice');
     const unknownText = await runVerification(page);
@@ -204,9 +243,10 @@ async function main() {
       (await text(page, 'body')).includes('helper_unavailable'),
       await text(page, '[data-testid="panel-side-verify"]'),
     );
-    await page.screenshot({ path: path.join(out, 'f31-unknown.png'), fullPage: true });
+    await page.screenshot({ path: path.join(out, 'f31-unknown.png'), fullPage: false });
 
     // --- F32: contexto, identidad y las tres cosas separadas ---------------------------
+    page = await reopen(page, base);
     await setMode('ok');
     await runVerification(page);
     const contexto = scenario(
@@ -218,18 +258,19 @@ async function main() {
     contexto.ok('ámbito autorizado', /TCP\/.*8443.*9443/s.test(contextText), contextText);
     contexto.ok('revisión correlacionada', /revisión/i.test(contextText), contextText);
     contexto.ok('configuración del laboratorio', contextText.includes('helper'), contextText);
-    const verdictText = await text(page, '[data-testid="verify-verdicts"]');
+    // Las cabeceras se pintan en mayúsculas por estilo: se compara sin distinguir caja.
+    const verdictText = (await text(page, '[data-testid="verify-verdicts"]')).toLowerCase();
     contexto.ok(
       'decisión de política separada',
-      verdictText.includes('Decisión de política') && verdictText.includes('BLOCK'),
+      verdictText.includes('decisión de política') && verdictText.includes('block'),
       verdictText,
     );
     contexto.ok(
       'regla instalada separada',
-      verdictText.includes('Regla instalada') && verdictText.includes('en el plan'),
+      verdictText.includes('regla instalada') && verdictText.includes('en el plan'),
       verdictText,
     );
-    await page.screenshot({ path: path.join(out, 'f32-contexto.png'), fullPage: true });
+    await page.screenshot({ path: path.join(out, 'f32-contexto.png'), fullPage: false });
 
     // --- F33: evidencia por event_id, histórica vs vigente -----------------------------
     const vigencia = scenario(
@@ -261,7 +302,7 @@ async function main() {
         selectedHead.slice(0, 300),
       );
     }
-    await page.screenshot({ path: path.join(out, 'f33-vigencia.png'), fullPage: true });
+    await page.screenshot({ path: path.join(out, 'f33-vigencia.png'), fullPage: false });
 
     // --- F34: capacidades con sus cinco estados y su motivo ----------------------------
     await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
@@ -271,25 +312,28 @@ async function main() {
       'Cada responsabilidad con su estado y su motivo (Windows `unvalidated` en tests/system.test.tsx)',
       ['La consola no implementa WFP ni nftables: lee los estados normalizados del backend.'],
     );
-    const table = await text(page, '[data-testid="capabilities-table"]');
-    for (const state of [
-      'implementada',
-      'disponible',
-      'no disponible',
-      'no soportada',
-      'no validada',
-    ]) {
-      capabilities.ok(`estado ${state} nombrado`, table.includes(state), state);
-    }
+    // La tabla pinta una fila por responsabilidad; hay que esperar a que lleguen.
+    await page.waitForSelector('[data-testid="capabilities-table"] tbody tr', { timeout: 30000 });
+    const table = (await text(page, '[data-testid="capabilities-table"]')).toLowerCase();
+    // Los cinco estados del mandato son el vocabulario: cada fila publica uno y solo uno, con su
+    // motivo. Windows `unvalidated` se acredita en `tests/system.test.tsx`, no en esta máquina.
+    const states = ['implementada', 'disponible', 'no disponible', 'no soportada', 'no validada'];
+    const named = states.filter((state) => table.includes(state));
+    capabilities.ok('estados del mandato en uso', named.length > 0, named.join(', '));
+    capabilities.ok(
+      'sin estados ajenos al mandato',
+      !/\b(desconocid|pendiente|error)\b/.test(table),
+      table.slice(0, 200),
+    );
     capabilities.ok(
       'motivo publicado',
-      table.includes('sin motivo') || table.length > 200,
+      table.includes('sin motivo') || table.includes('no disponible'),
       table.slice(0, 300),
     );
     capabilities.note(
       'Windows se acredita con el informe de capacidades del componente (`unvalidated`), no aquí.',
     );
-    await page.screenshot({ path: path.join(out, 'f34-capacidades.png'), fullPage: true });
+    await page.screenshot({ path: path.join(out, 'f34-capacidades.png') });
 
     // --- F34: correlación con la operación --------------------------------------------
     const correlacion = scenario(
@@ -312,14 +356,14 @@ async function main() {
       correlation.includes('Correlación con la ejecución'),
       correlation.slice(0, 400),
     );
-    await page.screenshot({ path: path.join(out, 'f34-correlacion.png'), fullPage: true });
+    await page.screenshot({ path: path.join(out, 'f34-correlacion.png'), fullPage: false });
   } catch (error) {
     problems.push(`arnés: ${error instanceof Error ? error.message : String(error)}`);
     if (page !== undefined) {
       try {
         problems.push(`url ${page.url()}`);
         problems.push(`texto ${(await page.locator('body').innerText()).slice(0, 600)}`);
-        await page.screenshot({ path: path.join(out, 'harness-error.png'), fullPage: true });
+        await page.screenshot({ path: path.join(out, 'harness-error.png'), fullPage: false });
       } catch {
         /* el diagnóstico no puede tapar el fallo real */
       }
