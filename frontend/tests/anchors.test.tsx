@@ -78,10 +78,11 @@ const ROUTES: readonly RouteContract[] = [
       'apply-confirm',
       'apply-ack-remove',
       'apply-rebind',
-      // T11: verificación de conectividad con su botón y la evidencia en crudo.
+      // T11: verificación de conectividad con su botón, la evidencia en crudo y la última operación.
       'apply-verify-panel',
       'apply-verify-button',
       'apply-verify-evidence',
+      'apply-last-op',
     ],
   },
   {
@@ -124,8 +125,6 @@ const CONDITIONAL_VERIFIED = [
   'rule-editor-selectors',
   'rule-editor-submit',
   'history-restore-confirm',
-  // T11: el panel de la última operación solo existe después de confirmar o resolver una.
-  'apply-last-op',
 ] as const;
 
 /** 30 eventos: más de una página con PAGE_SIZE = 25, para que el paginador exista de verdad. */

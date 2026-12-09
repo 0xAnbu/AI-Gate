@@ -286,13 +286,20 @@ export function ApplyTab({
             wrap
           />
         </Panel>
-        {lastOperation === null ? null : (
-          <Panel
-            title="Resultado de la última operación"
-            subtitle="Respuesta registrada y estado actual, por separado"
-            testId="panel-events-lastop"
-            tourId="apply-last-op"
-          >
+        {/*
+          El panel existe siempre: con una operación enseña su respuesta registrada y, sin ninguna,
+          lo declara. Un hueco visible es honesto (el tutorial tiene un objetivo real que resaltar)
+          y no se inventa ningún dato: solo se dice que esta sesión no ha enviado nada todavía.
+        */}
+        <Panel
+          title="Resultado de la última operación"
+          subtitle="Respuesta registrada y estado actual, por separado"
+          testId="panel-events-lastop"
+          tourId="apply-last-op"
+        >
+          {lastOperation === null ? (
+            <EmptyState title="Sin operaciones en esta sesión: prepara y confirma una para ver su respuesta exacta." />
+          ) : (
             <KeyValue
               rows={[
                 { label: 'Operación', value: `${lastOperation.kind} · ${lastOperation.id}` },
@@ -327,8 +334,8 @@ export function ApplyTab({
                 },
               ]}
             />
-          </Panel>
-        )}
+          )}
+        </Panel>
         <Panel
           title="Helper y namespace"
           subtitle="Lectura privilegiada solo cuando la pides"

@@ -349,11 +349,11 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
   },
   {
     id: 'apply-last-op',
-    element: 'Panel «Resultado de la última operación» con su petición y su respuesta',
+    element:
+      'Panel «Resultado de la última operación» con su petición y su respuesta (o su ausencia declarada)',
     view: 'reglas',
-    // Solo existe cuando esta sesión ya confirmó o resolvió una operación.
-    state: 'conditional',
-    when: 'después de confirmar o resolver una operación de red',
+    // Siempre presente: con una operación enseña su respuesta y sin ella declara que no hay ninguna.
+    state: 'always',
   },
   {
     id: 'apply-verify-panel',

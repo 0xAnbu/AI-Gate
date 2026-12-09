@@ -1140,8 +1140,6 @@ export const TOUR_CATALOG: TourCatalog = {
           view: 'reglas',
           tab: 'Aplicación',
           target: 'apply-last-op',
-          // El panel solo existe después de confirmar o resolver una operación real.
-          reach: 'conditional',
           position: 'left',
           covers: ['a-lastop'],
         },
