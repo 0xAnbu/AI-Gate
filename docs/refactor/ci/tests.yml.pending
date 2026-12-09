@@ -1,0 +1,400 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# Retención corta: los artefactos son logs, trazas y capturas de error de una ejecución concreta.
+# Nunca se publica el almacén de laboratorio ni datos privados: sólo ficheros de evidencia de los
+# arneses, que trabajan sobre copias temporales del almacén demo.
+env:
+  PYTHON_VERSION: "3.14"
+  NODE_VERSION: "24"
+
+jobs:
+  # ---------------------------------------------------------------------------------------------
+  # Calidad Python: las dos plataformas soportadas ejecutan la misma suite y los mismos controles.
+  # ---------------------------------------------------------------------------------------------
+  python:
+    name: Python quality (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      # requirements-dev.txt ya incluye requirements.txt: una sola instalación en las dos
+      # plataformas.
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -e .
+
+      - name: Python lint (ruff check)
+        run: ruff check src tests scripts fixtures
+
+      - name: Python format (ruff format --check)
+        run: ruff format --check src tests scripts fixtures
+
+      # Las pruebas que necesitan kernel real (namespaces de usuario, nftables, WFP) se omiten
+      # solas fuera de su plataforma; el resto del núcleo es el mismo en ambas. `-p no:cacheprovider`
+      # evita dejar estado entre pasos y `--durations` deja en el log las pruebas lentas.
+      - name: Python tests (pytest)
+        run: python -m pytest -ra --durations=10 -p no:cacheprovider
+
+      - name: Python dependency consistency (pip check)
+        run: python -m pip check
+
+      # El launcher de un solo comando se ejercita en Windows con -WhatIf: comprueba puerto,
+      # detección de Python y la delegación en install/lab/run sin crear ni modificar nada.
+      - name: Windows launcher (dry run)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./windows-launcher.ps1 -WhatIf
+
+      # Linux: arranque real de la consola con el artefacto compilado, sin Node en PATH, y salud
+      # del servicio único por HTTP. Es el arranque de un comando acreditado en CI.
+      - name: Linux launcher (real start, no Node)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          node_free_path="$(python - <<'PY'
+          import os, shutil
+          print(os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if not shutil.which("node", path=p)))
+          PY
+          )"
+          if PATH="$node_free_path" command -v node >/dev/null 2>&1; then
+            echo "::error::node sigue en PATH: el arranque no probaría la ausencia de Node"
+            exit 1
+          fi
+          export PATH="$node_free_path"
+          if [[ ! -f frontend/dist/aigate-build.json ]]; then
+            echo "::error::falta el artefacto de la consola (frontend/dist); lo construye el job frontend"
+            exit 1
+          fi
+          bash linux-launcher.sh --port 8611 --no-demo > launcher.log 2>&1 &
+          launcher_pid=$!
+          trap 'kill "$launcher_pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            if curl --fail --silent --show-error http://127.0.0.1:8611/api/v1/system/health > health.json; then
+              break
+            fi
+            sleep 1
+          done
+          python - health.json <<'PY'
+          import json, sys
+          body = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert body.get("status") in {"ok", "degraded"}, body
+          print("salud:", body.get("status"), "versión:", body.get("version"))
+          PY
+          curl --fail --silent --show-error http://127.0.0.1:8611/ -o index.html
+          grep -q '<div id="root"' index.html
+          echo "la consola compilada se sirve en el mismo origen que /api/v1"
+
+      - name: Upload Python logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-logs-${{ matrix.os }}
+          path: |
+            launcher.log
+            health.json
+          retention-days: 3
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------------------------
+  # Calidad del frontend: tipos, lint, formato, pruebas, deriva del contrato y artefacto.
+  # ---------------------------------------------------------------------------------------------
+  frontend:
+    name: Frontend quality (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install frontend dependencies (npm ci)
+        working-directory: frontend
+        run: npm ci
+
+      - name: Frontend lint (eslint)
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Frontend format (prettier --check)
+        working-directory: frontend
+        run: npm run format:check
+
+      - name: Frontend typecheck (tsc --noEmit)
+        working-directory: frontend
+        run: npm run typecheck
+
+      # Las suites sensibles a temporizadores ya llevan su límite por prueba en `vite.config.ts`;
+      # aquí se acota además el paralelismo para que la carga del runner no se confunda con un
+      # fallo del producto (DEFERRED.md: flakes de temporizador bajo 30+ workers).
+      - name: Frontend tests (vitest)
+        working-directory: frontend
+        run: npm test -- --maxWorkers=2
+
+      - name: Frontend contract drift (check:api)
+        working-directory: frontend
+        run: npm run check:api
+
+      # El build escribe `dist/aigate-build.json` con los hashes de cada fichero y la huella de
+      # las fuentes: es el artefacto que sirve el servidor único y el que consume el job e2e.
+      - name: Frontend build (artifact)
+        working-directory: frontend
+        run: npm run build
+
+      - name: Artifact integrity and currency (check:bundle)
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -e .
+          python -m aigate.api --check-bundle
+
+      - name: Upload frontend logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-logs
+          path: |
+            frontend/dist/aigate-build.json
+          retention-days: 3
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------------------------
+  # Arquitectura: dirección de dependencias, ciclos, dependencias prohibidas y frontera del cliente.
+  # ---------------------------------------------------------------------------------------------
+  architecture:
+    name: Architecture (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -e .
+
+      - name: Architecture boundaries and cycles (pytest)
+        run: python -m pytest -ra -p no:cacheprovider tests/unit/test_application_boundaries.py tests/unit/test_architecture_dependencies.py
+
+  # ---------------------------------------------------------------------------------------------
+  # Cobertura de las pruebas originales: el mapa tiene que cubrir cada módulo del baseline.
+  # ---------------------------------------------------------------------------------------------
+  coverage:
+    name: Original test coverage map (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Coverage map covers every original module (pytest)
+        run: python -m pytest -ra -p no:cacheprovider tests/unit/test_coverage_mapping.py
+
+  # ---------------------------------------------------------------------------------------------
+  # E2E real: instalación → dependencias de navegador → artefacto → arranque → salud → arneses.
+  # Cada paso es explícito: si la instalación o el arranque fallan, se ve dónde y no se confunde
+  # con un fallo de la prueba de navegador.
+  # ---------------------------------------------------------------------------------------------
+  e2e:
+    name: E2E browser (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install frontend dependencies (npm ci)
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install browser and system dependencies (Chromium)
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -e .
+
+      - name: Build console artifact
+        working-directory: frontend
+        run: npm run build
+
+      # Arranque de un comando, sin Node en PATH, con el artefacto ya compilado.
+      - name: Start console (single command, no Node)
+        run: |
+          set -euo pipefail
+          node_free_path="$(python - <<'PY'
+          import os, shutil
+          print(os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if not shutil.which("node", path=p)))
+          PY
+          )"
+          export PATH="$node_free_path"
+          bash linux-launcher.sh --port 8612 --no-demo > launcher.log 2>&1 &
+          echo $! > launcher.pid
+
+      - name: Health check (/api/v1/system/health)
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 90); do
+            if curl --fail --silent --show-error http://127.0.0.1:8612/api/v1/system/health > health.json; then
+              break
+            fi
+            sleep 1
+          done
+          python - <<'PY'
+          import json
+          body = json.load(open("health.json", encoding="utf-8"))
+          assert body.get("status") in {"ok", "degraded"}, body
+          print("salud:", body.get("status"), "versión:", body.get("version"))
+          PY
+          curl --fail --silent --show-error http://127.0.0.1:8612/ -o index.html
+          grep -q '<div id="root"' index.html
+
+      - name: Stop console
+        run: kill "$(cat launcher.pid)" 2>/dev/null || true
+
+      # Chromium abortaba con `Target crashed`/`SharedImageManager` con el disco temporal lleno
+      # (DEFERRED.md, «riesgo de estabilidad de gates»): se liberan los directorios temporales que
+      # dejan los arneses y se exige espacio libre antes de capturar, para que un fallo de disco no
+      # se lea como un fallo del producto.
+      - name: Ensure temporary space for browser captures
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/aigate-* /tmp/t0*-* /tmp/t1*-*
+          free="$(df --output=avail -m /tmp | tail -1 | tr -d ' ')"
+          echo "espacio libre en /tmp: ${free} MB"
+          test "$free" -ge 500
+
+      # Los arneses arrancan su propio stack sobre una copia del almacén demo: no usan el servidor
+      # del paso anterior ni escriben en el árbol del repositorio.
+      - name: E2E traffic (monitor, selection, evidence, replay)
+        working-directory: frontend
+        run: node e2e/traffic.mjs --evidence-dir ../.aigate-evidence/T15/e2e/traffic
+
+      - name: E2E traffic detail (filters, pagination, detail, replay)
+        working-directory: frontend
+        run: node e2e/trafico-detalle.mjs --evidence-dir ../.aigate-evidence/T15/e2e/trafico
+
+      - name: E2E rules and revisions
+        working-directory: frontend
+        run: node e2e/reglas.mjs --evidence-dir ../.aigate-evidence/T15/e2e/reglas
+
+      - name: E2E simulation and plan
+        working-directory: frontend
+        run: node e2e/simulacion.mjs --evidence-dir ../.aigate-evidence/T15/e2e/simulacion
+
+      - name: E2E enforcement, journal and recovery
+        working-directory: frontend
+        run: node e2e/enforcement.mjs --evidence-dir ../.aigate-evidence/T15/e2e/enforcement
+
+      - name: E2E verification and evidence
+        working-directory: frontend
+        run: node e2e/verificacion.mjs --evidence-dir ../.aigate-evidence/T15/e2e/verificacion
+
+      - name: E2E tours (anchors, tooltips, steps)
+        working-directory: frontend
+        run: node e2e/tours.mjs --evidence-dir ../.aigate-evidence/T15/e2e/tours
+
+      - name: Upload E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-evidence
+          path: |
+            launcher.log
+            health.json
+            .aigate-evidence/T15/e2e/**/*.json
+            .aigate-evidence/T15/e2e/**/*.md
+            .aigate-evidence/T15/e2e/**/*.png
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Upload Playwright traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-traces
+          path: |
+            frontend/test-results/**
+            frontend/e2e/**/trace*.zip
+          retention-days: 3
+          if-no-files-found: ignore
