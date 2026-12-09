@@ -34,6 +34,8 @@ export interface HelperStatus {
   } | null;
   readonly checks: readonly HelperCheck[];
   readonly correlation: Correlation;
+  /** Código de la recuperación que el helper declaró en la última consulta, si hubo. */
+  readonly recoveryCode: string | null;
   readonly applyReady: boolean;
   readonly unresolved: number;
 }
@@ -49,6 +51,8 @@ export interface Operation {
   readonly historical: boolean;
   readonly requestId: string;
   readonly attempts: number;
+  /** `true` cuando el journal conoce el desenlace; `false` = resultado desconocido. */
+  readonly resolved: boolean;
 }
 
 function checksOf(value: unknown): HelperCheck[] {
@@ -93,6 +97,8 @@ function statusOf(raw: unknown): HelperStatus {
       effectiveRevision: effective !== null ? text(effective.revision) || null : null,
       effectiveDigest: effective !== null ? text(effective.digest) || null : null,
     },
+    recoveryCode:
+      current !== null && isRecord(current.recovery) ? text(current.recovery.code) || null : null,
     applyReady: view.apply_ready === true,
     unresolved: Array.isArray(view.unresolved) ? view.unresolved.length : 0,
   };
@@ -112,6 +118,7 @@ function operationOf(raw: unknown): Operation | null {
     historical: raw.historical === true,
     requestId: text(raw.request_id),
     attempts: numberOf(raw.attempts) ?? 0,
+    resolved: raw.resolved === true,
   };
 }
 
@@ -189,4 +196,136 @@ export function blockingChecks(
     cleanup: ['helper', 'versión', 'agente acreditado', 'namespace'],
   };
   return checks.filter((check) => required[kind].includes(check.check) && !check.ok);
+}
+
+/**
+ * Confirmación preparada (`POST /enforcement/prepare` y `GET /confirmations/{id}`).
+ *
+ * Es la vista del operador sobre lo que el servidor persistió: revisión guardada, digest, ámbito,
+ * identidad acreditada, caducidad y generación observada. El token de estado y la petición exacta
+ * **no** viajan al navegador: la UI transporta el identificador y el servidor decide.
+ */
+export interface Confirmation {
+  readonly id: string;
+  readonly kind: string;
+  readonly label: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly state: string;
+  readonly revision: string | null;
+  readonly digest: string | null;
+  readonly target: string | null;
+  readonly namespace: string | null;
+  readonly removesAll: boolean;
+  readonly invalidReasons: readonly string[];
+  readonly expired: boolean;
+  readonly consumed: boolean;
+  readonly expiresIn: number;
+}
+
+function confirmationOf(raw: unknown): Confirmation | null {
+  if (!isRecord(raw)) return null;
+  const id = text(raw.id);
+  if (id === '') return null;
+  return {
+    id,
+    kind: text(raw.kind),
+    label: text(raw.label),
+    createdAt: text(raw.created_at),
+    expiresAt: text(raw.expires_at),
+    state: text(raw.state, 'unknown'),
+    revision: text(raw.revision) || null,
+    digest: text(raw.digest) || null,
+    target: text(raw.target) || null,
+    namespace: text(raw.namespace) || null,
+    removesAll: raw.removes_all === true,
+    invalidReasons: (Array.isArray(raw.invalid_reasons) ? raw.invalid_reasons : []).flatMap(
+      (item) => (typeof item === 'string' ? [item] : []),
+    ),
+    expired: raw.expired === true,
+    consumed: raw.consumed === true,
+    expiresIn: numberOf(raw.expires_in) ?? 0,
+  };
+}
+
+/** Una reconciliación observada por la consola (`GET /operations/recoveries`). */
+export interface PendingRecovery {
+  readonly at: string;
+  readonly source: string;
+  readonly reconciled: string;
+  readonly code: string | null;
+  readonly action: string;
+}
+
+function recoveryOf(raw: unknown): PendingRecovery | null {
+  if (!isRecord(raw)) return null;
+  const at = text(raw.at);
+  if (at === '') return null;
+  return {
+    at,
+    source: text(raw.source),
+    reconciled: text(raw.reconciled),
+    code: text(raw.code) || null,
+    action: text(raw.action),
+  };
+}
+
+/** Prepara una operación de red: persiste la petición exacta antes de cualquier envío. */
+export async function prepareOperation(
+  kind: 'apply' | 'rollback' | 'cleanup' | 'rebind',
+  ref?: string,
+): Promise<Confirmation> {
+  const raw = await postJson<Record<string, unknown>>('/enforcement/prepare', {
+    kind,
+    ...(ref === undefined ? {} : { ref }),
+  });
+  const confirmation = confirmationOf(raw.confirmation);
+  if (confirmation === null) throw new Error('el contrato no devolvió la confirmación preparada');
+  return confirmation;
+}
+
+/** Estado de una confirmación emitida (lectura pura: no la consume ni la invalida). */
+export async function fetchConfirmation(id: string): Promise<Confirmation> {
+  const raw = await getJson<Record<string, unknown>>(`/confirmations/${id}`);
+  const confirmation = confirmationOf(raw.confirmation);
+  if (confirmation === null)
+    throw new Error('el contrato no devolvió el estado de la confirmación');
+  return confirmation;
+}
+
+/** Consume la confirmación y envía una única petición idempotente. */
+export async function confirmOperation(
+  id: string,
+  acknowledgeRemoval: boolean,
+): Promise<Operation> {
+  const raw = await postJson<Record<string, unknown>>('/enforcement/confirm', {
+    confirmation_id: id,
+    acknowledge_removal: acknowledgeRemoval,
+  });
+  const operation = operationOf(raw.operation);
+  if (operation === null) throw new Error('el contrato no devolvió la operación confirmada');
+  return operation;
+}
+
+/** Resuelve una operación de resultado desconocido reenviando **la misma** petición. */
+export async function resolveOperation(id: string): Promise<Operation> {
+  const raw = await postJson<Record<string, unknown>>(`/operations/${id}/resolve`, {});
+  const operation = operationOf(raw.operation);
+  if (operation === null) throw new Error('el contrato no devolvió la operación resuelta');
+  return operation;
+}
+
+/** Recuperaciones ya observadas por la consola; `unreadable` distingue «ninguna» de «no se pudo». */
+export async function fetchRecoveries(): Promise<{
+  recoveries: readonly PendingRecovery[];
+  unreadable: boolean;
+}> {
+  const raw = await getJson<Record<string, unknown>>('/operations/recoveries');
+  return {
+    recoveries: (Array.isArray(raw.recoveries) ? raw.recoveries : []).flatMap((item) => {
+      const recovery = recoveryOf(item);
+      return recovery === null ? [] : [recovery];
+    }),
+    unreadable: raw.unreadable === true,
+  };
 }

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 
-import type { ConnectivityEvidence, Operation } from '../../api/enforcement';
+import type { ConnectivityEvidence, Operation, PendingRecovery } from '../../api/enforcement';
 import type { Diff, Revision } from '../../api/rules';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { Button } from '../../components/ui/Button/Button';
+import { Callout } from '../../components/ui/Callout/Callout';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
 import { rowCells } from '../../components/ui/DataTable/rowCells';
 import { Select } from '../../components/ui/Form/Select';
@@ -23,6 +24,11 @@ export interface HistoryTabProps {
   readonly onRestore: (revision: string) => void;
   readonly operations: readonly Operation[];
   readonly evidences: readonly ConnectivityEvidence[];
+  readonly recoveries: readonly PendingRecovery[];
+  /** `true` cuando el journal de recuperaciones existe pero no se pudo leer. */
+  readonly recoveriesUnreadable: boolean;
+  readonly resolving: boolean;
+  readonly onResolve: (id: string) => void;
 }
 
 /**
@@ -45,6 +51,10 @@ export function HistoryTab({
   onRestore,
   operations,
   evidences,
+  recoveries,
+  recoveriesUnreadable,
+  resolving,
+  onResolve,
 }: HistoryTabProps) {
   const ids = revisions.map((revision) => revision.id);
   const [restoreId, setRestoreId] = useState<string>('');
@@ -97,6 +107,7 @@ export function HistoryTab({
               <Select
                 label="Comparar desde"
                 testId="d-old"
+                tourId="history-compare-from"
                 value={compareFrom}
                 onChange={(value) => onCompare(value, newRef)}
                 options={[
@@ -107,6 +118,7 @@ export function HistoryTab({
               <Select
                 label="hasta"
                 testId="d-new"
+                tourId="history-compare-to"
                 value={newRef}
                 onChange={(value) => onCompare(compareFrom, value)}
                 options={[
@@ -118,6 +130,7 @@ export function HistoryTab({
                 <Select
                   label="Restaurar reglas de"
                   testId="rs-rev"
+                  tourId="history-restore"
                   value={target}
                   onChange={setRestoreId}
                   options={ids.map((id) => ({ value: id, label: id }))}
@@ -126,6 +139,7 @@ export function HistoryTab({
                   icon="history"
                   onClick={() => onRestore(target)}
                   testId="rs-open"
+                  tourId="history-restore-open"
                   disabled={ids.length === 0}
                   block
                 >
@@ -186,6 +200,7 @@ export function HistoryTab({
             title="Historial de operaciones de red"
             subtitle="Registro persistente de la consola"
             testId="panel-history-ops"
+            tourId="history-ops-panel"
           >
             {operations.length === 0 ? (
               <EmptyState title="Ninguna operación de red registrada." />
@@ -200,6 +215,7 @@ export function HistoryTab({
                   '',
                   'request_id',
                   'Intentos',
+                  '',
                 ]}
                 rows={operations.map((operation) =>
                   rowCells(
@@ -227,6 +243,19 @@ export function HistoryTab({
                     ),
                     <code className={styles.code}>{operation.requestId}</code>,
                     `${operation.attempts}`,
+                    operation.resolved ? (
+                      ''
+                    ) : (
+                      <Button
+                        icon="sync"
+                        onClick={() => onResolve(operation.id)}
+                        disabled={resolving}
+                        testId={`resolve-op-${operation.id}`}
+                        title="Resuelve el resultado desconocido reenviando la misma petición."
+                      >
+                        Resolver
+                      </Button>
+                    ),
                   ),
                 )}
                 wrap
@@ -239,8 +268,37 @@ export function HistoryTab({
             title="Recuperaciones y errores"
             subtitle="Reconciliaciones observadas"
             variant="side"
+            testId="panel-side-recoveries"
+            tourId="history-recoveries"
           >
-            <EmptyState title="El contrato todavía no publica las recuperaciones registradas por la consola." />
+            {recoveriesUnreadable ? (
+              <Callout tone="fail" role="alert">
+                El journal de recuperaciones existe pero no se puede leer: no se afirma que no haya
+                ninguna.
+              </Callout>
+            ) : recoveries.length === 0 ? (
+              <EmptyState title="Sin recuperaciones registradas." />
+            ) : (
+              <DataTable
+                label="Recuperaciones"
+                columns={['Momento', 'Origen', 'Reconciliado']}
+                rows={recoveries.map((recovery) =>
+                  rowCells(
+                    recovery.at,
+                    recovery.source,
+                    <span className={styles.stack}>
+                      <code className={styles.code}>{recovery.reconciled}</code>
+                      {recovery.code === null ? null : (
+                        <span
+                          className={styles.sub}
+                        >{`${recovery.code} · ${recovery.action}`}</span>
+                      )}
+                    </span>,
+                  ),
+                )}
+                wrap
+              />
+            )}
           </Panel>
           <Panel
             title="Evidencias de conectividad"

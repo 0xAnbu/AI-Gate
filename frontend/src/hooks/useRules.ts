@@ -8,7 +8,12 @@ import {
   validateRules,
   type Rule,
 } from '../api/rules';
-import { fetchEvidence, fetchHelperStatus, fetchOperations } from '../api/enforcement';
+import {
+  fetchEvidence,
+  fetchHelperStatus,
+  fetchOperations,
+  fetchRecoveries,
+} from '../api/enforcement';
 
 /** Claves de las superficies de Reglas y del helper. */
 export const rulesKeys = {
@@ -20,6 +25,7 @@ export const rulesKeys = {
   helper: ['enforcement', 'status'] as const,
   operations: ['enforcement', 'operations'] as const,
   evidence: ['enforcement', 'evidence'] as const,
+  recoveries: ['enforcement', 'recoveries'] as const,
 };
 
 /** Borrador vigente: versión, base, HEAD y reglas. */
@@ -67,6 +73,11 @@ export function useHelperStatus() {
 /** Operaciones de red registradas y las que quedaron sin resolver. */
 export function useOperations() {
   return useQuery({ queryKey: rulesKeys.operations, queryFn: fetchOperations });
+}
+
+/** Recuperaciones ya observadas por la consola (lectura del journal, no del helper). */
+export function useRecoveries() {
+  return useQuery({ queryKey: rulesKeys.recoveries, queryFn: fetchRecoveries });
 }
 
 /** Evidencias de conectividad registradas (históricas ≠ vigentes). */

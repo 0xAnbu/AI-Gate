@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Consola AIGate: presentación React sobre el contrato HTTP local /api/v1.",
+  "description": "Consola AIGate: presentaci\u00f3n React sobre el contrato HTTP local /api/v1.",
   "engines": {
     "node": ">=22"
   },
@@ -25,7 +25,8 @@
     "e2e:traffic": "node e2e/traffic.mjs",
     "e2e:trafico": "node e2e/trafico-detalle.mjs",
     "e2e:reglas": "node e2e/reglas.mjs",
-    "e2e:simulacion": "node e2e/simulacion.mjs"
+    "e2e:simulacion": "node e2e/simulacion.mjs",
+    "e2e:enforcement": "node e2e/enforcement.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.7",

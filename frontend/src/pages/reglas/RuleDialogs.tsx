@@ -305,6 +305,7 @@ export function RestoreRevisionDialog({
             variant="primary"
             disabled={busy}
             testId="rs-confirm"
+            tourId="history-restore-confirm"
             onClick={() => {
               setBusy(true);
               onConfirm()

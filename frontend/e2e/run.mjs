@@ -53,6 +53,14 @@ const DEFAULT_EVIDENCE = '/home/kali/Development/.aigate-evidence/T04';
 const BASELINE = '/home/kali/Development/.aigate-evidence/T00/visual';
 const STATE_DIR = '/tmp/aigate-t04-e2e';
 
+/**
+ * Viewports del modo rápido (directiva de aceleración §4): 1440×900 es la resolución principal de
+ * comparación y 1280×720 detecta problemas de espacio y desbordamiento. El conjunto completo de
+ * cuatro (1920×1080 y 1024×768 incluidos) sigue disponible con `AIGATE_VIEWPORTS=full` o
+ * `--viewports`, sin tocar capturas congeladas ni tolerancias.
+ */
+const FAST_VIEWPORTS = ['1440x900', '1280x720'];
+
 const problems = [];
 const structural = [];
 
@@ -765,7 +773,10 @@ function reportMarkdown({ shots, diffs, noise, geometry, browser, structural, ou
   const lines = [];
   lines.push('# T04 · slice 2 — diff visual de la consola React frente al baseline (T00)');
   lines.push('');
-  lines.push(`Chromium ${browser} headless · 11 estados × 4 viewports · capturas en \`${out}\`.`);
+  const viewportNames = [...new Set(shots.map((shot) => shot.viewport))].join(', ');
+  lines.push(
+    `Chromium ${browser} headless · ${new Set(shots.map((shot) => shot.state)).size} estados × ${new Set(shots.map((shot) => shot.viewport)).size} viewports (${viewportNames}) · capturas en \`${out}\`.`,
+  );
   lines.push('');
   lines.push(
     'El porcentaje de píxeles es **informativo**: la aceptación la decide la estructura y la ' +
@@ -972,8 +983,14 @@ function reportMarkdown({ shots, diffs, noise, geometry, browser, structural, ou
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  const full = process.env.AIGATE_VIEWPORTS === 'full';
+  const requested = args.viewports ?? (full ? null : FAST_VIEWPORTS);
   const viewports = VIEWPORTS.filter(
-    (viewport) => args.viewports === null || args.viewports.includes(viewport.name),
+    (viewport) => requested === null || requested.includes(viewport.name),
+  );
+  log(
+    `viewports: ${viewports.map((viewport) => viewport.name).join(', ')}` +
+      `${full || args.viewports !== null ? ' (conjunto completo)' : ' (modo rápido · AIGATE_VIEWPORTS=full para los cuatro)'}`,
   );
   const states = STATES.filter((state) => args.only === null || args.only.includes(state.id));
   const out = path.join(args.evidence, 'react');

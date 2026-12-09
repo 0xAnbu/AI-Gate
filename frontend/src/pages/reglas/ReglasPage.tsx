@@ -2,7 +2,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { refreshHelperStatus } from '../../api/enforcement';
+import {
+  confirmOperation,
+  fetchConfirmation,
+  prepareOperation,
+  refreshHelperStatus,
+  resolveOperation,
+  type Confirmation,
+  type Operation,
+} from '../../api/enforcement';
 import { ApiError } from '../../api/errors';
 import {
   createRule,
@@ -39,6 +47,7 @@ import {
   useEvidence,
   useHelperStatus,
   useOperations,
+  useRecoveries,
   useRevisions,
   useRulesSchema,
   useValidation,
@@ -47,7 +56,7 @@ import { useMonitor, useSources } from '../../hooks/useTraffic';
 import { TOUR_ACTION_EVENT, type TourActionDetail } from '../../features/tours/targets';
 import { diffSummary, enabledCounts, shortDigest } from '../../presentation/rules';
 import { pickSource } from '../../presentation/source';
-import { ApplyTab } from './ApplyTab';
+import { ApplyTab, type OperationKind } from './ApplyTab';
 import { DraftTab } from './DraftTab';
 import { HistoryTab } from './HistoryTab';
 import {
@@ -95,6 +104,7 @@ export function ReglasPage() {
   const helper = useHelperStatus();
   const operations = useOperations();
   const evidence = useEvidence();
+  const recoveries = useRecoveries();
   const sources = useSources();
   const draft = draftQuery.data ?? null;
   const revisions = revisionsQuery.data ?? [];
@@ -138,6 +148,11 @@ export function ReglasPage() {
   const [simCause, setSimCause] = useState<RecomputeCause | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
   const [applyTarget, setApplyTarget] = useState('');
+  // Cadena de aplicación: la confirmación preparada en el servidor y el reconocimiento explícito.
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [lastOperation, setLastOperation] = useState<Operation | null>(null);
+  const [applyBusy, setApplyBusy] = useState<'prepare' | 'confirm' | 'resolve' | null>(null);
 
   const source = useMemo(() => {
     const published = sources.data ?? [];
@@ -413,6 +428,7 @@ export function ReglasPage() {
               record: null,
               checks: [],
               correlation,
+              recoveryCode: null,
               applyReady: false,
               unresolved: 0,
             }
@@ -421,13 +437,22 @@ export function ReglasPage() {
           target={applyTarget === '' ? (revisionIds[0] ?? '') : applyTarget}
           onSelectTarget={setApplyTarget}
           unresolved={operations.data?.unresolved ?? []}
-          lastOperation={null}
+          lastOperation={lastOperation}
+          confirmation={confirmation}
+          preparing={applyBusy === 'prepare'}
+          confirming={applyBusy === 'confirm'}
+          resolving={applyBusy === 'resolve'}
+          onPrepare={prepare}
+          onConfirm={confirm}
+          onResolve={resolve}
           refreshing={false}
           onRefresh={() => {
             void refreshHelperStatus()
               .then(() => queryClient.invalidateQueries({ queryKey: rulesKeys.helper }))
               .catch((error: unknown) => report(error, 'El helper no respondió.'));
           }}
+          acknowledged={acknowledged}
+          onAcknowledge={setAcknowledged}
         />
       );
     }
@@ -446,8 +471,91 @@ export function ReglasPage() {
         onRestore={(revisionId) => setDialog({ kind: 'restore', revision: revisionId })}
         operations={operations.data?.operations ?? []}
         evidences={evidence.data?.evidences ?? []}
+        recoveries={recoveries.data?.recoveries ?? []}
+        recoveriesUnreadable={recoveries.data?.unreadable ?? false}
+        resolving={applyBusy === 'resolve'}
+        onResolve={resolve}
       />
     );
+  }
+
+  /**
+   * Prepara una operación de red. El servidor persiste la petición exacta y devuelve el contexto
+   * que el operador aprueba; nada se envía todavía. El reconocimiento se reinicia porque pertenece
+   * a *esa* confirmación, no a la anterior.
+   */
+  function prepare(kind: OperationKind, ref?: string): void {
+    setApplyBusy('prepare');
+    void prepareOperation(kind, ref)
+      .then((prepared) => {
+        setConfirmation(prepared);
+        setAcknowledged(false);
+        setNotice({
+          tone: 'info',
+          text: `${prepared.label} preparada: revisa el contexto y confirma. No se ha enviado nada.`,
+        });
+      })
+      .catch((error: unknown) =>
+        report(error, 'No se pudo preparar la operación: el helper no está disponible.'),
+      )
+      .finally(() => setApplyBusy(null));
+  }
+
+  /** Confirma la preparación vigente: una sola petición, con el id de esa confirmación. */
+  function confirm(): void {
+    if (confirmation === null) return;
+    const id = confirmation.id;
+    setApplyBusy('confirm');
+    void confirmOperation(id, acknowledged)
+      .then((operation) => {
+        setLastOperation(operation);
+        setConfirmation(null);
+        setAcknowledged(false);
+        refreshOperations();
+        setNotice({
+          tone: operation.state === 'success' ? 'ok' : 'warn',
+          text: `Operación ${operation.id}: ${operation.label}.${
+            operation.resolved ? '' : ' Su resultado es desconocido: resuélvela.'
+          }`,
+        });
+      })
+      .catch((error: unknown) => {
+        // Un rechazo no se reintenta solo: la confirmación puede haber quedado invalidada.
+        report(error, 'La operación no se pudo confirmar.');
+        void refreshConfirmation(id);
+      })
+      .finally(() => setApplyBusy(null));
+  }
+
+  /**
+   * Resuelve una operación de resultado desconocido reenviando **la misma** petición persistida.
+   * Ningún botón crea otra operación ni cambia el identificador: eso lo garantiza el servidor.
+   */
+  function resolve(id: string): void {
+    setApplyBusy('resolve');
+    void resolveOperation(id)
+      .then((operation) => {
+        setLastOperation(operation);
+        refreshOperations();
+        setNotice({ tone: operation.resolved ? 'ok' : 'warn', text: operation.label });
+      })
+      .catch((error: unknown) => report(error, 'La operación no se pudo resolver.'))
+      .finally(() => setApplyBusy(null));
+  }
+
+  function refreshOperations(): void {
+    void queryClient.invalidateQueries({ queryKey: rulesKeys.operations });
+    void queryClient.invalidateQueries({ queryKey: rulesKeys.helper });
+    void queryClient.invalidateQueries({ queryKey: rulesKeys.recoveries });
+  }
+
+  /** Relee el estado de la confirmación emitida (lectura pura) para mostrar por qué no vale. */
+  async function refreshConfirmation(id: string): Promise<void> {
+    try {
+      setConfirmation(await fetchConfirmation(id));
+    } catch {
+      setConfirmation(null);
+    }
   }
 
   const close = (): void => setDialog({ kind: 'none' });

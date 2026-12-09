@@ -56,9 +56,14 @@ describe('inventario del baseline', () => {
     // introducción explica con una sola tarjeta (`intro-sidebar`, que resalta la navegación y
     // nombra la marca y el pie). Se nombran aquí para que un anclaje huérfano nuevo falle.
     const used = new Set(CATALOG_STEPS.map(({ step }) => step.target));
+    // `rs-confirm`, `compare-new` y `restore-open` se nombran aparte porque son el segundo control
+    // de su paso: el botón de confirmación del diálogo de restauración (solo existe abierto), el
+    // selector «hasta» y el botón de restauración. Los explica el paso de su bloque —`h-restore`
+    // los cubre y ancla el selector desde el que se llega a ellos—, y nombrarlos aquí mantiene el
+    // fallo ante un anclaje huérfano nuevo.
     expect(
       anchored.filter((target) => !used.has(target.anchor)).map((target) => target.id),
-    ).toEqual(['brand', 'sidebar-lab']);
+    ).toEqual(['brand', 'sidebar-lab', 'rs-confirm', 'compare-new', 'restore-open']);
     // Un objetivo pendiente tiene ticket, y el anclaje que pide no existe todavía (si existiera,
     // el paso podría publicarse hoy en vez de esperar).
     for (const target of pending) {
@@ -146,7 +151,8 @@ describe('reconciliación pasos ejecutables + pendientes', () => {
     // tienen anclaje en el shell, así que deja de tener pasos pendientes. Se afirma en vez de
     // excluir a los cerrados de la comparación, que habría dado por bueno cualquier reparto nuevo.
     const owners = new Set(PENDING_STEPS.map((step) => step.owner));
-    for (const closed of ['T06', 'T07', 'T09'] as const) expect(owners.has(closed)).toBe(false);
+    for (const closed of ['T06', 'T07', 'T09', 'T10'] as const)
+      expect(owners.has(closed)).toBe(false);
     // T08 no conserva ningún paso por falta de anclaje o de funcionalidad: sus doce pasos de
     // borrador y editor ya se ejecutan. Solo queda `r-conflict`, y por un motivo que no es un
     // hueco de este ticket: el aviso de conflicto solo existe después de un 409 real y el motor
@@ -159,8 +165,13 @@ describe('reconciliación pasos ejecutables + pendientes', () => {
     // traducibilidad y los dos del flujo) apuntan a anclajes que el shell publica y la
     // funcionalidad está migrada, así que no deja ninguno en el inventario pendiente.
     expect(PENDING_STEPS.filter((step) => step.owner === 'T09')).toEqual([]);
+    // T10 cierra su ámbito entero: los trece pasos de aplicación, operaciones, historial y
+    // recuperaciones apuntan a anclajes que el shell publica y la funcionalidad está migrada.
+    expect(PENDING_STEPS.filter((step) => step.owner === 'T10')).toEqual([]);
     expect([...owners].toSorted()).toEqual(
-      OWNERS.filter((owner) => owner !== 'T06' && owner !== 'T07' && owner !== 'T09').toSorted(),
+      OWNERS.filter(
+        (owner) => owner !== 'T06' && owner !== 'T07' && owner !== 'T09' && owner !== 'T10',
+      ).toSorted(),
     );
   });
 });
@@ -263,7 +274,11 @@ describe('catálogo ejecutable', () => {
     // la tabla de traducibilidad de la simulación). El diálogo de conflicto no se publica: el
     // aviso solo existe tras un 409 real y un paso no puede provocarlo, así que su paso sigue
     // pendiente.
-    expect(TOUR_ANCHORS).toHaveLength(43);
+    // T10 publica los trece del ámbito de aplicación e historial: el panel de estado del helper y
+    // su botón, las operaciones pendientes con su acción Resolver, la confirmación preparada con
+    // su reconocimiento de retirada total, la revinculación del namespace, los dos selectores de
+    // comparación, la restauración con su diálogo y los paneles de operaciones y recuperaciones.
+    expect(TOUR_ANCHORS).toHaveLength(56);
     for (const { step } of CATALOG_STEPS) {
       if (step.target === null) continue;
       expect(TOUR_ANCHORS.some((anchor) => anchor.id === step.target)).toBe(true);

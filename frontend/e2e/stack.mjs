@@ -159,7 +159,7 @@ export function prepareState(stateDir) {
   return digestTree(path.join(stateDir, 'policy'));
 }
 
-export function startApi({ port, stateDir }) {
+export function startApi({ port, stateDir, entry = null }) {
   const out = openSync(path.join(stateDir, 'api.log'), 'w');
   const env = {
     ...process.env,
@@ -172,7 +172,8 @@ export function startApi({ port, stateDir }) {
     PYTHONDONTWRITEBYTECODE: '1',
     PYTHONHASHSEED: '0',
   };
-  return spawn(PYTHON, ['-m', 'aigate.api', '--port', String(port)], {
+  const command = entry ?? ['-m', 'aigate.api'];
+  return spawn(PYTHON, [...command, '--port', String(port)], {
     cwd: ROOT,
     env,
     detached: true,
