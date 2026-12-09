@@ -265,7 +265,9 @@ describe('identidad del cálculo y vigencia de la caché', () => {
     // El manifiesto no lo publica el contrato: se declara el hueco, no se rellena.
     expect(identity).toHaveTextContent('sin dato');
     const panel = document.querySelector('[data-panel="panel-side-source"]');
-    expect(panel).toHaveTextContent('El contrato no publica la identidad del manifiesto v2');
+    expect(panel).toHaveTextContent('El contrato no publica ni la identidad del manifiesto v2');
+    // El instante de carga tampoco se publica: el hueco se declara en el mismo aviso.
+    expect(panel).toHaveTextContent('ni el instante de carga de la fuente');
     // La clave de caché lleva las tres identidades y los dos conmutadores.
     const key = await screen.findByTestId('source-cache-key');
     expect(key).toHaveTextContent(`fuente=${MONITOR.key.source}`);

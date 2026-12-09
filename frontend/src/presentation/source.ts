@@ -41,15 +41,16 @@ export interface IdentityRow {
 }
 
 /**
- * Hueco declarado: la identidad de este término **no** está en el contrato.
+ * Huecos declarados: datos que el baseline pintaba y el contrato **no** publica.
  *
- * El baseline sabía qué manifiesto v2 había cargado porque lo resolvía en el servidor y podía
- * pintarlo; `POST /traffic/monitor` publica la huella de la fuente, la revisión resuelta con su
- * digest y el estado del modelo, pero no la identidad del manifiesto. Se declara en vez de
- * deducirla del nombre de la fuente.
+ * El baseline sabía qué manifiesto v2 había cargado y cuándo se había cargado la fuente porque lo
+ * resolvía en el proceso; `POST /traffic/monitor` publica la huella de la fuente, la revisión
+ * resuelta con su digest y el estado del modelo, pero no esas dos cosas. Se declaran en vez de
+ * deducirlas (del nombre de la fuente, del reloj del navegador) y sin gastar dos filas del panel:
+ * un panel que no cabe en el viewport deja de encuadrarse en el tutorial.
  */
-export const MANIFEST_GAP =
-  'El contrato no publica la identidad del manifiesto v2 con el que se resolvió el ámbito: solo la huella de los eventos, la revisión y el estado del modelo.';
+export const IDENTITY_GAP =
+  'El contrato no publica ni la identidad del manifiesto v2 ni el instante de carga de la fuente: solo la huella de los eventos, la revisión y el estado del modelo.';
 
 /** Estados ML que el motor publica por evento (`policy.events.MLEvidence`), sin reinterpretar. */
 function modelStateLabel(monitor: MonitorResult, requested: boolean): string | null {

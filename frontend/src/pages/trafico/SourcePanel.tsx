@@ -13,7 +13,7 @@ import type { UploadNotice } from '../../hooks/useSourceUpload';
 import {
   cacheKeyOf,
   identityRows,
-  MANIFEST_GAP,
+  IDENTITY_GAP,
   provenanceRow,
   SOURCE_CHIPS,
 } from '../../presentation/source';
@@ -58,8 +58,8 @@ export interface SourcePanelProps {
  * Ningún control inventa datos: la selección de fuente y de revisión son opciones publicadas por
  * el servidor; la huella, el digest de la revisión y el estado del modelo son los del cálculo que
  * se está viendo; el intervalo sale de los timestamps de los eventos. Dos huecos del contrato se
- * declaran en vez de rellenarse: la identidad del manifiesto v2 y el motivo por el que el
- * interruptor ML no puede estar habilitado sin bundle.
+ * declaran en vez de rellenarse: la identidad del manifiesto v2 y el instante de carga de la
+ * fuente (`IDENTITY_GAP`).
  */
 export function SourcePanel({
   sources,
@@ -238,20 +238,6 @@ export function SourcePanel({
             */
             { label: 'Procedencia', value: provenanceRow(monitor) ?? <Absent /> },
             { label: 'Intervalo', value: interval ?? 'sin timestamps' },
-            /*
-              «Cargada»: el baseline lo sabía porque cargaba la fuente en el proceso. El contrato
-              no publica el instante de carga, así que se declara el hueco en vez de inventarlo.
-            */
-            { label: 'Cargada', value: <Absent text="sin dato (no publicado por el contrato)" /> },
-            {
-              label: 'Huella',
-              value:
-                monitor?.sourceFingerprint == null ? (
-                  <Absent />
-                ) : (
-                  <code className={styles.code}>{monitor.sourceFingerprint}</code>
-                ),
-            },
             ...(monitor?.sessionLabel == null
               ? []
               : [
@@ -279,7 +265,7 @@ export function SourcePanel({
               {key}
             </p>
           )}
-          <Callout tone="warn">{MANIFEST_GAP}</Callout>
+          <Callout tone="warn">{IDENTITY_GAP}</Callout>
           {monitor.ml.reasons.map((reason) => (
             <Callout key={reason} tone="warn">
               {reason}
