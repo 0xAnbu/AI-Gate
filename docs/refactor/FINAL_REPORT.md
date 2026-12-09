@@ -30,9 +30,9 @@ operativo (gate `no_streamlit`, 9/9).
 
 | Arranque | Comando | Acredita |
 |---|---|---|
-| Instalación + demo + consola (Linux) | `make up` = `bash linux-launcher.sh` | gate `launchers` 22/22 (T17) |
-| Consola sobre artefacto ya construido | `make dashboard` = `python -m aigate.api [--port N]` | gate `server` 23/23 |
-| Construir / verificar artefacto | `make bundle` (Node) · `make bundle-check` (sin Node; 0/3/4/5) | gates `frontend_quality` y `bundle` 10/10 |
+| Instalación + demo + consola (Linux) | `make up` = `bash linux-launcher.sh` | `.aigate-evidence/T17/launchers.sh`, 22/22 |
+| Consola sobre artefacto ya construido | `make dashboard` = `python -m aigate.api [--port N]` | `.aigate-evidence/T18/server.sh`, 23/23 |
+| Construir / verificar artefacto | `make bundle` (Node) · `make bundle-check` (sin Node; 0/3/4/5) | gates `frontend_quality` (T18) y `.aigate-evidence/T17/bundle.sh` 10/10 |
 | Laboratorio userns sin sudo | `make dashboard-lab` (puerto 8599) | `lab.sh` |
 | Windows | `pwsh -File windows-launcher.ps1` | **sólo CI `-WhatIf`** (§12, F40/Q08) |
 
@@ -97,7 +97,7 @@ reimplementación sobre el baseline, con la auditoría como referencia de defect
 | T01 | auditoría 20/20 commits, 331 ficheros, REG01–REG22 | `docs/refactor/REUSE_AUDIT.md` |
 | T02 | casos de uso extraídos, capa de aplicación desacoplada | `test_application_*.py` |
 | T03 | API tipada `/api/v1`, contrato, seguridad HTTP | `test_api_*.py`, `security.sh` |
-| T04 | shell React y sistema visual original | `visual_full.sh` 44/44 |
+| T04 | shell React y sistema visual original | `.aigate-evidence/T18/visual_full.sh` 44/44 |
 | T05 | motor de tutoriales contextual y registro de anclajes | `frontend/src/features/tours/**` |
 | T06 | sistema/capacidades, fuentes, tráfico y MONITOR | `e2e/traffic.mjs`, `test_api_traffic.py` |
 | T07 | filtros, detalle y replay | `e2e/trafico-detalle.mjs` |
@@ -105,7 +105,7 @@ reimplementación sobre el baseline, con la auditoría como referencia de defect
 | T09 | simulación y previsualización del plan | `e2e/simulacion.mjs` |
 | T10 | enforcement, historial y recuperación | `e2e/enforcement.mjs`, `test_api_enforcement.py` |
 | T11 | verificación, contexto de ejecución y evidencia | `e2e/verificacion.mjs`, `lab.sh` |
-| T12 | 10 tutoriales / 88 pasos, cobertura real | `tours.sh`, `content.test.ts` |
+| T12 | 10 tutoriales / 88 pasos, cobertura real | `.aigate-evidence/T18/tours.sh`, `frontend/src/features/tours/content.test.ts` |
 | T13 | modo simulado aislado, excluido del artefacto | `mock_isolation.sh` |
 | T14 | servidor único, artefacto verificado, launchers | `launchers.sh`, `server.sh`, `bundle.sh` |
 | T15 | CI y mapa de cobertura de las pruebas originales | `.aigate-evidence/T15/ci_status.md` |
