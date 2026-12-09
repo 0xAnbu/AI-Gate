@@ -43,6 +43,23 @@ export const CAPABILITIES = {
   ],
 };
 
+/** `GET /api/v1/system/health`: identidad de la instancia, con su artefacto compilado. */
+export const HEALTH = {
+  status: 'ok',
+  service: 'aigate',
+  instance_id: '9f1c0a2b7d3e',
+  version: '0.1.0',
+  api_version: 'v1',
+  started_at: '2026-12-08T21:00:00Z',
+  uptime_seconds: 42.5,
+  frontend: {
+    state: 'ok',
+    built_at: '2026-12-08T20:59:00Z',
+    api_version: 'v1',
+    message: '',
+  },
+};
+
 export const EXECUTION_NOT_RUNNING = {
   supported: true,
   support_reason: '',
@@ -371,6 +388,7 @@ const DEFAULT_TABLE: Record<string, Stub> = {
     body: { session_cookie: 'aigate_session', csrf_token: CSRF_TOKEN, csrf_header: CSRF_HEADER },
   },
   '/api/v1/system/capabilities': { body: CAPABILITIES },
+  '/api/v1/system/health': { body: HEALTH },
   '/api/v1/execution/status': { body: EXECUTION_NOT_RUNNING },
   '/api/v1/enforcement/status': { body: HELPER_NOT_CONSULTED },
   '/api/v1/sources': { body: SOURCES },

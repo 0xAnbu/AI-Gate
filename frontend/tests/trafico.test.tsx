@@ -213,6 +213,7 @@ describe('vista Tráfico · cabecera y tabla', () => {
     // Ninguna petición es una escritura: solo lecturas, ninguna mutación del replay.
     const reads = [
       '/api/v1/system/capabilities',
+      '/api/v1/system/health',
       '/api/v1/enforcement/status',
       '/api/v1/session',
       '/api/v1/sources',

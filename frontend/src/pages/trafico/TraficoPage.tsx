@@ -1,9 +1,10 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
-import { ApiError } from '../../api/errors';
-import { categoryCounts, uploadSource } from '../../api/traffic';
+import { categoryCounts } from '../../api/traffic';
 import { Button } from '../../components/ui/Button/Button';
+import { Callout } from '../../components/ui/Callout/Callout';
 import { Chip } from '../../components/ui/Chip/Chip';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States/States';
 import { MetricsStrip, type MetricCard } from '../../components/shell/MetricsStrip/MetricsStrip';
@@ -12,9 +13,10 @@ import { PageFrame } from '../../components/shell/PageFrame/PageFrame';
 import { PageHero } from '../../components/shell/PageHero/PageHero';
 import { useExecutionContext } from '../../hooks/useSystem';
 import { useRevisions } from '../../hooks/useRules';
+import { useSourceUpload } from '../../hooks/useSourceUpload';
 import { trafficKeys, useMonitor, useSources } from '../../hooks/useTraffic';
 import { executionTone, revisionLabel } from '../../presentation/execution';
-import { pickSource, sourceChipLabel } from '../../presentation/source';
+import { pickSource, SOURCE_PARAM, sourceChipLabel, staleReason } from '../../presentation/source';
 import {
   facetOptions,
   filterDecisions,
@@ -30,8 +32,9 @@ import { DetailPanel } from './DetailPanel';
 import { EventsPanel } from './EventsPanel';
 import { ExecutionPanel } from './ExecutionPanel';
 import { ReplayPanel } from './ReplayPanel';
-import { SourcePanel } from './SourcePanel';
+import { SourcePanel, type SelectionIssue } from './SourcePanel';
 import { SummaryPanel } from './SummaryPanel';
+import { SystemPanel } from './SystemPanel';
 import styles from './TraficoPage.module.css';
 
 /**
@@ -39,9 +42,18 @@ import styles from './TraficoPage.module.css';
  *
  * La superficie del baseline con datos reales del motor: chips de cabecera, hero, tira de
  * métricas, panel de eventos con sus filtros por faceta, tabla de 12 columnas con paginación de
- * 25 en 25, inspector y detalle del evento, replay histórico y contexto de ejecución. MONITOR no
- * instala nada: cada decisión es una decisión de política, no un bloqueo efectivo, y la vista lo
- * repite donde el baseline lo repite.
+ * 25 en 25, inspector y detalle del evento, replay histórico, contexto de ejecución y el estado
+ * del sistema. MONITOR no instala nada: cada decisión es una decisión de política, no un bloqueo
+ * efectivo, y la vista lo repite donde el baseline lo repite.
+ *
+ * Tres garantías del estado:
+ *
+ * - la fuente activa vive en `?fuente=<id>` y se valida contra `GET /sources`; un id que el
+ *   servidor ya no publica se declara y no se usa;
+ * - el cálculo que se pinta lleva su identidad (huella de la fuente, digest de la revisión,
+ *   estado del modelo) y, si esa identidad ya no es la vigente, se marca como obsoleto y se
+ *   invalida: nunca se presenta un cálculo viejo como actual;
+ * - ninguna decisión se recalcula aquí: acciones, ML y evidencia vienen del motor.
  */
 export function TraficoPage() {
   const queryClient = useQueryClient();
@@ -49,27 +61,45 @@ export function TraficoPage() {
   const revisions = useRevisions();
   const execution = useExecutionContext();
 
-  const [sourceId, setSourceId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [ref, setRef] = useState('head');
   const [manifestAgent, setManifestAgent] = useState(true);
+  const [useModel, setUseModel] = useState(false);
   const [filters, setFilters] = useState<FacetSelection>(NO_FILTERS);
   const [timeRange, setTimeRange] = useState<readonly [number, number] | null>(null);
   const [page, setPage] = useState(1);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
-  const source = useMemo(() => {
-    const published = sources.data ?? [];
-    return published.find((item) => item.id === sourceId) ?? pickSource(published);
-  }, [sources.data, sourceId]);
+  const published = sources.data ?? [];
+  const requestedId = searchParams.get(SOURCE_PARAM);
+  const requested = published.find((item) => item.id === requestedId) ?? null;
+  const source = requested ?? pickSource(published);
 
-  // La fuente elegida por defecto se fija una vez publicada la lista; cambiar de fuente no
-  // reinicia el resto del estado del operador.
-  useEffect(() => {
-    if (source !== null && sourceId === null) setSourceId(source.id);
-  }, [source, sourceId]);
+  // La selección vive en `?fuente=<id>`: la escribe la acción del operador (o una carga) y se
+  // valida contra `GET /sources` en cada lectura. Sin parámetro rige la fuente por defecto del
+  // baseline; un id que el servidor ya no publica **no** se sustituye en silencio —se declara—
+  // para que el operador sepa que su enlace apuntaba a otra cosa.
+  const selectionIssue: SelectionIssue | null =
+    requestedId === null || requested !== null || sources.data === undefined
+      ? null
+      : {
+          sourceId: requestedId,
+          code: 'source_unavailable',
+          message: `La fuente «${requestedId}» ya no está en la lista del servidor. Se muestra la fuente por defecto; elige otra para cambiar la selección.`,
+        };
 
-  const selection =
-    source === null ? null : { sourceId: source.id, ref, manifestAgent, useModel: false };
+  const upload = useSourceUpload(
+    published.map((item) => item.id),
+    (created) => selectSource(created.id),
+  );
+
+  function selectSource(id: string): void {
+    const next = new URLSearchParams(searchParams);
+    next.set(SOURCE_PARAM, id);
+    setSearchParams(next, { replace: true });
+  }
+
+  const selection = source === null ? null : { sourceId: source.id, ref, manifestAgent, useModel };
   const monitor = useMonitor(selection);
   const decisions = useMemo(() => monitor.data?.decisions ?? [], [monitor.data]);
   const facets = useMemo(() => facetOptions(decisions), [decisions]);
@@ -84,15 +114,37 @@ export function TraficoPage() {
   const categories = useMemo(() => categoryCounts(decisions), [decisions]);
   const span = interval === null ? null : Math.round(interval[1] - interval[0]);
 
-  const upload = useMutation({
-    mutationFn: uploadSource,
-    onSuccess: (created) => {
-      setSourceId(created.id);
-      void queryClient.invalidateQueries({ queryKey: trafficKeys.sources });
-    },
-  });
-
   const revisionIds = (revisions.data ?? []).map((revision) => revision.id);
+
+  /**
+   * Digest vigente de la revisión evaluada, tal como lo publica `GET /revisions`. `head` se
+   * resuelve a la revisión marcada como cabeza; una revisión que ya no existe no tiene digest.
+   */
+  const currentDigest = useMemo(() => {
+    const list = revisions.data ?? [];
+    const current =
+      ref === 'head' ? list.find((item) => item.isHead) : list.find((r) => r.id === ref);
+    return current?.digest ?? null;
+  }, [ref, revisions.data]);
+
+  /**
+   * El cálculo que se está pintando puede no ser el vigente por dos motivos, y los dos se dicen:
+   * llega de otra selección (`isPlaceholderData`) o su digest ya no es el de la revisión.
+   */
+  const placeholderStale =
+    monitor.isPlaceholderData && monitor.data !== undefined && monitor.data !== null;
+  const revisionStale = staleReason(monitor.data ?? null, ref, currentDigest);
+  const stale = placeholderStale || revisionStale !== null;
+
+  // Identidad cambiada: el cálculo cacheado deja de valer y se pide de nuevo. La invalidación es
+  // explícita (una vez por digest observado) para no entrar en un bucle si el servidor repite el
+  // mismo digest. Las dependencias son las identidades de la selección, no el objeto que las
+  // transporta: comparar el objeto por referencia dispararía una invalidación por render.
+  const staleDigest = revisionStale === null ? null : (monitor.data?.ref?.digest ?? null);
+  useEffect(() => {
+    if (staleDigest === null) return;
+    void queryClient.invalidateQueries({ queryKey: trafficKeys.monitorRoot });
+  }, [queryClient, staleDigest]);
 
   const chips = (
     <>
@@ -104,6 +156,7 @@ export function TraficoPage() {
       <Chip dot={execution.data === undefined ? null : executionTone(execution.data.status)}>
         {`CONTEXTO ${execution.data?.status ?? 'SIN CONSULTAR'}`}
       </Chip>
+      {stale ? <Chip dot="warn">CÁLCULO ANTERIOR</Chip> : null}
       <Chip>LOOPBACK · SIN PRIVILEGIOS</Chip>
     </>
   );
@@ -160,9 +213,7 @@ export function TraficoPage() {
             testId="reload"
             onClick={() => {
               void queryClient.invalidateQueries({ queryKey: trafficKeys.sources });
-              void queryClient.invalidateQueries({
-                queryKey: trafficKeys.monitor(selection),
-              });
+              void queryClient.invalidateQueries({ queryKey: trafficKeys.monitorRoot });
               void execution.refetch();
             }}
           >
@@ -173,6 +224,15 @@ export function TraficoPage() {
       {monitor.data === null || monitor.data === undefined ? null : (
         <MetricsStrip cards={metricCards()} />
       )}
+      {stale ? (
+        <Callout tone="warn" role="status" title="Cálculo anterior, no vigente">
+          <span data-testid="monitor-stale" data-code="stale_result">
+            {placeholderStale
+              ? 'El resultado que se ve corresponde a la selección anterior mientras llega el de la selección actual. No se presenta como vigente.'
+              : revisionStale}
+          </span>
+        </Callout>
+      ) : null}
       {sources.isError ? (
         <ErrorState
           title="No se pudo leer la lista de fuentes"
@@ -219,26 +279,23 @@ export function TraficoPage() {
         </div>
         <div className={styles.column}>
           <SourcePanel
-            sources={sources.data ?? []}
+            sources={published}
             selected={source}
-            onSelectSource={setSourceId}
+            onSelectSource={selectSource}
+            selectionIssue={selectionIssue}
             revisions={revisionIds}
             ref={ref}
             onSelectRef={setRef}
             manifestAgent={manifestAgent}
             onManifestAgent={setManifestAgent}
+            useModel={useModel}
+            onUseModel={setUseModel}
             interval={interval === null ? null : `${when(interval[0])} → ${when(interval[1])}`}
             monitor={monitor.data ?? null}
             error={eventsError()}
-            onUpload={(file) => upload.mutate(file)}
-            uploading={upload.isPending}
-            uploadError={
-              upload.error instanceof ApiError
-                ? upload.error.message
-                : upload.error === null
-                  ? null
-                  : 'La carga falló.'
-            }
+            onUpload={upload.upload}
+            uploading={upload.uploading}
+            uploadNotice={upload.notice}
           />
           {monitor.data === undefined ? (
             sources.isPending ? null : (
@@ -265,13 +322,26 @@ export function TraficoPage() {
         />
       )}
       {source === null || decisions.length === 0 ? null : (
-        <ReplayPanel sourceLabel={source.label} selection={selection} total={decisions.length} />
+        <ReplayPanel
+          sourceLabel={source.label}
+          selection={selection}
+          total={decisions.length}
+          seen={
+            monitor.data === null || monitor.data === undefined
+              ? null
+              : {
+                  sourceFingerprint: monitor.data.sourceFingerprint,
+                  refDigest: monitor.data.ref?.digest ?? null,
+                }
+          }
+        />
       )}
       {execution.data === undefined ? (
         <LoadingState label="Consultando el contexto de ejecución…" />
       ) : (
         <ExecutionPanel execution={execution.data} />
       )}
+      <SystemPanel />
       <PageFooter
         left="AIGate · AI-aware Network Security Gateway"
         right={`Fuente ${source?.label ?? '—'}`}

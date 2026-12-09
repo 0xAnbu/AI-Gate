@@ -76,6 +76,22 @@
   color: var(--color-code-ink);
 }
 
+/* Clave de caché del cálculo, en una línea propia: monoespaciada y discreta, como un pie. */
+.cacheKey {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-2xs);
+  overflow-wrap: anywhere;
+}
+
+/* Nota de sección del panel de sistema (misma jerarquía que el `caption` de un `dl`). */
+.caption {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-xs);
+}
+
 .json {
   max-height: 360px;
   margin: 0;

@@ -8,6 +8,8 @@ export interface ToggleProps {
   readonly disabled?: boolean;
   readonly help?: string;
   readonly testId?: string;
+  /** Anclaje semántico del tutorial (`data-tour-id`): el interruptor es objetivo de un paso. */
+  readonly tourId?: string;
 }
 
 /**
@@ -17,7 +19,15 @@ export interface ToggleProps {
  * deshabilitado se queda visible y atenuado —el operador necesita saber que la opción existe y
  * por qué no puede usarla—, igual que el baseline.
  */
-export function Toggle({ label, checked, onChange, disabled = false, help, testId }: ToggleProps) {
+export function Toggle({
+  label,
+  checked,
+  onChange,
+  disabled = false,
+  help,
+  testId,
+  tourId,
+}: ToggleProps) {
   return (
     <button
       type="button"
@@ -27,6 +37,7 @@ export function Toggle({ label, checked, onChange, disabled = false, help, testI
       disabled={disabled}
       title={help}
       data-testid={testId}
+      data-tour-id={tourId}
       onClick={() => onChange(!checked)}
     >
       <span className={styles.track} aria-hidden="true">

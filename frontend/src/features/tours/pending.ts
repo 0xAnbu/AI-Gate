@@ -58,18 +58,6 @@ export interface PendingStep {
 export const PENDING_STEPS: readonly PendingStep[] = [
   {
     tourId: 'seccion-trafico',
-    stepId: 't-model',
-    title: 'Evidencia estadística (opcional)',
-    section: 'Tráfico · fuente',
-    view: 'trafico',
-    owner: 'T06',
-    baselineTargets: ['use-model'],
-    anchorsToAdd: ['source-use-model'],
-    blocker: 'missing-feature',
-    covers: ['t-model'],
-  },
-  {
-    tourId: 'seccion-trafico',
     stepId: 't-time',
     title: 'Filtrar por momento',
     section: 'Tráfico · tabla',
@@ -505,11 +493,6 @@ export const PENDING_STEPS: readonly PendingStep[] = [
 /** Funcionalidades del inventario que solo explican pasos pendientes. */
 export const PENDING_FEATURES: readonly TourFeature[] = [
   {
-    id: 't-model',
-    label: 'Evidencia ML del modelo E5',
-    view: 'trafico',
-  },
-  {
     id: 't-time',
     label: 'Filtro de intervalo temporal',
     view: 'trafico',
@@ -744,7 +727,7 @@ export const BASELINE_TARGETS: readonly BaselineTarget[] = [
   { id: 'panel-source', anchor: 'source-panel', owner: null },
   { id: 'source-select', anchor: 'source-panel', owner: null },
   { id: 'manifest-agent', anchor: 'source-panel', owner: null },
-  { id: 'use-model', anchor: 'source-use-model', owner: 'T06' },
+  { id: 'use-model', anchor: 'source-use-model', owner: null },
   { id: 'monitor-ref', anchor: 'source-panel', owner: null },
   { id: 'upload', anchor: 'source-panel', owner: null },
   { id: 'filters', anchor: 'events-filters', owner: null },
@@ -1105,16 +1088,12 @@ export interface PendingAnchor {
 }
 
 /**
- * Los 45 anclajes que faltan, con el motivo concreto. `anchorsToAdd` de cada paso apunta aquí:
- * quien abra el ticket sabe qué elemento anclar y por qué no se puede fingir antes.
+ * Los anclajes del baseline que aún faltan, con el motivo concreto. `anchorsToAdd` de cada paso
+ * apunta aquí: quien abra el ticket sabe qué elemento anclar y por qué no se puede fingir antes.
+ * `source-use-model` ya está publicado (T06): el interruptor ML existe y su disponibilidad la
+ * declara el motor en la respuesta de MONITOR.
  */
 export const PENDING_ANCHORS: readonly PendingAnchor[] = [
-  {
-    anchor: 'source-use-model',
-    owner: 'T06',
-    reason:
-      'El interruptor existe pero está deshabilitado: el contrato no publica si hay bundle E5. Primero se publica la disponibilidad del modelo y se habilita el control; entonces se ancla en el propio interruptor.',
-  },
   {
     anchor: 'events-time-filter',
     owner: 'T07',

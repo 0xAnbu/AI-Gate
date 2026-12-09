@@ -3,8 +3,9 @@ import { NavLink } from 'react-router-dom';
 import { Dot } from '../components/ui/Dot/Dot';
 import { Icon } from '../components/ui/Icon/Icon';
 import { PAGES } from '../app/navigation';
-import { useCapabilities, useHelperStatus } from '../hooks/useSystem';
+import { useCapabilities, useHealth, useHelperStatus } from '../hooks/useSystem';
 import { cx } from '../presentation/cx';
+import { codeOf } from '../presentation/errorText';
 import { labNode, platformNode } from '../presentation/nodes';
 import styles from './Sidebar.module.css';
 
@@ -43,8 +44,17 @@ function SidebarNode({
 export function Sidebar() {
   const capabilities = useCapabilities();
   const helper = useHelperStatus();
+  const health = useHealth();
   const lab = labNode(helper.data);
   const platform = platformNode(capabilities.data);
+  // Identidad real de la instancia. Los tres estados se distinguen: consultando, no disponible
+  // (con su código) y publicado.
+  const versionLine =
+    health.data !== undefined
+      ? `v${health.data.version} · contrato ${health.data.api_version}`
+      : health.isError
+        ? `versión no disponible (${codeOf(health.error) ?? 'error'})`
+        : 'versión sin consultar';
 
   return (
     <aside className={styles.sidebar}>
@@ -82,7 +92,15 @@ export function Sidebar() {
       <div className={styles.bottom} data-tour-id="sidebar-status">
         <SidebarNode dot={lab.dot} title={lab.title} lines={lab.lines} />
         <SidebarNode dot={platform.dot} title={platform.title} lines={platform.lines} />
-        <p className={styles.version}>AIGATE · E8 · LABORATORIO LOCAL</p>
+        {/*
+          Rótulo de versión del baseline más la identidad real que publica `GET /system/health`.
+          Mientras no hay respuesta se declara «sin consultar»: la consola no rellena la versión
+          con la que cree que corre.
+        */}
+        <p className={styles.version}>
+          <span className={styles.versionLine}>AIGATE · E8 · LABORATORIO LOCAL</span>
+          <span className={styles.versionLine}>{versionLine}</span>
+        </p>
       </div>
     </aside>
   );

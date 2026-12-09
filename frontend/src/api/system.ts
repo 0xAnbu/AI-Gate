@@ -1,9 +1,42 @@
-import { getJson } from './client';
+import { getJson, ensureSession } from './client';
 import type { components } from './generated/schema';
 import { flag, isRecord, numberOf, text } from './narrow';
 
 export type CapabilitiesResponse = components['schemas']['CapabilitiesResponse'];
 export type CapabilityItem = components['schemas']['CapabilityItem'];
+export type HealthResponse = components['schemas']['HealthResponse'];
+export type CapabilityState = CapabilityItem['state'];
+
+/**
+ * Los cinco estados del mandato (`aigate.application.capabilities.CAPABILITY_STATES`), en el orden
+ * en que se publican. La consola los representa tal cual: el estado lo decide el backend, aquí no
+ * se agrupa ni se reinterpreta.
+ */
+export const CAPABILITY_STATES: readonly CapabilityState[] = [
+  'implemented',
+  'available',
+  'unavailable',
+  'unsupported',
+  'unvalidated',
+];
+
+/**
+ * Sesión local **en uso** por la consola (`GET /session`).
+ *
+ * Devuelve solo el nombre de la cookie y el de la cabecera del testigo: el testigo en sí sale de
+ * `client.ts` y no se publica en ninguna superficie (es la credencial de las mutaciones). Se lee
+ * con `ensureSession` para que lo que la vista declara sea exactamente la sesión que usará la
+ * próxima mutación, y no una sesión paralela emitida para pintar.
+ */
+export interface SessionView {
+  readonly cookie: string;
+  readonly header: string;
+}
+
+export async function fetchSession(): Promise<SessionView> {
+  const session = await ensureSession();
+  return { cookie: session.cookie, header: session.header };
+}
 
 /** Estados del contexto de ejecución (`aigate.traffic.EXECUTION_TONE`). */
 export const EXECUTION_STATES = [
@@ -145,6 +178,11 @@ export function helperStatusOf(raw: unknown): HelperStatusView {
 
 export function fetchCapabilities(): Promise<CapabilitiesResponse> {
   return getJson<CapabilitiesResponse>('/system/capabilities');
+}
+
+/** Identidad y vitalidad de la instancia (`GET /system/health`): nunca toca el helper. */
+export function fetchHealth(): Promise<HealthResponse> {
+  return getJson<HealthResponse>('/system/health');
 }
 
 export async function fetchExecutionStatus(): Promise<ExecutionStatusView> {

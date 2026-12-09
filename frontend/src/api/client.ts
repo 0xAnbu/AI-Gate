@@ -9,6 +9,8 @@ export type SessionResponse = components['schemas']['SessionResponse'];
 interface Credentials {
   readonly token: string;
   readonly header: string;
+  /** Nombre de la cookie de sesión que emitió el contrato; nunca su valor. */
+  readonly cookie: string;
 }
 
 let credentials: Credentials | null = null;
@@ -26,7 +28,11 @@ export function ensureSession(): Promise<Credentials> {
   if (credentials !== null) return Promise.resolve(credentials);
   pending ??= requestJson<SessionResponse>('/session')
     .then((session) => {
-      credentials = { token: session.csrf_token, header: session.csrf_header };
+      credentials = {
+        token: session.csrf_token,
+        header: session.csrf_header,
+        cookie: session.session_cookie,
+      };
       return credentials;
     })
     .finally(() => {

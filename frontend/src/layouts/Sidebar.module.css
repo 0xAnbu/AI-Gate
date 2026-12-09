@@ -190,6 +190,11 @@
   text-align: center;
 }
 
+/* Dos líneas: el rótulo del baseline y la identidad que publica `/system/health`. */
+.versionLine {
+  display: block;
+}
+
 @media (max-width: 1180px) {
   .sidebar {
     width: var(--layout-sidebar-width-compact);

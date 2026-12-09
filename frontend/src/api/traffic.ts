@@ -2,6 +2,7 @@ import { getJson, postForm, postJson } from './client';
 import { actionCounts, decodeDecisions, type Decision } from './decisions';
 import type { components } from './generated/schema';
 import { counts, isRecord, numberOf, text } from './narrow';
+import { safeFileName } from './upload';
 
 export type SourceOut = components['schemas']['SourceOut'];
 export type MonitorOut = components['schemas']['MonitorOut'];
@@ -34,6 +35,12 @@ export interface MonitorResult {
   readonly ml: {
     readonly states: Readonly<Record<string, number>>;
     readonly reasons: readonly string[];
+    /**
+     * Versiones del bundle E5 que el motor usó (`engine.monitor` → `ml.model_versions`). Es la
+     * identidad del modelo que entra en la clave de caché; vacía cuando no se pidió o cuando no
+     * hay bundle, y en ese caso no se inventa ninguna.
+     */
+    readonly modelVersions: readonly string[];
   };
   /** Tipo de procedencia que el motor asoció a la fuente (p. ej. `LAB_DEMO`), si la publica. */
   readonly provenanceKind: string | null;
@@ -81,6 +88,9 @@ export function monitorResultOf(result: MonitorOut): MonitorResult {
       reasons: Array.isArray(ml.reasons)
         ? ml.reasons.filter((reason): reason is string => typeof reason === 'string')
         : [],
+      modelVersions: Array.isArray(ml.model_versions)
+        ? ml.model_versions.filter((version): version is string => typeof version === 'string')
+        : [],
     },
     provenanceKind: provenance === '' ? null : provenance,
     sessionLabel:
@@ -114,10 +124,16 @@ export async function runMonitor(selection: MonitorSelection): Promise<MonitorRe
   return monitorResultOf(result);
 }
 
-/** Carga un fichero de eventos validado por el servidor; devuelve la fuente publicada. */
+/**
+ * Carga un fichero de eventos validado por el servidor; devuelve la fuente publicada.
+ *
+ * El nombre que viaja es el saneado (`safeFileName`): sin rutas, sin caracteres de control y
+ * acotado. El servidor solo usa su extensión, y nombra la fuente por el `sha256` del contenido —
+ * por eso subir dos veces el mismo contenido devuelve **la misma** fuente en vez de crear otra—.
+ */
 export function uploadSource(file: File): Promise<SourceOut> {
   const form = new FormData();
-  form.append('file', file, file.name);
+  form.append('file', file, safeFileName(file.name));
   return postForm<SourceOut>('/sources/upload', form);
 }
 
@@ -138,11 +154,24 @@ export interface ReplayFrame {
   readonly done: boolean;
 }
 
+/**
+ * Identidad del cálculo de MONITOR que el operador está viendo.
+ *
+ * Se envía con las lecturas derivadas (`/traffic/replay`) para que el servidor compruebe la
+ * vigencia: si la fuente o la revisión cambiaron desde el cálculo, contesta `stale` en vez de
+ * servir un fotograma de otros datos. Es la huella del backend, no una comparación del navegador.
+ */
+export interface SeenIdentity {
+  readonly sourceFingerprint: string | null;
+  readonly refDigest: string | null;
+}
+
 /** Fotograma del replay para un instante del reloj de reproducción. */
 export async function fetchReplayFrame(
   selection: MonitorSelection,
   position: number,
   speed: number,
+  seen: SeenIdentity | null = null,
 ): Promise<ReplayFrame> {
   const query = new URLSearchParams({
     source_id: selection.sourceId,
@@ -152,6 +181,8 @@ export async function fetchReplayFrame(
     offset: position.toFixed(3),
     speed: String(speed),
   });
+  if (seen?.sourceFingerprint != null) query.set('source_fingerprint', seen.sourceFingerprint);
+  if (seen?.refDigest != null) query.set('ref_digest', seen.refDigest);
   const result = await getJson<unknown>(`/traffic/replay?${query.toString()}`);
   const view = isRecord(result) ? result : {};
   const frame = isRecord(view.frame) ? view.frame : {};
