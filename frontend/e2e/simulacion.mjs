@@ -620,6 +620,59 @@ function scenarios(api) {
       },
     },
     {
+      id: 'base-vacia',
+      label: 'La revisión vacía da un resultado vigente; un cambio real sí lo invalida',
+      allowed: [],
+      async run(page, base, checks) {
+        await openSimulation(page, base);
+        await page.getByTestId('sim-base').selectOption('empty');
+        await simulate(page);
+        const engine = await api.post('/simulation', {
+          source_id: SOURCE,
+          base: 'empty',
+          manifest_agent: true,
+        });
+        check(
+          checks,
+          engine.key.base.ref === 'empty' && engine.key.base.digest === null,
+          'el motor publica la base vacía sin huella',
+          JSON.stringify(engine.key.base),
+        );
+        check(
+          checks,
+          (await staleText(page)) === null,
+          'un resultado sobre la revisión vacía es vigente, no obsoleto',
+          await staleText(page),
+        );
+        check(
+          checks,
+          (await page.locator('[data-testid="sim-refresh"]').count()) === 0,
+          'no se ofrece recalcular un resultado vigente',
+        );
+        const summary = await summaryRows(page);
+        check(
+          checks,
+          (summary['Base'] ?? '').includes('empty'),
+          'la huella de la base vacía se publica',
+          summary['Base'],
+        );
+
+        // Un cambio real sigue invalidando: la ausencia de huella no vuelve insensible la vista.
+        await page.getByTestId('sim-source').selectOption(OTHER_SOURCE);
+        await page
+          .locator('[data-testid="sim-stale"]')
+          .waitFor({ state: 'visible', timeout: 30000 });
+        const stale = await staleText(page);
+        check(
+          checks,
+          (stale ?? '').includes('la fuente de datos'),
+          'un cambio real marca el resultado como obsoleto también con la base vacía',
+          stale,
+        );
+        facts.baseVacia = { key: engine.key.base, stale };
+      },
+    },
+    {
       id: 'sin-mutaciones',
       label: 'Las lecturas de la simulación no mutan el almacén',
       allowed: [],

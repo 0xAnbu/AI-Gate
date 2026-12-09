@@ -218,6 +218,36 @@ describe('F21 · obsolescencia e invalidación', () => {
     expect(staleReasons(SIMULATION, { ...BASIS, draftVersion: 5 })).toEqual(['el borrador']);
   });
 
+  it('la revisión vacía no fabrica obsolescencia: el resultado es vigente', () => {
+    // `empty` publica `digest: null` (no hay reglas que resumir) y la base actual tampoco tiene
+    // digest: los dos lados son `null`. Antes se comparaba `null` contra `''` y el resultado
+    // aparecía OBSOLETO para siempre, sin que nada hubiera cambiado.
+    const empty: Simulation = {
+      ...SIMULATION,
+      key: { ...SIMULATION.key, base: { ref: 'empty', digest: null } },
+    };
+    const reasons = staleReasons(empty, { ...BASIS, baseDigest: null });
+
+    expect(reasons).toEqual([]);
+    render(<SimulationTab {...props({ simulation: empty, stale: reasons })} />);
+    expect(screen.queryByTestId('sim-stale')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Recalcular' })).not.toBeInTheDocument();
+    expect(screen.getByText('empty · —')).toBeInTheDocument();
+  });
+
+  it('con la revisión vacía, un cambio real sigue invalidando el resultado', () => {
+    const empty: Simulation = {
+      ...SIMULATION,
+      key: { ...SIMULATION.key, base: { ref: 'empty', digest: null } },
+    };
+    expect(staleReasons(empty, { ...BASIS, baseDigest: null, source: 'fff0001112223334' })).toEqual(
+      ['la fuente de datos'],
+    );
+    expect(staleReasons(empty, { ...BASIS, baseDigest: 'ffff0000ffff0000' })).toEqual([
+      'la revisión base',
+    ]);
+  });
+
   it('un resultado vigente no muestra aviso de obsolescencia', () => {
     render(<SimulationTab {...props({ stale: [] })} />);
 

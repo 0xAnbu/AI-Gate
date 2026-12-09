@@ -7,7 +7,7 @@ export type SimulationOut = components['schemas']['SimulationOut'];
 /** Identidad de cálculo de una simulación: es lo que permite declarar un resultado obsoleto. */
 export interface SimulationKey {
   readonly source: string | null;
-  readonly base: { readonly ref: string; readonly digest: string } | null;
+  readonly base: { readonly ref: string; readonly digest: string | null } | null;
   readonly candidate: { readonly ref: string; readonly version: number } | null;
   readonly model: string | null;
 }
@@ -91,10 +91,18 @@ function stringList(value: unknown): string[] {
     : [];
 }
 
-function refOf(value: unknown): { ref: string; digest: string } | null {
+/**
+ * Referencia resuelta: `ref` y su digest.
+ *
+ * La revisión vacía (`empty`) publica `digest: null` porque no hay reglas que resumir. Si ese
+ * `null` se convirtiera en cadena vacía, el resultado de simularla parecería viejo para siempre
+ * (la base actual de una revisión vacía tampoco tiene digest): el estado del contrato se conserva
+ * como `null` para que la comparación de obsolescencia sea la misma en los dos lados.
+ */
+function refOf(value: unknown): { ref: string; digest: string | null } | null {
   if (!isRecord(value)) return null;
   const ref = text(value.ref);
-  return ref === '' ? null : { ref, digest: text(value.digest) };
+  return ref === '' ? null : { ref, digest: text(value.digest) || null };
 }
 
 function impactOf(raw: unknown): Impact | null {
