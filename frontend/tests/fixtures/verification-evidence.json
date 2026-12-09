@@ -249,9 +249,7 @@
         "verdicts": [
           {
             "kind": "block",
-            "missing": [
-              "revisión efectiva no reconciliada"
-            ],
+            "missing": ["revisión efectiva no reconciliada"],
             "port": "blocked",
             "rule_id": null,
             "verdict": "bloqueo no verificado",
