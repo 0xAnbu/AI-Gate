@@ -8,8 +8,12 @@ import {
   DECISIONS,
   EVENT_EVIDENCE,
   MONITOR,
+  MONITOR_MANY,
   MONITOR_NO_MODEL,
+  MONITOR_VARIED,
   REPLAY_DONE,
+  SOURCES,
+  VARIED_DECISIONS,
   jsonResponse,
   pendingResponse,
   renderApp,
@@ -592,5 +596,365 @@ describe('garantías de pintado', () => {
 
     await screen.findByText('Elige una fuente de tráfico.');
     expect(screen.queryByRole('table', { name: 'Eventos y decisiones' })).toBeNull();
+  });
+});
+
+/**
+ * T07 — filtros semánticos, facetas, paginación, detalle y replay.
+ *
+ * La autoridad de cada regla es el baseline inmutable (`dashboard.services.filter_decisions`,
+ * `facet_options`, `traffic.PAGE_SIZE` y `traffic._detail`): se comprueba lo que la vista pinta
+ * frente al valor que el baseline produciría para la misma selección.
+ */
+describe('filtros semánticos y facetas (F06/F07)', () => {
+  /**
+   * Abre una faceta, elige un valor y vuelve a cerrarla. El clic se dirige al nodo del
+   * `combobox` (no al centro de su caja) para que una etiqueta ya elegida no se lleve el clic.
+   */
+  function choose(label: string, option: string): void {
+    const box = (): HTMLElement => screen.getByRole('combobox', { name: label });
+    fireEvent.click(box());
+    fireEvent.click(screen.getByRole('option', { name: option }));
+    fireEvent.click(box());
+  }
+
+  /** Retira un valor ya elegido por el botón de su etiqueta. */
+  function clear(value: string): void {
+    fireEvent.click(screen.getByRole('button', { name: `Quitar ${value}` }));
+  }
+
+  const FOOT = (shown: number, total: number): string =>
+    `${shown} de ${total} eventos (filtrados / total)`;
+
+  it('cada una de las seis dimensiones filtra por su valor exacto', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR_VARIED } });
+    renderApp(['/']);
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+
+    choose('Agente / ámbito', 'lab-child (historical)');
+    expect(screen.getByText(FOOT(1, 4))).toBeInTheDocument();
+    clear('lab-child (historical)');
+
+    choose('Categoría', 'PROVIDER_API');
+    expect(screen.getByText(FOOT(1, 4))).toBeInTheDocument();
+    clear('PROVIDER_API');
+
+    choose('Decisión', 'BLOCK');
+    expect(screen.getByText(FOOT(1, 4))).toBeInTheDocument();
+    clear('BLOCK');
+
+    choose('Regla', 'wl-demo');
+    expect(screen.getByText(FOOT(1, 4))).toBeInTheDocument();
+    clear('wl-demo');
+
+    choose('Protocolo', 'udp');
+    expect(screen.getByText(FOOT(1, 4))).toBeInTheDocument();
+    clear('udp');
+
+    choose('Dirección', 'external');
+    expect(screen.getByText(FOOT(1, 4))).toBeInTheDocument();
+  });
+
+  it('dos valores de la misma dimensión se suman (O) y dimensiones distintas se cruzan (Y)', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR_VARIED } });
+    renderApp(['/']);
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+
+    choose('Decisión', 'BLOCK');
+    choose('Decisión', 'REVIEW');
+    expect(screen.getByText(FOOT(2, 4))).toBeInTheDocument();
+
+    choose('Protocolo', 'tcp');
+    // De las dos acciones elegidas, solo la REVIEW viaja por tcp.
+    expect(screen.getByText(FOOT(1, 4))).toBeInTheDocument();
+  });
+
+  it('las facetas son las que publica el motor: ni se deducen de las filas ni se recalculan', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR_VARIED } });
+    renderApp(['/']);
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Protocolo' }));
+    const offered = screen.getAllByRole('option').map((option) => option.textContent);
+    // `icmp` lo publica el motor aunque ningún evento lo use; `udp` también. La lista se presenta
+    // tal cual en vez de derivarse de las decisiones.
+    expect(offered.some((text) => text?.includes('icmp'))).toBe(true);
+    fireEvent.click(screen.getByRole('option', { name: 'icmp' }));
+    expect(screen.getByText('Ningún evento coincide con los filtros.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Protocolo' }));
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Dirección' }));
+    const directions = screen.getAllByRole('option').map((option) => option.textContent ?? '');
+    // El motor no publicó `outbound` para esta fuente: no se ofrece, aunque una fila lo tenga.
+    expect(directions.some((text) => text.includes('outbound'))).toBe(false);
+  });
+
+  it('el filtro de tiempo recorta por segundos desde el primer flujo y deja fuera lo sin instante', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR_VARIED } });
+    renderApp(['/']);
+
+    const controller = await screen.findByLabelText(
+      'Intervalo (segundos desde el primer flujo): inicio',
+    );
+    expect(screen.getByText(FOOT(4, 4))).toBeInTheDocument();
+
+    // El cuarto evento no tiene `ts`: con intervalo queda fuera sin inventarle un momento.
+    fireEvent.change(controller, { target: { value: '0' } });
+    fireEvent.change(controller, { target: { value: '2' } });
+    expect(screen.getByText(FOOT(2, 4))).toBeInTheDocument();
+  });
+
+  it('el intervalo vive bajo la huella de la fuente: otra fuente vuelve al intervalo completo', async () => {
+    const SECOND_SOURCE = {
+      id: 'fixture:events-port.json',
+      kind: 'fixture',
+      label: 'Fixture sintético · events-port.json',
+      detail: 'FIXTURE público, no captura',
+    };
+    let monitor: unknown = MONITOR_VARIED;
+    stubApi({
+      '/api/v1/sources': { body: [...SOURCES, SECOND_SOURCE] },
+      '/api/v1/traffic/monitor': { respond: () => jsonResponse(monitor) },
+    });
+    renderApp(['/']);
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+
+    const start = await screen.findByLabelText(
+      'Intervalo (segundos desde el primer flujo): inicio',
+    );
+    fireEvent.change(start, { target: { value: '2' } });
+    expect(screen.getByText(FOOT(2, 4))).toBeInTheDocument();
+
+    // Otra fuente: otro cálculo, con otra huella y otro intervalo observado.
+    monitor = {
+      ...MONITOR_VARIED,
+      key: { source: 'ffffffffffffffff', ref: { ref: 'r0002', digest: 'd61cd88c652bd1a4' } },
+      decisions: VARIED_DECISIONS.map((item) => ({
+        ...item,
+        ts: item.ts === null ? null : item.ts + 100,
+      })),
+    };
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Fuente de tráfico'), SECOND_SOURCE.id);
+
+    await waitFor(() => expect(screen.getByText(FOOT(4, 4))).toBeInTheDocument());
+    expect(screen.getByLabelText('Intervalo (segundos desde el primer flujo): inicio')).toHaveValue(
+      '0',
+    );
+  });
+
+  it('un valor que la fuente nueva no ofrece se descarta en vez de vaciar la tabla', async () => {
+    const SECOND_SOURCE = {
+      id: 'fixture:events-port.json',
+      kind: 'fixture',
+      label: 'Fixture sintético · events-port.json',
+      detail: 'FIXTURE público, no captura',
+    };
+    let monitor: unknown = MONITOR_VARIED;
+    stubApi({
+      '/api/v1/sources': { body: [...SOURCES, SECOND_SOURCE] },
+      '/api/v1/traffic/monitor': { respond: () => jsonResponse(monitor) },
+    });
+    renderApp(['/']);
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+
+    choose('Protocolo', 'udp');
+    expect(screen.getByText(FOOT(1, 4))).toBeInTheDocument();
+
+    // La fuente nueva no publica `udp`: el valor se va y la tabla vuelve a estar completa.
+    monitor = {
+      ...MONITOR_VARIED,
+      key: { source: 'ffffffffffffffff', ref: { ref: 'r0002', digest: 'd61cd88c652bd1a4' } },
+      facets: { ...MONITOR_VARIED.facets, protocol: ['tcp'] },
+    };
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Fuente de tráfico'), SECOND_SOURCE.id);
+
+    await waitFor(() => expect(screen.getByText(FOOT(4, 4))).toBeInTheDocument());
+    expect(screen.queryByText('Ningún evento coincide con los filtros.')).toBeNull();
+  });
+});
+
+describe('paginación y orden (F08)', () => {
+  it('30 eventos se paginan de 25 en 25, con el pie y el control del baseline', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR_MANY } });
+    renderApp(['/']);
+
+    const table = await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    expect(within(table).getAllByRole('row')).toHaveLength(26);
+    expect(screen.getByText('30 de 30 eventos (filtrados / total)')).toBeInTheDocument();
+    expect(screen.getByText('Página 1 de 2')).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    const firstPage = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[0]?.textContent ?? '');
+
+    await user.click(screen.getByLabelText('Página siguiente'));
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
+    expect(within(table).getAllByRole('row')).toHaveLength(6);
+    const secondPage = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[0]?.textContent ?? '');
+    // Las dos páginas no repiten ni pierden ningún evento: 25 + 5 = 30.
+    expect(firstPage.filter((moment) => secondPage.includes(moment))).toEqual([]);
+
+    await user.click(screen.getByLabelText('Página anterior'));
+    expect(screen.getByText('Página 1 de 2')).toBeInTheDocument();
+    expect(within(table).getAllByRole('row')).toHaveLength(26);
+  });
+
+  it('filtrar vuelve a la primera página y no deja una página vacía', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR_MANY } });
+    renderApp(['/']);
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText('Página siguiente'));
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: 'Protocolo' }));
+    await user.click(screen.getByRole('option', { name: 'tcp' }));
+    expect(screen.getByText('15 de 30 eventos (filtrados / total)')).toBeInTheDocument();
+    expect(screen.getByText('Página 1 de 1')).toBeInTheDocument();
+  });
+
+  it('no ofrece ordenación: el baseline no la tiene y el orden es el del motor', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR_MANY } });
+    renderApp(['/']);
+    const table = await screen.findByRole('table', { name: 'Eventos y decisiones' });
+
+    expect(table.querySelectorAll('th[aria-sort]')).toHaveLength(0);
+    expect(within(table).queryAllByRole('button')).toHaveLength(0);
+    const ids = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[0]?.textContent ?? '');
+    expect(ids).toHaveLength(25);
+    expect(ids[0]).toBe(ids.toSorted()[0]);
+  });
+});
+
+describe('detalle y procedencia (F09)', () => {
+  it('pinta las seis secciones del baseline y el evento seleccionado, no otro', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR_VARIED } });
+    renderApp(['/']);
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'varied-b');
+
+    expect(await screen.findByText('Detalle del evento')).toBeInTheDocument();
+    // Las secciones del baseline, en su orden (incluida la tabla de impedimentos, que no lleva
+    // rótulo de sección porque el baseline tampoco lo lleva).
+    const panel = document.querySelector('[data-panel="panel-events-detail"]') as HTMLElement;
+    const sections = Array.from(panel.querySelectorAll('[data-role="section-title"]')).map(
+      (node) => node.textContent,
+    );
+    expect(sections).toEqual([
+      'Evidencia determinista',
+      'Evidencia ML',
+      'Clasificación de la evidencia',
+      'Decisión',
+      'Traducibilidad y aplicación',
+    ]);
+    expect(within(panel).getByText('Impedimentos y limitaciones')).toBeInTheDocument();
+    // El evento del motor, con su flujo y su decisión, no el primero de la tabla.
+    expect(screen.getByText('varied-b')).toBeInTheDocument();
+    expect(screen.getByText('10.203.7.1:18080')).toBeInTheDocument();
+    // La evidencia del evento se pide por su id.
+    const evidence = requestedPaths().filter((path) => path.includes('/traffic/evidence'));
+    expect(evidence.every((path) => path.includes('event_id=varied-b'))).toBe(true);
+    expect(evidence.length).toBeGreaterThan(0);
+  });
+
+  it('declara que un evento histórico no se correlaciona con un filtro instalado después', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR_VARIED } });
+    renderApp(['/']);
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'varied-a');
+
+    expect(
+      await screen.findByText(
+        'no correlacionable: evento histórico observado antes de cualquier filtro; la aplicación solo afecta a conexiones nuevas posteriores',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('not_applied (sin efecto de red)')).toBeInTheDocument();
+  });
+
+  it('la evidencia del evento se puede reintentar explícitamente, sin repetir nada más', async () => {
+    let calls = 0;
+    stubApi({
+      '/api/v1/traffic/monitor': { body: MONITOR_VARIED },
+      '/api/v1/traffic/evidence': {
+        respond: () => {
+          calls += 1;
+          return calls === 1
+            ? jsonResponse({ error: { code: 'engine_unavailable', message: 'sin respuesta' } }, 503)
+            : jsonResponse(EVENT_EVIDENCE);
+        },
+      },
+    });
+    renderApp(['/']);
+    await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'varied-a');
+
+    expect(await screen.findByText('No se pudo leer la evidencia del evento')).toBeInTheDocument();
+    expect(screen.getByText('engine_unavailable')).toBeInTheDocument();
+    const monitorsBefore = requestedPaths().filter((path) => path.includes('/traffic/monitor'));
+
+    await user.click(screen.getByTestId('evidence-retry'));
+
+    expect(await screen.findByText('Contexto de agente (histórico)')).toBeInTheDocument();
+    expect(calls).toBe(2);
+    expect(requestedPaths().filter((path) => path.includes('/traffic/monitor'))).toEqual(
+      monitorsBefore,
+    );
+  });
+});
+
+describe('replay e invariantes (F10)', () => {
+  it('iniciar, pausar, reiniciar y cambiar de velocidad mueven el fotograma servido', async () => {
+    stubApi();
+    renderApp(['/']);
+    const summary = await screen.findByTestId('replay-summary');
+    expect(within(summary).getByText('en pausa')).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('rp-start'));
+    expect(within(summary).getByText('reproduciendo')).toBeInTheDocument();
+    expect(screen.getByTestId('rp-start')).toBeDisabled();
+
+    await user.click(screen.getByTestId('rp-pause'));
+    expect(within(summary).getByText('en pausa')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Velocidad'), '20×');
+    expect(within(summary).getByText(/\(velocidad 20×\)/)).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('rp-reset'));
+    expect(within(summary).getByText('0.0 s de 8.0 s (velocidad 20×)')).toBeInTheDocument();
+  });
+
+  it('el replay solo lee: ni una escritura al iniciar ni al reiniciar', async () => {
+    stubApi();
+    renderApp(['/']);
+    await screen.findByTestId('replay-summary');
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('rp-start'));
+    await user.click(screen.getByTestId('rp-reset'));
+
+    const writes = vi
+      .mocked(fetch)
+      .mock.calls.filter(([, init]) => init?.method !== undefined && init.method !== 'GET');
+    // `POST /traffic/monitor` es una lectura por contrato; ninguna otra escritura sale de aquí.
+    expect(
+      writes
+        .map(([url]) => new URL(String(url), 'http://127.0.0.1').pathname)
+        .filter((path) => path !== '/api/v1/traffic/monitor'),
+    ).toEqual([]);
+    expect(requestedPaths().some((path) => path.includes('/traffic/replay'))).toBe(true);
   });
 });

@@ -208,6 +208,128 @@ export const MONITOR = {
   sources: ['synthetic:fixtures/policy/events-lab-e7.json'],
 };
 
+/**
+ * Cuatro decisiones con las seis dimensiones variadas, para probar cada filtro por separado.
+ *
+ * Los valores filtrables son los del motor (`services.facets`): el ámbito lleva su procedencia, la
+ * regla ausente es «por defecto» y la evidencia ausente se declara. El evento `varied-d` no tiene
+ * instante, así que el filtro de tiempo lo deja fuera sin inventarle un momento.
+ */
+const VARIED_SPEC = [
+  {
+    eventId: 'varied-a',
+    ts: 1767225600 as number | null,
+    action: 'ALLOW',
+    ruleId: null as string | null,
+    proto: 'tcp' as string | null,
+    direction: 'outbound',
+    agent: 'lab-agent' as string | null,
+    provenance: 'historical',
+    category: 'TOOL_LOCAL' as string | null,
+  },
+  {
+    eventId: 'varied-b',
+    ts: 1767225602 as number | null,
+    action: 'BLOCK',
+    ruleId: 'blk-demo',
+    proto: 'udp',
+    direction: 'internal',
+    agent: 'lab-agent',
+    provenance: 'historical',
+    category: 'PROVIDER_API',
+  },
+  {
+    eventId: 'varied-c',
+    ts: 1767225604 as number | null,
+    action: 'REVIEW',
+    ruleId: 'wl-demo',
+    proto: 'tcp',
+    direction: 'inbound',
+    agent: null,
+    provenance: 'external',
+    category: 'PROVIDER_AUX',
+  },
+  {
+    eventId: 'varied-d',
+    ts: null as number | null,
+    action: 'ALERT',
+    ruleId: 'ml-demo',
+    proto: null as string | null,
+    direction: 'external',
+    agent: 'lab-child',
+    provenance: 'historical',
+    category: null as string | null,
+  },
+];
+
+export const VARIED_DECISIONS = VARIED_SPEC.map((spec, index) =>
+  decision(index, {
+    event_id: spec.eventId,
+    ts: spec.ts,
+    action: spec.action,
+    rule_id: spec.ruleId,
+    flow: {
+      orig_h: '10.203.7.2',
+      orig_p: 41000 + index,
+      resp_h: '10.203.7.1',
+      resp_p: 18080,
+      proto: spec.proto,
+      direction: spec.direction,
+      session_id: null,
+      flow_index: null,
+      uid: null,
+    },
+    scope: {
+      agent: spec.agent,
+      provenance: spec.provenance,
+      evidence: 'FIXTURE: ámbito del evento',
+      credits_current_membership: false,
+    },
+    observed: {
+      sni: null,
+      http_host: spec.category === null ? null : 'fixture',
+      domain: spec.category === null ? null : 'fixture',
+      domain_conflict: false,
+      service: ['http'],
+      category: spec.category,
+    },
+  }),
+);
+
+/**
+ * MONITOR de esas cuatro decisiones con las facetas **servidas** tal cual: el motor publica un
+ * protocolo que ningún evento usa (`icmp`) y omite una dirección que uno de ellos sí tiene
+ * (`outbound`). Si la consola ofreciera lo que hay en las decisiones en vez de lo que publica el
+ * motor, estas dos listas no coincidirían y la prueba lo vería.
+ */
+export const MONITOR_VARIED = {
+  ...MONITOR,
+  decisions: VARIED_DECISIONS,
+  counts: { PROVIDER_API: 1, PROVIDER_AUX: 1, TOOL_LOCAL: 1, 'sin evidencia': 1 },
+  facets: {
+    scope: ['lab-agent (historical)', 'lab-child (historical)', 'sin agente (external)'],
+    category: ['PROVIDER_API', 'PROVIDER_AUX', 'TOOL_LOCAL', 'sin evidencia'],
+    action: ['ALERT', 'ALLOW', 'BLOCK', 'REVIEW'],
+    rule: ['blk-demo', 'ml-demo', 'por defecto', 'wl-demo'],
+    protocol: ['icmp', 'sin dato', 'tcp', 'udp'],
+    direction: ['external', 'inbound', 'internal'],
+  },
+  events: 4,
+  actions: { ALERT: 1, ALLOW: 1, BLOCK: 1, REVIEW: 1 },
+};
+
+/** Treinta eventos para la paginación de 25 en 25 (`traffic.PAGE_SIZE`). */
+export const MONITOR_MANY = {
+  ...MONITOR,
+  decisions: Array.from({ length: 30 }, (_, index) =>
+    decision(index, { event_id: `many-${String(index).padStart(2, '0')}` }),
+  ),
+  counts: { TOOL_LOCAL: 30 },
+  events: 30,
+  actions: { ALLOW: 30 },
+  ml: { states: { disabled: 30 }, reasons: [], model_versions: [] },
+};
+
 /** MONITOR con el modelo E5 **solicitado** y sin bundle: el motor declara `absent` por evento. */
 export const MONITOR_NO_MODEL = {
   ...MONITOR,

@@ -22,7 +22,8 @@
     "check:api": "node scripts/check-api-drift.mjs",
     "e2e:visual": "node e2e/run.mjs",
     "e2e:tours": "node e2e/tours.mjs",
-    "e2e:traffic": "node e2e/traffic.mjs"
+    "e2e:traffic": "node e2e/traffic.mjs",
+    "e2e:trafico": "node e2e/trafico-detalle.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.7",
