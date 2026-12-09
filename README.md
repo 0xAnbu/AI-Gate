@@ -111,7 +111,7 @@ Invariante de diseño: el modelo **no** ejecuta acciones. La política decide; e
 | pytest | 9.2.0 | Tests. |
 | Ruff | 0.17.5 | Linting y formato. |
 | pre-commit | 4.7.0 | Hooks de Git configurados e instalados. |
-| GitHub Actions | - | CI en `.github/workflows/tests.yml`: 8 jobs, ubuntu + windows y E2E con Chromium real (run 48385683630 en `c3ded8c`). |
+| GitHub Actions | - | CI en `.github/workflows/tests.yml`: 8 jobs, ubuntu + windows y E2E con Chromium real (run 48385683630 en `2ad4aab`). |
 
 Zeek procede del repositorio oficial de paquetes de Zeek (`security:/zeek/Debian_Testing`), no del paquete `5.1.1-0kali3` de Kali, que presentaba incompatibilidad con la versión de glibc del sistema. El detalle está en [`docs/DECISIONS.md`](docs/DECISIONS.md).
 

@@ -5,7 +5,7 @@
 > Documento persistente de contexto. Debe permitir retomar el proyecto sin depender del historial de conversaciones.
 >
 > Última actualización: 2026-12-09
-> Entrega en curso: migración de la consola **cerrada** en la rama de entrega `refactor/react-controlled-migration-pr` (`afd8a31` + documentación de T18 en `dbb2ba5`): una sola interfaz —cliente React/TypeScript compilado— servida por `python -m aigate.api` en `http://127.0.0.1:8501`, mismo origen que la API `/api/v1`, usuario ordinario y sin Node en ejecución. Matriz de paridad 68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED (`docs/refactor/MIGRATION_MATRIX.md`); aplazamientos con dueño en `/home/kali/Development/.aigate-control/DEFERRED.md`. La validación con el helper instalado vía sudo y el arranque real en Windows siguen pendientes del operador (filas F40 y Q08, BLOCKED).
+> Entrega en curso: migración de la consola **cerrada** en la rama de entrega `refactor/react-controlled-migration-pr` (`afd8a31` + documentación de T18 en `2ad4aab`): una sola interfaz —cliente React/TypeScript compilado— servida por `python -m aigate.api` en `http://127.0.0.1:8501`, mismo origen que la API `/api/v1`, usuario ordinario y sin Node en ejecución. Matriz de paridad 68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED (`docs/refactor/MIGRATION_MATRIX.md`); aplazamientos con dueño en `/home/kali/Development/.aigate-control/DEFERRED.md`. La validación con el helper instalado vía sudo y el arranque real en Windows siguen pendientes del operador (filas F40 y Q08, BLOCKED).
 > Estado: E5 integrada (PR #4, `db94b0c`): RF con pesos por sesión, test congelado (FPR 29/88, FNR 5/271), bundle privado e inferencia verificada (`docs/MODEL_CARD.md`). E6 integrada (`08fc74b`, correctivo `cb7a816`): motor común de CLI y consola (`docs/POLICY.md`). E7/E7.1: helper privilegiado mínimo y fachada `aigate.enforcement.client` (`docs/POLICY.md` §10). **E8 retirado**: la consola de E8 se sustituyó por el cliente React/TypeScript y su motor se eliminó en T17 (`docs/refactor/DECISIONS.md`, ADR-09); la guía vigente del cliente es `docs/FRONTEND_GUIDE.md`. ISCXVPN2016 (3.3) sigue pendiente de decisión.
 
 ---
@@ -282,7 +282,7 @@ Comprobado el 2026-12-07 (Entrega 9):
 Comprobado el 2026-12-09 (cierre de la migración de la consola):
 
 - Rama de entrega `refactor/react-controlled-migration-pr` en `afd8a31`; CI real
-  (run 48385683630 en `c3ded8c`) con 8 jobs, ubuntu y windows, y E2E con Chromium real.
+  (run 48385683630 en `2ad4aab`) con 8 jobs, ubuntu y windows, y E2E con Chromium real.
 - Una sola interfaz: `bash linux-launcher.sh` (`make up`) deja el servidor único en
   `http://127.0.0.1:8501` (API `/api/v1` + SPA compilada en `frontend/dist`). Health real:
   `GET /api/v1/system/health` (devuelve `instance_id`); no hay endpoint de salud fuera de `/api/v1`.
