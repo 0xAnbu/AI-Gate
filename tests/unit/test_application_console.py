@@ -1,4 +1,4 @@
-"""E8: servicios de la consola sobre E5/E6/E7.1, sin Streamlit ni privilegios."""
+"""E8: casos de uso de la consola sobre E5/E6/E7.1, sin interfaz ni privilegios."""
 
 from __future__ import annotations
 
@@ -11,8 +11,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from aigate.dashboard import services, theme
-from aigate.dashboard.services import Console, ConsoleConfig, ConsoleError, Source
+from aigate.application import services
+from aigate.application.facade import Console
+from aigate.application.services import ConsoleConfig, ConsoleError, Source
 from aigate.enforcement.client import SudoTransport
 from aigate.policy.rules import RuleValidationError, parse_rule
 
@@ -79,7 +80,6 @@ def test_missing_evidence_is_shown_as_missing(cfg, console) -> None:
     assert services.evidence_classes(decision, None) == [
         {"class": "Desconocido", "basis": "sin evidencia de categoría, ámbito ni ML"}
     ]
-    assert theme.cell(None) == theme.ABSENT
 
 
 def test_filters_combine_dimensions_with_and_values_with_or(cfg, console) -> None:
@@ -252,13 +252,6 @@ def test_replay_keeps_order_and_relative_intervals(cfg, console) -> None:
     assert view["duration"] == 8.0 and not view["done"]
     assert services.replay_frame(shuffled, 8.0)["done"]
     assert all(d["enforcement"]["network_effect"] is False for d in view["revealed"])
-
-
-def test_html_from_data_is_escaped() -> None:
-    hostile = '<img src=x onerror="alert(1)">'
-    assert "<img" not in theme.cell(hostile)
-    assert "<img" not in theme.badge(hostile)
-    assert "<img" not in theme.table(("a",), [[theme.cell(hostile)]])
 
 
 def test_console_config_rejects_relative_paths_and_unknown_transport() -> None:

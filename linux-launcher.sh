@@ -142,7 +142,7 @@ deps_hash() {
 }
 
 env_is_complete() {
-    "$PY" -c 'import joblib, numpy, pandas, sklearn, streamlit, yaml, aigate' 2>/dev/null
+    "$PY" -c 'import joblib, numpy, pandas, sklearn, yaml, aigate' 2>/dev/null
 }
 
 install_python_deps() {
@@ -188,7 +188,7 @@ ensure_env() {
     fi
     install_python_deps
     env_is_complete || die "tras instalar, el entorno no importa joblib/numpy/pandas/
-       scikit-learn/streamlit/PyYAML/aigate. Revisa el error de pip anterior; si persiste:
+       scikit-learn/PyYAML/aigate. Revisa el error de pip anterior; si persiste:
        rm -rf .venv y vuelve a ejecutar."
     log "entorno Python listo"
 }
@@ -229,8 +229,8 @@ init_stores() {
        (¿directorio no escribible? revisa permisos de $REPO/var)"
     "$PY" - <<'PY' || die "no se pudo inicializar el registro de la consola var/console
 (¿directorio no escribible? revisa permisos de $REPO/var)"
-from aigate.dashboard.operations import Journal
-from aigate.dashboard.services import ConsoleConfig
+from aigate.application.services.operations import Journal
+from aigate.application.services import ConsoleConfig
 
 print(f"  consola: {Journal(ConsoleConfig.from_env().console_dir).root}")
 PY

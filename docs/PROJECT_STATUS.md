@@ -116,7 +116,7 @@ bloque `current`); `failed_unverified` + `restore_unverified`; estado de E7 migr
 ### 3.2e. Consola web (E8)
 
 `src/aigate/dashboard/{app,traffic,rules,services,operations,verification,theme,state,__main__}.py`,
-`aigate.css`, `static/` (texturas originales), `.streamlit/config.toml`, `scripts/{e8_userns_lab,
+`aigate.css`, `static/` (texturas originales), `scripts/{e8_userns_lab,
 extract_abrigo_assets}.py`, `fixtures/policy/events-lab-e7.json` (FIXTURE). MONITOR/SIMULATE/plan con
 `aigate.policy.api`; borrador y revisiones con `PolicyStore` y precondiciones de versión (incluida
 `restore`, C02); APPLY/rollback/cleanup/rebind por confirmación persistida → operación única →

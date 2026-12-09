@@ -1,7 +1,7 @@
 """Composición explícita de la capa de aplicación.
 
 :class:`Console` ensambla configuración + servicios en el único objeto que consumen las
-interfaces (Streamlit hoy, ``aigate.api`` cuando la necesite). Todo entra por constructor
+interfaces (``aigate.api``). Todo entra por constructor
 —configuración y transporte— así que no hay singletons ocultos y el objeto se puede probar
 sin la interfaz, sin privilegios y con dobles de transporte.
 """
@@ -28,7 +28,7 @@ from .services.revisions import correlate
 
 
 class Console:
-    """Application facade used by the Streamlit views (and testable without Streamlit)."""
+    """Application facade used by the API (and testable without any interface)."""
 
     def __init__(self, cfg: ConsoleConfig, transport: Transport | None = None):
         self.cfg = cfg

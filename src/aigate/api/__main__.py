@@ -1,6 +1,6 @@
 """Arranque del servidor único: API versionada y consola compilada en el mismo origen.
 
-Conserva las precondiciones del contrato anterior (``python -m aigate.dashboard``):
+Conserva las precondiciones del contrato de la consola anterior:
 
 * solo loopback;
 * se niega a ejecutarse elevado salvo dentro de un sandbox ya autorizado;

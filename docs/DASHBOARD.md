@@ -21,14 +21,14 @@ de E7.1.
 
 | Comando | Para qué |
 |---|---|
-| `make dashboard` (`python -m aigate.dashboard [--port N]`) | Consola real en `http://127.0.0.1:8501`. Sin helper, modelo ni corpus privado: MONITOR y SIMULATE funcionan; APPLY muestra por qué no está disponible |
+| `make dashboard` (`python -m aigate.api [--port N]`) | Consola real en `http://127.0.0.1:8501`. Sin helper, modelo ni corpus privado: MONITOR y SIMULATE funcionan; APPLY muestra por qué no está disponible |
 | `make dashboard-lab` (`scripts/e8_userns_lab.py serve --port 8599`) | Consola **dentro** del laboratorio en namespace de usuario (kernel y nftables reales, sin sudo) accesible en `http://127.0.0.1:8599` por un puente local. Prueba del recorrido completo sin privilegios; no sustituye a la validación con sudo |
 | `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out F.json` | El mismo recorrido sin navegador, más los escenarios adversos (F17–F37) |
 
-El lanzador (`src/aigate/dashboard/__main__.py`) ejecuta `streamlit run` con la raíz del checkout
-como directorio de trabajo, de modo que `.streamlit/config.toml` se aplica venga de donde venga la
-invocación. Rechaza direcciones que no sean de loopback y la ejecución como root fuera de un
-namespace de usuario.
+`make dashboard` y `make up` arrancan el servidor único (`python -m aigate.api`): API versionada y
+consola compilada en el mismo origen y puerto, sin Node en ejecución ordinaria. Rechaza direcciones
+que no sean de loopback, los puertos fuera de rango y la ejecución como root fuera de un namespace
+de usuario. La consola heredada y su módulo de arranque se retiraron en T17 (ADR-09).
 
 Configuración del servidor (nunca del navegador):
 
@@ -44,7 +44,7 @@ Configuración del servidor (nunca del navegador):
 
 ```text
 Navegador (127.0.0.1)
-   │  WebSocket de Streamlit (XSRF, CORS, hosts permitidos)
+   │  HTTP same-origin (sesión, cabeceras de seguridad, sin CORS abierto)
    ▼
 app.py ── traffic.py ── rules.py          presentación (sin lógica de negocio)
    │            │            │
@@ -63,16 +63,16 @@ verification.py sondas fijas                │ PipeTransport → Named Pipe del
 
 | Módulo | Responsabilidad |
 |---|---|
-| `app.py` | Página, navegación (Tráfico / Reglas), menú lateral, comprobaciones de arranque |
+| `app.py` | Página, navegación (Tráfico / Reglas), menú lateral, comprobaciones de arranque — **retirado en T17**; hoy lo aporta `frontend/src` |
 | `traffic.py` | Fuentes, resumen, filtros, tabla, detalle de evento, replay |
 | `rules.py` | Editor, borrador, revisiones, simulación, plan, aplicación, verificación, historial |
 | `services.py` | Única integración con E5/E6/E7.1; `Console` (estado, preparar, confirmar, despachar) |
 | `operations.py` | Registro persistente: confirmación → operación → envío idempotente (C03/C04) |
 | `verification.py` | Sondas del laboratorio con destinos fijos y veredicto correlacionado (C06) |
 | `theme.py`, `aigate.css`, `static/` | Sistema de diseño Abrigo; escapado de todo valor de datos |
-| `state.py` | Pegamento Streamlit: consola única por proceso, fuente activa, cachés de MONITOR |
+| `state.py` | (retirado en T17) estado por proceso de la consola heredada; hoy lo aportan los hooks del cliente |
 
-Todo `services`/`operations`/`verification` se prueba sin Streamlit.
+Todo `services`/`operations`/`verification` se prueba sin interfaz.
 
 ## 4. Vista Tráfico
 
@@ -254,11 +254,12 @@ con tokens, revisión, digest, plan, namespace, contadores antes/después, sonda
 muestra como «vigente» solo mientras el token del último estado coincide. `connection_verified` del
 helper no se usa (siempre `false`). Los procesos del laboratorio son FIXTURES, no agentes LLM.
 
-## 8. Superficie web
+## 8. Superficie web (histórico del baseline)
 
-`.streamlit/config.toml`: `server.address = 127.0.0.1`, XSRF y CORS activos, `allowedHosts =
-[127.0.0.1, localhost]` (DNS rebinding), `enableAgentApi = false`, `enableStaticServing = true`
-(texturas locales), sin estadísticas de uso, `maxUploadSize = 5`. Comprobado en
+La superficie del baseline (servidor del motor anterior: loopback, XSRF y CORS activos,
+`allowedHosts` de loopback, API de agentes desactivada, texturas locales y `maxUploadSize = 5`) se
+sustituye por `src/aigate/api/security.py` y `src/aigate/api/app.py`: sesión por cookie, cabeceras
+de seguridad, sin CORS abierto y límites de subida del servidor único. Comprobado en
 `docs/evidence/e8/web-security.txt`: WebSocket aceptado desde el propio origen (101), rechazado con
 Host u Origin ajenos (403), API de agentes 403, escucha solo en 127.0.0.1, proceso del usuario
 `kali`; el navegador no hizo peticiones a otros hosts durante el recorrido.
@@ -303,7 +304,7 @@ de datos que entra en HTML pasa por `theme.esc`.
   namespace acreditado (POLICY §10.3).
 - `request_id` se deduplica en una ventana de 500 peticiones mutantes. Operación antigua sin
   resolver: consultar y correlacionar antes de considerar un reenvío (D-053, POLICY §10.6).
-- Los selectores CSS dependen de `streamlit==1.67.0` (DESIGN_SYSTEM §8).
+- Los selectores CSS del baseline quedaron fijados a la versión del motor retirado (DESIGN_SYSTEM §8); la consola actual no depende de ellos.
 - El replay reproduce MONITOR sobre eventos ya evaluados; la ingesta PCAP/PCAPNG completa es de E9.
 - Las texturas Abrigo se aprueban para uso local; no distribuir texturas o derivados sin derechos
   confirmados (D-059 y DESIGN_SYSTEM §2).

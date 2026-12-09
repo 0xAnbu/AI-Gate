@@ -278,16 +278,3 @@ def test_the_probe_only_asks_the_helper_for_status(tmp_path, monkeypatch) -> Non
     assert evidence["stable"] is True and evidence["correlation"]["state"] == "none"
     assert journal.evidence is evidence  # se guardó como evidencia, sin tocar el diario
     assert {v["kind"] for v in evidence["verdicts"]} >= {"reachable", "external_control"}
-
-
-def test_adapter_reexports_the_application_objects(monkeypatch) -> None:
-    """``aigate.dashboard.verification`` no guarda una segunda implementación (se retira en #28)."""
-    from aigate.application.services import verification as owner
-    from aigate.dashboard import verification as adapter
-
-    for name in adapter.__all__:
-        assert getattr(adapter, name) is getattr(owner, name), name
-
-    replacement = lambda lab: {}  # noqa: E731 - doble de prueba
-    monkeypatch.setattr(adapter, "probe_round", replacement)
-    assert owner.probe_round is replacement

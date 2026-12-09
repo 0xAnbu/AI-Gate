@@ -24,7 +24,7 @@ export interface SelectProps {
  * Selector de una opción (`st.selectbox`).
  *
  * `select` nativo con el aspecto del prototipo (`.sel`: 40 px, radio 8, caret propio). El
- * baseline usaba el combobox de react-aria porque Streamlit lo impone; aquí el control nativo da
+ * baseline usaba el combobox de react-aria porque la consola heredada lo imponía; aquí el control nativo da
  * el mismo contrato de teclado y anuncio con menos piezas. Las opciones son el texto exacto de
  * la API: no se reetiquetan ni se reordenan.
  */

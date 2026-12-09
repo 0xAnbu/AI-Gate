@@ -14,7 +14,7 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* El campo Tipo va fuera del formulario y, como todo widget de Streamlit, con 16 px de sangría
+/* El campo Tipo va fuera del formulario y, como todo widget de la consola heredada, con 16 px de sangría
  * sobre el borde del cuerpo; el párrafo de arriba no la lleva. */
 .standalone {
   padding: 0 16px;

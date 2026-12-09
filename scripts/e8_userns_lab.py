@@ -4,11 +4,11 @@
 Dos usos, ambos desde la raíz del repositorio:
 
 ``walkthrough`` — recorrido de la consola sin navegador, a través de los mismos servicios que
-usa la web (:class:`aigate.dashboard.services.Console`, registro persistente y verificación)::
+usa la web (:class:`aigate.application.facade.Console`, registro persistente y verificación)::
 
     unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out F.json
 
-``serve`` — la consola web real (Streamlit, ``python -m aigate.dashboard``) dentro del
+``serve`` — la consola real (``python -m aigate.api``: API versionada y SPA compilada) dentro del
 laboratorio, accesible desde un navegador del host por un puente local::
 
     .venv/bin/python scripts/e8_userns_lab.py serve --port 8599     # abre http://127.0.0.1:8599
@@ -45,8 +45,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import e7_userns_lab as e7  # noqa: E402
 
-from aigate.dashboard import services, verification  # noqa: E402
-from aigate.dashboard.operations import ConfirmationError  # noqa: E402
+from aigate.application import services  # noqa: E402
+from aigate.application.facade import Console  # noqa: E402
+from aigate.application.services import verification  # noqa: E402
+from aigate.application.services.operations import ConfirmationError  # noqa: E402
 from aigate.enforcement import demo  # noqa: E402
 from aigate.enforcement.client import (  # noqa: E402
     EnforcementUnavailable,
@@ -109,7 +111,7 @@ class FlakyTransport:
 
 def _confirm_in_child(cfg: services.ConsoleConfig, conf_id: str, queue) -> None:
     try:
-        operation = services.Console(cfg).confirm(conf_id)
+        operation = Console(cfg).confirm(conf_id)
         queue.put({"op": operation["id"], "state": operation["state"]})
     except Exception as error:  # noqa: BLE001 - se informa al proceso padre
         queue.put({"error": f"{type(error).__name__}: {error}"})
@@ -121,7 +123,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
     holder = lab["holder"].pid
     try:
         foreign_before, host_before = e7.foreign_listing(holder), e7.host_listing()
-        console = services.Console(cfg)
+        console = Console(cfg)
         store = console.store
         lab_cfg = cfg.lab()
 
@@ -238,7 +240,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
         console.refresh_status()
         conf = console.prepare("apply", saved.id)
         operation, created = console.journal.consume(conf["id"])
-        restarted = services.Console(cfg)
+        restarted = Console(cfg)
         pending = restarted.journal.unresolved(cfg.agent)
         resumed = restarted.dispatch(operation["id"])
         rec.check(
@@ -373,7 +375,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
 
         def probe_with_change(lab_conf):
             result = original(lab_conf)
-            other_console = services.Console(cfg)
+            other_console = Console(cfg)
             other_console.refresh_status()
             other_console.confirm(other_console.prepare("rollback")["id"])
             return result
@@ -398,7 +400,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
             "lab-agent": lab["config"]["agents"]["lab-agent"]
             | {"netns_path": lab["config"]["host_netns_path"]}
         }
-        wrong_console = services.Console(
+        wrong_console = Console(
             services.ConsoleConfig(**{**cfg.__dict__, "console_dir": tmp / "console-wrong"}),
             LocalTransport(Enforcer(wrong, NftEngine(wrong["nft_path"])), os.getuid()),
         )
@@ -483,7 +485,7 @@ def inner(sock: Path, ready: Path) -> int:
         "AIGATE_POLICY_STORE": str(cfg.store_dir),
     }
     web = subprocess.Popen(
-        [sys.executable, "-m", "aigate.dashboard", "--port", "8501"], cwd=ROOT, env=env
+        [sys.executable, "-m", "aigate.api", "--port", "8501"], cwd=ROOT, env=env
     )
     try:
         deadline = time.monotonic() + 60

@@ -1,8 +1,8 @@
 """Fábrica de la aplicación: una sola costura para todo el backend.
 
 Toda prueba de API usa esta fábrica con dobles inyectados; nunca arranca procesos
-ni necesita privilegios. Streamlit, mientras siga vivo durante la transición,
-consume los mismos servicios de aplicación (:class:`aigate.application.facade.Console`).
+ni necesita privilegios. Consume los casos de uso de aplicación
+(:class:`aigate.application.facade.Console`) a través de su capa de servicios.
 
 ``create_app`` es el único punto de composición: si falta el frontend compilado la
 aplicación se construye igual (la API es útil sin interfaz) y la ruta estática

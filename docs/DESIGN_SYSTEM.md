@@ -18,7 +18,7 @@ de neón ni una imagen de fondo detrás de componentes genéricos.
 
 ## 2. Texturas originales
 
-Extraídas de las URLs `data:` del HTML con `scripts/extract_abrigo_assets.py` (orden del CSS del
+Extraídas de las URLs `data:` del HTML original con el extractor del baseline (orden del CSS del
 prototipo). Ninguna se generó ni sustituyó. Manifiesto con dimensiones, formato y SHA-256 en
 `src/aigate/dashboard/assets.json`; `--check` comprueba que el repositorio coincide con el HTML.
 
@@ -53,7 +53,7 @@ este cierre no reescribe ramas ni promete eliminar copias externas.
 --shadow: 0 12px 32px #08000472;  --radius: 15px;  --navw: 238px;  color-scheme: dark;
 ```
 
-Tema de Streamlit (`.streamlit/config.toml`): base oscura, primario `#e7a3b6`, fondo `#17090d`,
+Tema del baseline (configuración del motor retirado): base oscura, primario `#e7a3b6`, fondo `#17090d`,
 fondo secundario `#2a0f18`, texto `#f7e6e9`, borde `#c7859638`.
 
 ## 4. Tipografía e iconos
@@ -135,7 +135,7 @@ Estados semánticos (color + texto + icono):
 «Decisión BLOCK» (insignia con punto), «regla instalada» (insignia rosa con escudo) y «conexión
 bloqueada verificada» (insignia sólida con icono) son visualmente distintas.
 
-## 8. Personalización de Streamlit (fijada a `streamlit==1.67.0`)
+## 8. Personalización del motor retirado (histórico del baseline)
 
 Selectores internos usados por `aigate.css`; comprobados en Chromium con esa versión. Si se
 actualiza Streamlit, repetir el recorrido visual de `docs/DASHBOARD.md` §10.
@@ -204,7 +204,7 @@ columna). Verificado en Chromium a 1440×900 y 1024×768 (`docs/evidence/e8/19-*
 
 | ID | Evidencia | Resultado |
 |---|---|---|
-| V01 | `assets.json` + `extract_abrigo_assets.py --check` + `test_original_textures_are_served_locally…` | Cumple |
+| V01 | `frontend/src/assets/README.md` (procedencia y hashes) + arnés visual (geometría y píxel) | Cumple |
 | V02–V05 | `17-comparacion-prototipo.webp` (mismo navegador, regiones equivalentes) + §5–§6 | Cumple: fondo, menú, cabecera y tarjetas con las mismas capas |
 | V06 | §7 (hover, foco y deshabilitado medidos con `getComputedStyle`) + capturas | Cumple |
 | V07 | `01`, `06`, `11`, `15` | Cumple |

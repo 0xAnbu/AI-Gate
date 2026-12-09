@@ -4,7 +4,7 @@ Complementa ``test_application_boundaries.py`` (dirección de dependencias y cic
 prohibiciones que el refactor no puede permitir:
 
 1. la capa de aplicación (``aigate.application``) y el dominio que consume no conocen frameworks de
-   interfaz ni el transporte: nada de FastAPI, Starlette, Streamlit ni Uvicorn;
+   interfaz ni el transporte: nada de FastAPI, Starlette ni Uvicorn;
 2. la consola no decide: pide las decisiones al servidor. Todo el tráfico de red del cliente pasa
    por ``frontend/src/api`` y ninguna otra capa escribe rutas ``/api/v1`` a mano.
 
@@ -14,6 +14,7 @@ Se lee el AST y el código fuente; no se importan los módulos ni se arranca nad
 from __future__ import annotations
 
 import ast
+import importlib.util
 import re
 from pathlib import Path
 
@@ -24,10 +25,10 @@ SRC = ROOT / "src" / "aigate"
 CLIENT = ROOT / "frontend" / "src"
 
 #: Frameworks de interfaz que la lógica de negocio no puede conocer.
-PROHIBITED_FRAMEWORKS = ("fastapi", "starlette", "streamlit", "uvicorn")
+PROHIBITED_FRAMEWORKS = ("fastapi", "starlette", "uvicorn")
 
 #: Paquetes del propio producto que son interfaz, no lógica: tampoco desde la aplicación.
-PROHIBITED_INTERFACES = ("aigate.api", "aigate.dashboard")
+PROHIBITED_INTERFACES = ("aigate.api",)
 
 
 def _modules(relative: str) -> list[Path]:
@@ -88,6 +89,17 @@ def _client_sources() -> list[Path]:
         and not path.name.endswith((".test.ts", ".test.tsx"))
         and path.relative_to(CLIENT).parts[0] not in {"api", "mocks"}
     )
+
+
+def test_no_compatibility_console_package_remains() -> None:
+    """Una sola interfaz: la consola heredada y sus adaptadores no dejan segundo camino.
+
+    El paquete de compatibilidad re-exportaba la capa de aplicación y reenviaba escrituras; con él
+    fuera, cualquier reaparición sería un segundo camino a los mismos casos de uso.
+    """
+    assert not (SRC / "dashboard").exists(), "el paquete de la consola heredada sigue en src/"
+    assert not list(SRC.rglob("_compat.py")), "queda un adaptador de compatibilidad"
+    assert importlib.util.find_spec("aigate.dashboard") is None, "aigate.dashboard sigue importable"
 
 
 def test_client_only_reaches_the_api_through_the_api_layer() -> None:

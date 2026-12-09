@@ -108,7 +108,7 @@ una vez ya ejecutado; esa comprobación no hace seguro invocar un script no conf
 ```text
 src/aigate/dashboard/{__init__,__main__,app,traffic,rules,services,operations,verification,theme,state}.py
 src/aigate/dashboard/{aigate.css,assets.json,static/{cloth,rose,metric-cloth}.webp}
-.streamlit/config.toml  Makefile (dashboard, dashboard-lab)  pyproject.toml (package-data)
+Makefile (dashboard, dashboard-comp|at, dashboard-lab)  pyproject.toml (package-data)
 scripts/e8_userns_lab.py  scripts/extract_abrigo_assets.py  fixtures/policy/events-lab-e7.json
 src/aigate/policy/store.py (C02)  src/aigate/policy/__main__.py (--expect-version)
 src/aigate/enforcement/demo.py (counters/start_servers públicos; el helper instalado no cambia)
@@ -209,7 +209,7 @@ Medido en Chromium: tinta del número 328–371 dentro de su caja 328–372; sin
 | `unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh` | kernel real, sin sudo | dos scopes `VERIFIED` en el mismo namespace con miembros disjuntos, proceso ajeno excluido, `NOT_RUNNING` al terminar |
 | `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out /tmp/e9-e8-userns.json` | kernel real + nft real | `PASS 20/20`; `helper_version` `e4bb55d55e63d4c1` |
 | `.venv/bin/python scripts/sanitize_dataset.py verify` | corpus privado (agregado) | 98 manifiestos v2, 0 fallos |
-| `bash linux-launcher.sh` en `git clone` local sin `.venv`/`var/` | checkout limpio | consola `200` en `127.0.0.1:8501`; segunda pasada idempotente (1 solo proceso `streamlit run`) |
+| `bash linux-launcher.sh` en `git clone` local sin `.venv`/`var/` | checkout limpio | consola `200` en `127.0.0.1:8501`; segunda pasada idempotente (1 solo proceso `aigate.api`) |
 | Chromium headless vía CDP contra la consola arrancada | navegador real | vista Tráfico, chip `CONTEXTO VERIFIED`, bloque de contexto abierto; capturas `docs/evidence/e9/{traffic,execution-context}.webp` |
 | `.venv/bin/python scripts/e9_model_errors.py` | artefacto E5 | tabla por condición con denominadores (`docs/VALIDATION.md` §5) |
 
@@ -422,7 +422,7 @@ autorización para distribuir recursos gráficos.
 | 1 | C01 validó el helper desde el procedimiento anterior | La instalación futura exige copia protegida (D-047) |
 | 2 | El laboratorio userns usa `LocalTransport` | El ensayo C01 separado sí probó sudoers y la configuración de root |
 | 3 | El filtro afecta a todo proceso del namespace (también el `sleep` que lo mantiene en el laboratorio userns) | Enumerado en cada estado y en la confirmación |
-| 4 | Selectores CSS fijados a `streamlit==1.67.0` | Estilo, no función; repetir el recorrido visual al actualizar |
+| 4 | Selectores CSS del baseline fijados a la versión del motor retirado | Estilo, no función; repetir el recorrido visual al actualizar |
 | 5 | Texturas sin derechos confirmados ya alcanzables públicamente desde `main` y `entrega-8-consola-web` (`59fdffe`) | No republicar; separar recursos para cualquier distribución (D-059) |
 | 6 | La consola arranca el fixture HTTP del laboratorio (sin privilegios) al verificar si no responde | Se termina al salir la consola |
 | 7 | Ventana de deduplicación de `request_id` del helper: 500 peticiones mutantes | Heredado de E7.1 |
@@ -509,7 +509,7 @@ git status --short --branch
 make check
 ip netns list                        # vacío salvo aigate-e7 durante el ensayo
 sysctl net.ipv4.ip_forward           # 0 (E7/E8 no lo cambian)
-pgrep -fa 'e8_userns_lab|streamlit run'   # laboratorio userns: kill <pid de "serve"> lo limpia todo
+pgrep -fa 'e8_userns_lab|aigate.api'   # laboratorio userns: kill <pid de "serve"> lo limpia todo
 ```
 
 ## Reglas para no romper el estado

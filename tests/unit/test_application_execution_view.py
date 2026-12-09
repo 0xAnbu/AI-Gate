@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from aigate.dashboard import services
+from aigate.application import services
+from aigate.application.facade import Console
+from aigate.application.services import execution as execution_service
 from aigate.execution import cgroup, identity
 from aigate.execution.cgroup import Support
 
@@ -34,11 +36,11 @@ def console(tmp_path, monkeypatch):
         transport="userns-lab",
         lab_config=tmp_path / "enforcer.json",
     )
-    return services.Console(cfg)
+    return Console(cfg)
 
 
 def test_without_record_or_support_the_console_says_unsupported(console, monkeypatch):
-    monkeypatch.setattr(services, "execution_support", lambda: NO_SUPPORT)
+    monkeypatch.setattr(execution_service, "execution_support", lambda: NO_SUPPORT)
     view = console.execution_view()
     assert view["status"] == "UNSUPPORTED"
     assert view["supported"] is False and "cgroup v2" in view["reason"]
@@ -47,7 +49,7 @@ def test_without_record_or_support_the_console_says_unsupported(console, monkeyp
 
 def test_without_record_the_status_is_not_running(console, monkeypatch):
     ok = Support(version=2, unified=True, user_manager=True, systemd_run=True, reason="ok")
-    monkeypatch.setattr(services, "execution_support", lambda: ok)
+    monkeypatch.setattr(execution_service, "execution_support", lambda: ok)
     view = console.execution_view()
     assert view["status"] == "NOT_RUNNING" and view["reason"] == "sin ejecución registrada"
 
@@ -69,7 +71,7 @@ def test_record_without_support_is_stale_not_verified(console, monkeypatch, tmp_
         },
     }
     identity.save_record(console.cfg.execution, record)
-    monkeypatch.setattr(services, "execution_support", lambda: NO_SUPPORT)
+    monkeypatch.setattr(execution_service, "execution_support", lambda: NO_SUPPORT)
     view = console.execution_view()
     assert view["status"] == "STALE" and "vigencia no garantizable" in view["reason"]
     assert view["record"] == record
@@ -79,7 +81,7 @@ def test_invalid_record_is_reported_as_unavailable(console, monkeypatch):
     console.cfg.execution.parent.mkdir(parents=True, exist_ok=True)
     console.cfg.execution.write_text('{"schema_version": 99}')
     monkeypatch.setattr(
-        services,
+        execution_service,
         "execution_support",
         lambda: Support(2, True, True, True, "ok"),
     )
@@ -167,35 +169,11 @@ def test_live_execution_is_verified_from_the_console(console):
         launcher.communicate(timeout=10)
 
 
-def _app_html(tmp_path, monkeypatch, record: dict | None) -> str:
-    import streamlit as st
-    from streamlit.testing.v1 import AppTest
-
-    console = tmp_path / "console"
-    monkeypatch.setenv("AIGATE_POLICY_STORE", str(tmp_path / "policy"))
-    monkeypatch.setenv("AIGATE_CONSOLE_DIR", str(console))
-    monkeypatch.setenv("AIGATE_LAB_RUN_DIR", str(tmp_path / "run"))
-    st.cache_resource.clear()
-    if record is not None:
-        identity.save_record(console / "execution.json", record)
-    app = ROOT / "src" / "aigate" / "dashboard" / "app.py"
-    at = AppTest.from_file(str(app), default_timeout=60).run()
-    assert not at.exception
-    return " ".join(h.proto.body for h in at.html)
-
-
-def test_traffic_view_shows_the_execution_status_chip(tmp_path, monkeypatch):
-    """CG12: la vista Tráfico muestra el estado del contexto sin bloquear el resto."""
-    body = _app_html(tmp_path, monkeypatch, None)
-    assert "CONTEXTO" in body
-    assert "FLUJOS OBSERVADOS" in body  # la vista sigue operativa sin registro
-
-
 def test_demo_provenance_is_carried_to_the_console(tmp_path):
     """La consola conserva la procedencia LAB_DEMO del documento de eventos (D-064)."""
     import json
 
-    from aigate.dashboard import services
+    from aigate.application import services
 
     cfg = services.ConsoleConfig(
         root=ROOT,
@@ -218,30 +196,3 @@ def test_demo_provenance_is_carried_to_the_console(tmp_path):
     loaded = services.load_traffic(cfg, source)
     assert loaded.provenance["kind"] == "LAB_DEMO"
     assert any("LAB_DEMO" in note for note in loaded.notes)
-
-
-def test_demo_source_renders_with_lab_chip(tmp_path, monkeypatch):
-    """La demo pública se ve en la vista Tráfico y se identifica como laboratorio (D-064)."""
-    import streamlit as st
-    from streamlit.testing.v1 import AppTest
-
-    demo = ROOT / "var" / "demo" / "events" / "events-demo-lab.json"
-    if not demo.is_file():
-        pytest.skip("demo pública no generada: python scripts/e9_demo.py prepare")
-    console = tmp_path / "console"
-    uploads = console / "uploads"
-    uploads.mkdir(parents=True)
-    name = f"{'b' * 16}.json"
-    uploads.joinpath(name).write_text(demo.read_text())
-    monkeypatch.setenv("AIGATE_POLICY_STORE", str(tmp_path / "policy"))
-    monkeypatch.setenv("AIGATE_CONSOLE_DIR", str(console))
-    monkeypatch.setenv("AIGATE_LAB_RUN_DIR", str(tmp_path / "run"))
-    st.cache_resource.clear()
-    app = ROOT / "src" / "aigate" / "dashboard" / "app.py"
-    at = AppTest.from_file(str(app), default_timeout=60)
-    at.session_state["src_id"] = f"upload:{name}"
-    at.run()
-    assert not at.exception
-    body = " ".join(h.proto.body for h in at.html)
-    assert "LAB_DEMO · LABORATORIO" in body
-    assert "lab-demo-http-tls" in body

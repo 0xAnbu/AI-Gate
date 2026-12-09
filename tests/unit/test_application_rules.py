@@ -1,7 +1,7 @@
 """Contrato del servicio de reglas (F11): la autoridad sobre el almacén de políticas.
 
 Estas pruebas fijan en la capa de aplicación las garantías que antes solo existían dentro de la
-vista Streamlit: validación de dominio, reconocimiento obligatorio de una regla sin selectores,
+consola heredada: validación de dominio, reconocimiento obligatorio de una regla sin selectores,
 versión esperada del borrador, ``id`` del cuerpo igual al de la ruta y HEAD visto al guardar. Un
 cambio aquí es un cambio de comportamiento observable (o una segunda implementación colada).
 """
@@ -31,7 +31,6 @@ from aigate.policy.store import PolicyStore, RevisionConflict
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 ENV = {**os.environ, "PYTHONPATH": str(SRC)}
-DASHBOARD_RULES = SRC / "aigate" / "dashboard" / "rules.py"
 
 
 @pytest.fixture
@@ -228,55 +227,33 @@ def test_a_revision_summary_is_json_serialisable(store) -> None:
 # --- una sola implementación -------------------------------------------------------------------
 
 
-def test_the_view_does_not_keep_a_second_validation_path() -> None:
-    """La vista no valida ni muta el almacén: solo dibuja lo que decide ``RuleService``."""
-    source = DASHBOARD_RULES.read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    imported = {
-        alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom)
-        for alias in node.names
-    }
-    imported |= {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert not imported & {"parse_rule", "validate_rules", "require_rule", "aigate.policy.api"}
-    mutations = {
-        "add_rule",
-        "update_rule",
-        "delete_rule",
-        "set_enabled",
-        "replace_draft",
-        "save_draft",
-        "restore",
-        "validate_draft",
-        "status",
-        "draft",
-        "history",
-        "diff",
-    }
-    found = {
-        node.func.attr
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in mutations
-        and _reads_the_store(node.func.value)
-    }
-    assert found == set(), f"la vista llama directamente al almacén: {sorted(found)}"
-
-
-def _reads_the_store(receiver: ast.expr) -> bool:
-    """``cons.store.x``, ``self.store.x`` o ``store.x``: acceso directo al ``PolicyStore``."""
-    if isinstance(receiver, ast.Name):
-        return receiver.id == "store"
-    return isinstance(receiver, ast.Attribute) and receiver.attr == "store"
+def test_only_the_rule_service_reaches_the_policy_validation_api() -> None:
+    """Una sola puerta de validación: ni la API ni ninguna otra capa reparsean reglas."""
+    validation_names = {"parse_rule", "validate_rules", "require_rule", "aigate.policy.api"}
+    offenders: dict[str, list[str]] = {}
+    for path in sorted(SRC.rglob("*.py")):
+        relative = path.relative_to(SRC).as_posix()
+        if relative.startswith(("aigate/application/", "aigate/policy/")):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imported = {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            for alias in node.names
+        }
+        imported |= {
+            node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+        }
+        if found := sorted(imported & validation_names):
+            offenders[relative] = found
+    assert offenders == {}, f"validación duplicada fuera de RuleService: {offenders}"
 
 
 def test_application_rule_service_loads_no_framework() -> None:
     code = (
         "import sys, aigate.application.services.rules; "
-        "bad = [m for m in ('streamlit', 'fastapi', 'starlette', 'aigate.api', "
-        "'aigate.dashboard') if m in sys.modules]; "
+        "bad = [m for m in ('fastapi', 'starlette', 'aigate.api') if m in sys.modules]; "
         "print(','.join(bad))"
     )
     done = subprocess.run(

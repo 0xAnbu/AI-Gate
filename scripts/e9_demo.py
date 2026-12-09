@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any, Final
 
 ROOT: Final = Path(__file__).resolve().parents[1]
-# El script importa `aigate` en tiempo de ejecución (`aigate.dashboard.services`): antepone su
+# El script importa `aigate` en tiempo de ejecución (los casos de uso de la consola): antepone su
 # propio árbol para que la demo publique en la consola de ESTE checkout y no en la que hubiera
 # instalada en el intérprete (misma convención que `e7_userns_lab.py`/`e8_userns_lab.py`).
 sys.path.insert(0, str(ROOT / "src"))
@@ -870,7 +870,7 @@ def _build_policy(build: Path, events: list[Any]) -> dict[str, Any]:
 
 def _publish_events(events_path: Path) -> dict[str, Any]:
     """Deja los eventos en la bandeja controlada de la consola, nombrados por contenido."""
-    from aigate.dashboard.services import ConsoleConfig, available_sources, store_upload
+    from aigate.application.services import ConsoleConfig, available_sources, store_upload
 
     config = ConsoleConfig.from_env()
     source = store_upload(config, EVENTS_NAME, events_path.read_bytes())
@@ -1126,7 +1126,7 @@ def _discard_console_copy(state: dict[str, Any] | None) -> list[str]:
     name = (state or {}).get("console_upload")
     if not isinstance(name, str) or not name:
         return []
-    from aigate.dashboard.services import ConsoleConfig
+    from aigate.application.services import ConsoleConfig
 
     upload = ConsoleConfig.from_env().uploads_dir / name
     if upload.is_file() and hash_file(upload).startswith(upload.stem):

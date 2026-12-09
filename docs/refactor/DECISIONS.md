@@ -192,3 +192,39 @@
 | A-05 | Qué módulos de test se conservan, renombran o sustituyen, aserción por aserción | ticket de calidad (Q02/Q07) | equivalencia documentada (ADR-13) |
 | A-06 | Umbrales de tolerancia visual y conjunto de máscaras dinámicas | ticket de paridad visual (Q06) | condiciones fijas de captura y línea base aprobada |
 | A-07 | Alcance de la validación con un cliente de IA real dentro del perímetro | usuario | decisión de egreso (`PROJECT_STATUS.md` §5 #20) |
+
+## ADR-09 — La consola heredada se retira y `aigate.dashboard` desaparece
+
+- **Contexto.** T16 acreditó la paridad con ejecución real (matriz 68 VALIDATED / 4 IMPLEMENTED /
+  4 BLOCKED, CI de 8 jobs verde en `9326c76`, E2E con Chromium real). La directiva de aceleración
+  (§3, T17) autoriza la retirada tras T16 y aplaza las demostraciones artificiales de
+  mantenibilidad cuando las fronteras ya están cubiertas por pruebas.
+- **Decisión.**
+  1. La ejecución ordinaria (`bash linux-launcher.sh`, `pwsh -File windows-launcher.ps1`,
+     `make up`, `make dashboard`, `python -m aigate.api`) arranca **un solo servidor**: API
+     versionada + SPA compilada, mismo origen y puerto. `make dashboard-lab` sigue apuntando al
+     laboratorio userns (`scripts/e8_userns_lab.py serve`), que ahora sirve también el servidor
+     único dentro del namespace.
+  2. El paquete `aigate.dashboard` (adaptadores `services`/`operations`/`verification`, `_compat`,
+     `__main__`) **se elimina**. Sus consumidores importan los casos de uso de
+     `aigate.application` directamente; el reenvío de escrituras (`install_forwarding`) se retira
+     con él, y las pruebas que lo usaban parchean el módulo dueño real
+     (`aigate.application.services.execution`, `aigate.application.facade`).
+  3. `python -m aigate.dashboard` **deja de existir** (ya no hay módulo) y `make dashboard-compat`
+     se conserva como **error explícito** con el sustituto: exit 2 y mensaje que señala
+     `make dashboard` / `make up`. Nada rompe en silencio.
+  4. La superficie pública de los casos de uso es `aigate.application.services`
+     (`services/__init__.py` re-exporta símbolos de sus propios módulos; no importa `facade`,
+     para no crear ciclo).
+- **Consecuencias.** Una sola interfaz y una sola puerta a la API; `application/**` sigue sin
+  conocer FastAPI/Starlette/Uvicorn ni `aigate.api`; el cliente llega al servidor solo por
+  `frontend/src/api`. Las pruebas que medían el HTML o el motor de la consola heredada se sustituyen
+  por su equivalente React/Chromium o se retiran con la justificación de su fila en
+  `TEST_COVERAGE_MAPPING.md` §13.
+- **Riesgo residual.** Los documentos del baseline (este registro de la migración, las capturas
+  congeladas y las notas de diseño/entrega de E8) siguen nombrando la consola retirada como
+  historia: nombrar lo retirado es su propósito. Ninguna orden ejecutable de la consola retirada
+  queda en documentación viva, launchers, dependencias, configuración ni código (gate
+  `no_streamlit`).
+- **Fuente.** Directiva §3 (T17), ticket T17, `INVARIANTS.md` (retirada tras acreditar sustitución),
+  `DEFERRED.md`.

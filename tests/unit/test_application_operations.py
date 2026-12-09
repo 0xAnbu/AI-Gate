@@ -1,6 +1,6 @@
 """Contrato del registro de operaciones (E8, C03/C04) ya en la capa de aplicación.
 
-Las garantías que sostiene la consola no dependen de Streamlit: viven en
+Las garantías que sostiene la consola no dependen de la interfaz: viven en
 :mod:`aigate.application.services.operations`, que es ahora el único dueño del diario. Estas
 pruebas las fijan ahí, sobre los dos modos de fallo que sí importan — una respuesta perdida no
 puede duplicar la operación y un proceso que muere no puede dejar el diario mintiendo sobre lo
@@ -148,16 +148,3 @@ def test_recoveries_are_bounded_and_newest_first(journal: Journal) -> None:
     entries = journal.recoveries()
     assert len(entries) == 200
     assert entries[0]["op_id"] == "op-204" and entries[-1]["op_id"] == "op-5"
-
-
-def test_adapter_reexports_the_application_module(monkeypatch) -> None:
-    """``aigate.dashboard.operations`` no guarda una segunda implementación (se retira en #28)."""
-    from aigate.application.services import operations as owner
-    from aigate.dashboard import operations as adapter
-
-    for name in adapter.__all__:
-        assert getattr(adapter, name) is getattr(owner, name), name
-
-    replacement = lambda: "2020-01-01T00:00:00Z"  # noqa: E731 - doble de prueba
-    monkeypatch.setattr(adapter, "now_iso", replacement)
-    assert owner.now_iso is replacement

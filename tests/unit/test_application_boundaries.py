@@ -1,10 +1,9 @@
 """Fronteras de la capa de aplicación: dirección de las dependencias y ciclos de import.
 
 El objetivo del refactor es que la lógica de negocio viva en :mod:`aigate.application` y que
-las interfaces (``aigate.dashboard`` hoy, ``aigate.api`` después) la consuman. Eso solo se
-mantiene si la dirección queda comprobada: estas pruebas leen el AST de ``src/aigate`` —sin
-importar los módulos ni depender de frameworks— y fallan cuando alguien introduce una
-dependencia invertida o un ciclo de import.
+la interfaz (``aigate.api``) la consuma. Eso solo se mantiene si la dirección queda comprobada:
+estas pruebas leen el AST de ``src/aigate`` —sin importar los módulos ni depender de
+frameworks— y fallan cuando alguien introduce una dependencia invertida o un ciclo de import.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 PACKAGE = "aigate"
 
 #: Frameworks de interfaz: la capa de aplicación no puede conocerlos.
-FRAMEWORKS = ("fastapi", "starlette", "streamlit", "uvicorn", "pydantic")
+FRAMEWORKS = ("fastapi", "starlette", "uvicorn", "pydantic")
 
 #: Paquetes de dominio que la aplicación sí puede importar (dominio + costura de plataforma).
 DOMAIN_PACKAGES = (
@@ -120,7 +119,7 @@ def test_application_layer_does_not_import_interfaces() -> None:
             continue
         for name in _imports_of(module, path):
             head = name.split(".")[0]
-            if name.startswith(("aigate.api", "aigate.dashboard", "aigate.web")):
+            if name.startswith(("aigate.api", "aigate.web")):
                 offenders.append(f"{module} → {name}")
             elif head in FRAMEWORKS:
                 offenders.append(f"{module} → {name}")
@@ -148,17 +147,17 @@ def test_application_layer_imports_only_domain_packages() -> None:
     )
 
 
-def test_dashboard_does_not_import_api() -> None:
-    """La consola habla con los servicios de aplicación, nunca con ``aigate.api``."""
+def test_the_only_interface_package_is_the_api() -> None:
+    """Una sola interfaz: ningún paquete de ``src/aigate`` importa nada fuera de la API."""
     modules = _source_files()
     offenders = [
         f"{module} → {name}"
         for module, path in modules.items()
-        if module.startswith("aigate.dashboard")
+        if module.startswith("aigate.api")
         for name in _imports_of(module, path)
-        if name.startswith("aigate.api")
+        if name.startswith(("aigate.dashboard", "aigate.web"))
     ]
-    assert not offenders, "la consola importa la API: " + ", ".join(offenders)
+    assert not offenders, "la interfaz importa un paquete retirado: " + ", ".join(offenders)
 
 
 def test_no_import_cycles_in_package() -> None:

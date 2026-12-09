@@ -1,8 +1,8 @@
 """Casos de uso de fuentes y tráfico ejercitados sin la interfaz.
 
-Prueban la capa de aplicación directamente: si estos servicios dependieran de Streamlit (o de
-``aigate.dashboard``) no se podrían ejecutar aquí. La paridad de comportamiento observable la
-fijan además ``test_dashboard_services.py`` y las pruebas AppTest de la consola.
+Prueban la capa de aplicación directamente: si estos servicios dependieran del transporte o de
+la interfaz no se podrían ejecutar aquí. La paridad de comportamiento observable en el cliente
+la fijan los arneses de navegador (``frontend/e2e``) y las pruebas de componente.
 """
 
 from __future__ import annotations
@@ -94,12 +94,11 @@ def test_filters_and_replay_are_pure_functions_over_decisions(cfg, store) -> Non
 
 
 def test_the_use_cases_do_not_pull_the_interface_in() -> None:
-    """Importar la capa de aplicación no carga Streamlit ni la consola."""
+    """Importar la capa de aplicación no carga el transporte ni la interfaz."""
     code = (
         "import sys;"
         "import aigate.application.services.traffic, aigate.application.services.sources;"
-        "print(sorted(m for m in sys.modules if m.split('.')[0] in {'streamlit', 'aigate'} "
-        "and m.startswith(('streamlit', 'aigate.dashboard', 'aigate.api'))))"
+        "print(sorted(m for m in sys.modules if m.startswith(('aigate.api', 'aigate.web'))))"
     )
     out = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT, check=True

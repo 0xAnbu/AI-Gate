@@ -158,8 +158,8 @@ export function pixelDiff(pngA, pngB, bandHeight = 20) {
 
   // Desplazamiento vertical que minimiza la diferencia perceptible: si con ±N px cae mucho, la
   // causa es un desfase de filas (ritmo vertical o cromo del otro motor), no un elemento ausente.
-  // El rango alcanza el desfase real entre las dos consolas (~24-28 px de la cabecera de
-  // Streamlit) y se muestrea para que el barrido sea barato.
+  // El rango alcanza el desfase real entre las dos consolas (~24-28 px de la cabecera de la
+  // consola heredada) y se muestrea para que el barrido sea barato.
   let best = { shift: 0, share: 1 };
   for (let shift = -SHIFT_RANGE; shift <= SHIFT_RANGE; shift += 2) {
     let differingShifted = 0;

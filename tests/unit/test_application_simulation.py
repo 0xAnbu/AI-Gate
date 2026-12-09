@@ -227,23 +227,11 @@ def test_every_identity_change_is_reported_together(store, service) -> None:
 # --- adaptadores y fronteras --------------------------------------------------------------------
 
 
-def test_dashboard_adapter_exposes_the_application_objects() -> None:
-    from aigate.dashboard import services
-
-    assert services.simulate is simulation.simulate
-    assert services.simulation_key is simulation.simulation_key
-    assert services.stale_reasons is simulation.stale_reasons
-    assert services.correlate is revisions.correlate
-    assert services.CORRELATION_LABELS is revisions.CORRELATION_LABELS
-    assert services.ref_identity is revisions.ref_identity
-
-
 def test_application_revision_and_simulation_modules_load_no_framework() -> None:
     code = (
         "import sys, aigate.application.services.revisions, "
         "aigate.application.services.simulation; "
-        "bad = [m for m in ('streamlit', 'fastapi', 'starlette', 'aigate.api', "
-        "'aigate.dashboard') if m in sys.modules]; "
+        "bad = [m for m in ('fastapi', 'starlette', 'aigate.api') if m in sys.modules]; "
         "print(','.join(bad))"
     )
     done = subprocess.run(

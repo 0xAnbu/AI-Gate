@@ -34,7 +34,7 @@ El MVP previsto cubre:
 - Clasificación con Random Forest y baseline de Logistic Regression.
 - Motor de políticas independiente del modelo, con whitelist, blacklist, umbrales y acciones `ALLOW`, `ALERT`, `BLOCK` y `REVIEW`.
 - Aplicación de decisiones mediante nftables en un laboratorio aislado con network namespaces.
-- Monitorización con Streamlit.
+- Consola web React/TypeScript (API versionada + SPA compilada en un solo proceso).
 
 ## Clases de tráfico
 
@@ -106,7 +106,6 @@ Invariante de diseño: el modelo **no** ejecuta acciones. La política decide; e
 | PyYAML | 6.0.3 | Configuración y políticas. |
 | nftables | 1.1.7 | Aplicación de reglas de filtrado. |
 | iproute2 | 7.2.0 | Network namespaces, veth y diagnóstico. |
-| Streamlit | 1.67.0 | Dashboard de monitorización. |
 | pytest | 9.2.0 | Tests. |
 | Ruff | 0.17.5 | Linting y formato. |
 | pre-commit | 4.7.0 | Hooks de Git configurados e instalados. |
@@ -150,7 +149,7 @@ aigate/
 │   ├── models/__init__.py  # Entrenamiento, predicción y serialización
 │   ├── policy/             # Motor de políticas E6: rules, events, engine, store, api, CLI
 │   ├── enforcement/        # E7: nft, scope, helper (root, stdlib), client (E8), demo
-│   └── dashboard/          # E8: consola Streamlit (app, traffic, rules, services, operations, verification, theme)
+│   └── api/                # Servidor único: API /api/v1 + SPA compilada (frontend/dist)
 ├── tests/
 │   ├── __init__.py
 │   └── unit/
@@ -293,12 +292,12 @@ repetir o reiniciar el progreso.
 - Cualquier tutorial se puede omitir, cerrar con `Esc` o repetir después.
 
 Documentación técnica para añadir o modificar tutoriales y la matriz de cobertura:
-[`docs/TOURS.md`](docs/TOURS.md) y [`docs/TOUR_COVERAGE.md`](docs/TOUR_COVERAGE.md).
+[`docs/TOURS.md`](docs/TOURS.md).
 
 ```bash
-.venv/bin/python -m pytest -q tests/unit/test_dashboard_tour.py   # coherencia y cobertura
-.venv/bin/python scripts/tour_matrix.py                          # regenera la matriz
-.venv/bin/python scripts/tour_browser_check.py                   # recorrido real en Chromium
+cd frontend
+npm test -- tours                # coherencia, anclajes y máquina de estados
+node e2e/tours.mjs               # recorrido real en Chromium
 ```
 
 ## Identidad del contexto de ejecución (cgroups v2)
@@ -427,10 +426,9 @@ Si hay procesos vivos dentro del namespace, `down` se niega a borrarlo salvo que
 - [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — modelo E5: protocolo, métricas, limitaciones y contrato de inferencia.
 - [`docs/POLICY.md`](docs/POLICY.md) — motor de políticas E6 (reglas, precedencia, evidencia, traducibilidad, revisiones, CLI) y aplicación E7 en el namespace del agente (§10).
 - [`docs/DASHBOARD.md`](docs/DASHBOARD.md) — consola web E8: arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación y pruebas.
-- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — sistema de diseño «Abrigo burdeos»: texturas, tokens, superficies, estados, contraste y selectores de Streamlit.
+- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — sistema de diseño «Abrigo burdeos»: texturas, tokens, superficies, estados y contraste.
 - [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md) — pasos reproducibles a mano desde las capturas hasta el modelo.
 - [`docs/TOURS.md`](docs/TOURS.md) — tutoriales interactivos: arquitectura, contrato de un paso, cómo añadir/modificar/borrar y verificación.
-- [`docs/TOUR_COVERAGE.md`](docs/TOUR_COVERAGE.md) — matriz de cobertura funcionalidad → tutorial → paso (generada).
 - [`docs/DEMO.md`](docs/DEMO.md) — recorrido de la demo pública: captura local real, Zeek, features, ML opcional y consola.
 - [`docs/VALIDATION.md`](docs/VALIDATION.md) — qué está demostrado, con qué evidencia, fallos corregidos y condiciones en que dejan de valer las garantías.
 - [`docs/PROCESS_IDENTITY.md`](docs/PROCESS_IDENTITY.md) — identidad del contexto de ejecución (cgroups v2): contrato, estados, operación y límites.

@@ -40,7 +40,7 @@ export interface PendingStep {
   /** Recorrido de nivel 2 al que pertenece (`seccion-trafico`…) o `null` en intro y flujos. */
   readonly view: 'trafico' | 'reglas' | null;
   readonly owner: OwnerTicket;
-  /** Objetivos del baseline que el paso resaltaba en Streamlit. */
+  /** Objetivos del baseline que el paso resaltaba en la consola heredada. */
   readonly baselineTargets: readonly string[];
   /** Anclajes (`data-tour-id`) que hay que publicar antes de poder publicar el paso. */
   readonly anchorsToAdd: readonly string[];
@@ -87,7 +87,7 @@ export const PENDING_FEATURES: readonly TourFeature[] = [
 ];
 
 /**
- * Objetivos del baseline (`TARGETS` de `tour_content.py`): 92 selectores de Streamlit que hoy
+ * Objetivos del baseline (`TARGETS` de `tour_content.py`): 92 selectores de la consola heredada que hoy
  * son un anclaje del shell o un anclaje que hay que publicar. Ni se inventan ni se olvidan.
  */
 export interface BaselineTarget {
@@ -373,7 +373,7 @@ export const BASELINE_TOURS: readonly BaselineTour[] = [
 
 /**
  * Los 88 pasos del baseline, uno por fila y en su orden: recorrido, índice, id, objetivo de
- * Streamlit (`TARGETS`) o `null` cuando el original centraba la tarjeta, lado preferido y las
+ * la consola heredada (`TARGETS`) o `null` cuando el original centraba la tarjeta, lado preferido y las
  * funcionalidades que el paso explica. Copiado literalmente de `tour_content.py`; la matriz de
  * cobertura lo cruza con el contenido publicado, así que un paso perdido o un objetivo sustituido
  * por otro se ven en el acto.

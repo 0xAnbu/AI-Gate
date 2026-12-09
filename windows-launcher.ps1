@@ -129,7 +129,7 @@ function Get-Python314 {
 function Test-VenvComplete {
     param([string]$Python)
     if (-not (Test-Path $Python)) { return $false }
-    & $Python -c 'import joblib, numpy, pandas, sklearn, streamlit, yaml, aigate' 2>$null | Out-Null
+    & $Python -c 'import joblib, numpy, pandas, sklearn, yaml, aigate' 2>$null | Out-Null
     return $LASTEXITCODE -eq 0
 }
 
@@ -170,7 +170,7 @@ function Install-Environment {
         Invoke-Install -Python $python
         if ($WhatIfPreference) { return }
         if (-not (Test-VenvComplete -Python $VenvPython)) {
-            Stop-Launcher 'tras instalar, el entorno no importa joblib/numpy/pandas/scikit-learn/streamlit/PyYAML/aigate. Revisa el error de pip anterior; si persiste, borra .venv y repite.'
+            Stop-Launcher 'tras instalar, el entorno no importa joblib/numpy/pandas/scikit-learn/PyYAML/aigate. Revisa el error de pip anterior; si persiste, borra .venv y repite.'
         }
         Write-Step 'entorno Python listo'
         return
@@ -198,7 +198,7 @@ function Install-Environment {
     }
     Invoke-Install -Python $VenvPython
     if (-not (Test-VenvComplete -Python $VenvPython)) {
-        Stop-Launcher 'tras instalar, el entorno no importa joblib/numpy/pandas/scikit-learn/streamlit/PyYAML/aigate. Revisa el error de pip anterior; si persiste, borra .venv y repite.'
+        Stop-Launcher 'tras instalar, el entorno no importa joblib/numpy/pandas/scikit-learn/PyYAML/aigate. Revisa el error de pip anterior; si persiste, borra .venv y repite.'
     }
     Write-Step 'entorno Python listo'
 }

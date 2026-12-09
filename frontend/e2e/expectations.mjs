@@ -313,14 +313,14 @@ export const EXPECTATIONS = {
     // empezar uno y comprobar que se ancla a un objetivo real, y que `Esc` cierre devolviendo el
     // foco al botón) se acreditan paso a paso en `e2e/tours.mjs`, contra el contenido publicado.
     // `compare: false` se mantiene y su motivo es explícito: el centro de ayuda del baseline lo
-    // dibuja `tour_runtime.js` sobre Streamlit, sin contrato de DOM equivalente, y la superposición
+    // dibuja `tour_runtime.js` sobre la consola heredada, sin contrato de DOM equivalente, y la superposición
     // está fijada al diseño `.tour-*` de `aigate.css`; no hay captura congelada que comparar píxel
     // a píxel, así que el criterio son las aserciones estructurales de aquí y la evidencia por paso.
     status: 'implemented',
     baseline: 'aigate.css §Tutoriales · `.tour-help` → centro de ayuda',
     compare: false,
     compareReason:
-      'La superposición del baseline la dibuja tour_runtime.js sobre Streamlit (sin DOM equivalente que congelar) y su diseño está fijado a `.tour-*` de aigate.css: no existe captura congelada que comparar píxel a píxel. El criterio es este manifiesto más la evidencia por paso de e2e/tours.mjs.',
+      'La superposición del baseline la dibuja tour_runtime.js sobre la consola heredada (sin DOM equivalente que congelar) y su diseño está fijado a `.tour-*` de aigate.css: no existe captura congelada que comparar píxel a píxel. El criterio es este manifiesto más la evidencia por paso de e2e/tours.mjs.',
     ...TRAFICO_CONTROLS,
     present: [
       ...TRAFICO_CONTROLS.present,

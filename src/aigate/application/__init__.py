@@ -2,7 +2,7 @@
 
 Reglas de dependencia (spec #11):
 
-* esta capa no importa FastAPI, Starlette ni Streamlit;
+* esta capa no importa FastAPI, Starlette ni Uvicorn;
 * puede importar el dominio (``aigate.policy``, ``aigate.enforcement``,
   ``aigate.execution``, ``aigate.models``, ``aigate.features``) y la costura de
   plataforma (``aigate.platform``);

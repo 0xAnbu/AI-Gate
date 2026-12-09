@@ -8,13 +8,29 @@ paridad con el original y que solo queda una implementación.
 
 from __future__ import annotations
 
+import ast
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
 from aigate.application.services.operations import now_iso
 from aigate.application.services.revisions import ref_identity
 from aigate.policy.store import EMPTY, HEAD, PolicyStore, rules_digest
+
+SRC = Path(__file__).resolve().parents[2] / "src" / "aigate"
+
+
+def _definition_owners(name: str) -> list[str]:
+    """Módulos de ``src/aigate`` que definen ``name`` en el nivel de módulo."""
+    return [
+        path.relative_to(SRC).as_posix()
+        for path in sorted(SRC.rglob("*.py"))
+        if any(
+            isinstance(node, ast.FunctionDef) and node.name == name
+            for node in ast.parse(path.read_text(encoding="utf-8")).body
+        )
+    ]
 
 
 def _baseline_now_iso(clock: float) -> str:
@@ -43,11 +59,9 @@ def test_now_iso_is_iso_8601_utc_without_fraction_and_takes_the_injected_clock()
 
 
 def test_only_one_now_iso_implementation_is_reachable() -> None:
-    """Los adaptadores exponen el mismo objeto: parchear uno cambia el comportamiento real."""
-    from aigate.dashboard import operations, services
-
-    assert operations.now_iso is now_iso
-    assert services.now_iso is now_iso
+    """El símbolo se define una sola vez en la capa de aplicación; ningún adaptador lo duplica."""
+    owners = [name for name in _definition_owners("now_iso") if name.startswith("application/")]
+    assert owners == ["application/services/operations.py"]
 
 
 @pytest.fixture
@@ -88,6 +102,7 @@ def test_ref_identity_changes_when_the_draft_changes(store: PolicyStore) -> None
 
 
 def test_only_one_ref_identity_implementation_is_reachable() -> None:
-    from aigate.dashboard import services
-
-    assert services.ref_identity is ref_identity
+    owners = [
+        name for name in _definition_owners("ref_identity") if name.startswith("application/")
+    ]
+    assert owners == ["application/services/revisions.py"]

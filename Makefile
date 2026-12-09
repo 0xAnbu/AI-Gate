@@ -2,7 +2,7 @@ PYTHON ?= .venv/bin/python
 RUFF ?= .venv/bin/ruff
 PRE_COMMIT ?= .venv/bin/pre-commit
 
-.PHONY: install install-dev lint format format-check test check features train up bundle bundle-check dashboard dashboard-streamlit dashboard-lab pre-commit-install pre-commit clean
+.PHONY: install install-dev lint format format-check test check features train up bundle bundle-check dashboard dashboard-compat dashboard-lab pre-commit-install pre-commit clean
 
 install:
 	$(PYTHON) -m pip install -e .
@@ -44,9 +44,12 @@ up:
 dashboard:
 	$(PYTHON) -m aigate.api $(DASHBOARD_ARGS)
 
-# Consola Streamlit de la transición: sigue operativa hasta el gate de retirada (T17).
-dashboard-streamlit:
-	$(PYTHON) -m aigate.dashboard $(DASHBOARD_ARGS)
+# La consola heredada y su alias de módulo se retiraron en T17 (ADR-09).
+# Este target falla a propósito, con el sustituto, en vez de arrancar una segunda interfaz.
+dashboard-compat:
+	@echo "make dashboard-compat: la consola heredada se retiró (T17)." >&2
+	@echo "Usa 'make dashboard' (API + SPA en un proceso) o 'make up' (instala y arranca)." >&2
+	@exit 2
 
 # Artefacto de la consola: compila el frontend y escribe dist/aigate-build.json con los
 # hashes de cada fichero y la huella de las fuentes. Sólo se necesita Node para construir.

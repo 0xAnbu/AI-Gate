@@ -1,7 +1,7 @@
 """Registro persistente de confirmaciones y operaciones de red de la consola (E8, C03/C04).
 
-La consola nunca confía en ``st.session_state``, en botones deshabilitados ni en el rerun de
-Streamlit para no repetir una operación. La garantía está aquí, en disco::
+La consola nunca confía en el estado de la interfaz, en botones deshabilitados ni en una
+repetición de la vista para no repetir una operación. La garantía está aquí, en disco::
 
     <console_dir>/              (0700)
       lock                      bloqueo exclusivo, solo durante secciones críticas cortas

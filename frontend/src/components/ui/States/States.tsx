@@ -14,7 +14,7 @@ export interface NoticeProps {
   readonly detail?: string;
 }
 
-/** Carga en curso. El baseline delega en el indicador de Streamlit; aquí es texto con `role`. */
+/** Carga en curso. El baseline delega en el indicador de su motor; aquí es texto con `role`. */
 export function LoadingState({ label }: { readonly label: string }) {
   return (
     <p className={styles.loading} role="status">

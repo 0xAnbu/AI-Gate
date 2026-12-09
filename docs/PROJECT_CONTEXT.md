@@ -258,7 +258,7 @@ Comprobado el 2026-12-07 (Entrega 9):
   (run 47844257373); rama de trabajo `entrega-9-validacion-demo`.
 - `bash linux-launcher.sh` (`make up`) instala y arranca la consola en `127.0.0.1:8501`
   como usuario ordinario; verificado desde un `git clone` local sin `.venv` ni `var/`, con `/` y
-  `/_stcore/health` a `200` y segunda ejecución idempotente.
+  `/api/v1/system/health` a `200` y segunda ejecución idempotente.
 - `python scripts/e9_demo.py prepare` genera la demo pública desde una captura real de laboratorio
   (veth en `unshare -rnm`, `tcpdump`, `zeek -C`): 1 sesión, 4 flujos, 11 features, `ml: ok` con el
   bundle instalado; PCAPNG verificado con `editcap` y reproceso.
