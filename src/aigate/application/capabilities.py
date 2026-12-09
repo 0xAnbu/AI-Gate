@@ -143,8 +143,16 @@ def _probe_capture() -> Probe:
 def _probe_enforcement() -> Probe:
     if platform.WINDOWS:  # pragma: no cover - solo se ejecuta en Windows
         fwpuclnt = Path("C:/Windows/System32/Fwpuclnt.dll")
-        state = "unvalidated" if fwpuclnt.is_file() else "unavailable"
-        reason = "" if fwpuclnt.is_file() else "Fwpuclnt.dll no encontrado"
+        present = fwpuclnt.is_file()
+        state = "unvalidated" if present else "unavailable"
+        # Igual que en la captura: `unvalidated` dice qué falta por acreditar (la aplicación
+        # real de reglas por WFP no está medida en Windows), y sólo `unavailable` habla de la
+        # pieza que no está.
+        reason = (
+            "WFP disponible; la aplicación real de reglas en Windows no está acreditada"
+            if present
+            else "Fwpuclnt.dll no encontrado"
+        )
         return Probe(
             state,
             reason,

@@ -109,6 +109,27 @@ def test_windows_capture_declares_why_it_is_unvalidated(
     assert absent.reason == "Pktmon.exe no encontrado"
 
 
+def test_windows_enforcement_declares_why_it_is_unvalidated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Misma garantía para WFP: el estado no cambia y el motivo dice qué falta acreditar."""
+    from aigate.application import capabilities as module
+
+    wfp = tmp_path / "Fwpuclnt.dll"
+    wfp.write_text("", encoding="utf-8")
+    monkeypatch.setattr(module.platform, "WINDOWS", True)
+
+    monkeypatch.setattr(module, "Path", lambda _value: wfp)
+    present = module._probe_enforcement()
+    assert present.state == "unvalidated"
+    assert present.reason.strip()
+
+    monkeypatch.setattr(module, "Path", lambda _value: tmp_path / "no-existe.dll")
+    absent = module._probe_enforcement()
+    assert absent.state == "unavailable"
+    assert absent.reason == "Fwpuclnt.dll no encontrado"
+
+
 def test_capability_report_normalizes_probe_results() -> None:
     report = capability_report(
         {
