@@ -31,7 +31,6 @@ import { chromium } from 'playwright';
 
 import {
   BROWSER_ARGS,
-  ROOT,
   buildIfNeeded,
   freePort,
   log,
@@ -119,17 +118,6 @@ async function text(page, selector) {
   return (await locator.innerText()).trim();
 }
 
-/** Peticiones de mutación que el navegador envió: la prueba de «no se envió nada» es del cliente. */
-function recordMutations(page) {
-  const seen = [];
-  page.on('request', (request) => {
-    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
-      seen.push({ method: request.method(), url: new URL(request.url()).pathname });
-    }
-  });
-  return seen;
-}
-
 /** Espera a que el contexto de la confirmación preparada esté en pantalla (con su digest). */
 async function waitPrepared(page) {
   await page.waitForFunction(
@@ -169,7 +157,6 @@ async function main() {
     browser = await chromium.launch({ args: BROWSER_ARGS });
     const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
     page = await context.newPage();
-    const seen = recordMutations(page);
     page.on('request', (request) => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
         mutations.push({ method: request.method(), url: new URL(request.url()).pathname });
