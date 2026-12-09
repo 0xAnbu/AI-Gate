@@ -911,6 +911,52 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/confirmations/{confirmation_id}": {
+      "get": {
+        "description": "Estado de una confirmación emitida, sin consumirla y sin su token.\n\nEs una lectura pura: no valida el contexto de vuelta, no invalida nada y no escribe en el\njournal. La caducidad se publica como hecho observado (``expired``) sin transicionar el\nestado guardado —esa transición la hace ``confirm``—, de modo que preguntar «¿sigue viva?»\nno cambia la respuesta de la siguiente pregunta.",
+        "operationId": "read_confirmation_api_v1_confirmations__confirmation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "confirmation_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{20}$",
+              "title": "Confirmation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Confirmation Api V1 Confirmations  Confirmation Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Confirmation",
+        "tags": [
+          "enforcement"
+        ]
+      }
+    },
     "/api/v1/enforcement/confirm": {
       "post": {
         "description": "Consume la confirmación y envía una única petición idempotente.",
@@ -1114,6 +1160,54 @@
           }
         },
         "summary": "List Operations",
+        "tags": [
+          "enforcement"
+        ]
+      }
+    },
+    "/api/v1/operations/recoveries": {
+      "get": {
+        "description": "Recuperaciones que la consola ya observó, en orden de journal (la más reciente primero).\n\nLectura pura: no consulta al helper, no reconcilia y no escribe. Un journal ausente es una\nlista vacía; uno ilegible se publica como tal (``unreadable``) en vez de fingir que no hubo\nninguna recuperación.",
+        "operationId": "list_recoveries_api_v1_operations_recoveries_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Recoveries Api V1 Operations Recoveries Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Recoveries",
         "tags": [
           "enforcement"
         ]

@@ -13,6 +13,9 @@ operación, y no dejar que un resultado desconocido abra una segunda operación.
 from __future__ import annotations
 
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -531,3 +534,214 @@ def test_an_unknown_outcome_never_claims_a_rejection(state: str) -> None:
     assert reason is not None
     assert reason["code"] == "transport_timeout"
     assert "rechaz" not in reason["message"].lower()
+
+
+# --- CC-01: recuperaciones del journal (lectura pura) ---------------------------------
+
+
+def _recovery_journal(console: Console) -> Path:
+    return Path(console.cfg.console_dir) / "recoveries.json"
+
+
+def test_recoveries_are_published_from_the_journal_without_paths(
+    helper_client: TestClient, helper_console: Console
+) -> None:
+    helper_console.journal.record_recovery(
+        "status",
+        {
+            "op_id": "h7",
+            "reconciled": "h7",
+            "current": {
+                "recovery": {
+                    "code": "netns_changed",
+                    "detail": f"old {helper_console.cfg.console_dir}/run/agent.json",
+                    "action": "Vincular namespace",
+                }
+            },
+        },
+    )
+
+    response = helper_client.get("/api/v1/operations/recoveries")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["unreadable"] is False
+    entry = body["recoveries"][0]
+    assert entry["source"] == "status"
+    assert entry["reconciled"] == "h7"
+    assert entry["code"] == "netns_changed"
+    assert entry["action"] == "Vincular namespace"
+    assert entry["at"].endswith("Z")
+    assert "detail" not in entry
+    assert str(helper_console.cfg.console_dir) not in response.text
+
+
+def test_a_missing_recoveries_journal_is_an_empty_read(helper_client: TestClient) -> None:
+    response = helper_client.get("/api/v1/operations/recoveries")
+
+    assert response.status_code == 200
+    assert response.json() == {"recoveries": [], "unreadable": False}
+
+
+def test_an_unreadable_recoveries_journal_is_declared_not_hidden(
+    helper_client: TestClient, helper_console: Console
+) -> None:
+    """Un journal ilegible no se publica como «no hubo recuperaciones»."""
+    _recovery_journal(helper_console).write_text("{ no es json", encoding="utf-8")
+
+    response = helper_client.get("/api/v1/operations/recoveries")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"recoveries": [], "unreadable": True}
+
+
+def test_recoveries_and_confirmation_reads_never_touch_the_journal(
+    helper_client: TestClient,
+    helper_headers: dict[str, str],
+    helper: FakeHelper,
+    helper_console: Console,
+) -> None:
+    _refresh(helper_client, helper_headers)
+    confirmation = _prepare(helper_client, helper_headers)
+    helper.requests.clear()
+    before = _journal_files(helper_console)
+
+    assert helper_client.get("/api/v1/operations/recoveries").status_code == 200
+    assert (
+        helper_client.get(f"/api/v1/confirmations/{confirmation['id']}").status_code == 200
+    )
+
+    assert _journal_files(helper_console) == before
+    assert helper.requests == [], "una lectura del journal no consulta al helper"
+
+
+# --- CC-02: estado de una confirmación emitida ----------------------------------------
+
+
+def test_a_confirmation_read_publishes_expiry_without_the_token(
+    helper_client: TestClient,
+    helper_headers: dict[str, str],
+    helper: FakeHelper,
+    helper_console: Console,
+) -> None:
+    _refresh(helper_client, helper_headers)
+    confirmation = _prepare(helper_client, helper_headers)
+    helper.requests.clear()
+
+    response = helper_client.get(f"/api/v1/confirmations/{confirmation['id']}")
+
+    assert response.status_code == 200, response.text
+    body = response.json()["confirmation"]
+    assert body["id"] == confirmation["id"]
+    assert body["state"] == "open"
+    assert body["expired"] is False
+    assert body["consumed"] is False
+    assert body["expires_in"] > 0
+    assert "request" not in body
+    assert "token" not in response.text.lower()
+    assert "request_id" not in body
+    assert helper.requests == [], "leer una confirmación no consulta al helper"
+
+    # No la consumió: confirmar después sigue enviando exactamente una petición.
+    assert _confirm(helper_client, helper_headers, confirmation["id"]).status_code == 200
+    assert len(helper.mutations()) == 1
+
+
+def test_a_confirmation_read_reports_expiry_without_transitioning_the_state(
+    helper_client: TestClient, helper_headers: dict[str, str], helper_console: Console
+) -> None:
+    """Preguntar «¿caducó?» no cambia el estado guardado ni la respuesta siguiente."""
+    _refresh(helper_client, helper_headers)
+    confirmation = _prepare(helper_client, helper_headers)
+    path = _confirmation_file(helper_console, confirmation["id"])
+    path.write_text(json.dumps({**json.loads(path.read_text()), "expires_at": 0}), encoding="utf-8")
+
+    first = helper_client.get(f"/api/v1/confirmations/{confirmation['id']}").json()
+    second = helper_client.get(f"/api/v1/confirmations/{confirmation['id']}").json()
+
+    assert first["confirmation"]["expired"] is True
+    assert first["confirmation"]["expires_in"] == 0
+    assert second["confirmation"] == first["confirmation"]
+    assert json.loads(path.read_text())["state"] == "open", "la lectura no transiciona el estado"
+    assert _confirm(helper_client, helper_headers, confirmation["id"]).status_code == 409
+    assert json.loads(path.read_text())["state"] == "expired"
+
+
+def test_a_consumed_confirmation_reads_as_consumed(
+    helper_client: TestClient, helper_headers: dict[str, str]
+) -> None:
+    _refresh(helper_client, helper_headers)
+    confirmation = _prepare(helper_client, helper_headers)
+    _confirm(helper_client, helper_headers, confirmation["id"])
+
+    body = helper_client.get(f"/api/v1/confirmations/{confirmation['id']}").json()["confirmation"]
+
+    assert body["state"] == "consumed"
+    assert body["consumed"] is True
+
+
+def test_an_unknown_or_malformed_confirmation_read_is_a_contract_error(
+    helper_client: TestClient,
+) -> None:
+    missing = helper_client.get("/api/v1/confirmations/" + "0" * 20)
+    malformed = helper_client.get("/api/v1/confirmations/../../etc/passwd")
+
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "confirmation_missing"
+    assert malformed.status_code in {404, 422}
+    assert malformed.json()["error"]["code"] in {"not_found", "validation_failed"}
+
+
+def test_a_confirmation_read_during_a_concurrent_confirm_sees_one_consistent_state(
+    helper_client: TestClient, helper_headers: dict[str, str], helper: FakeHelper
+) -> None:
+    """La lectura no interfiere con el envío en curso ni duplica la operación."""
+    _refresh(helper_client, helper_headers)
+    confirmation = _prepare(helper_client, helper_headers)
+    gate = threading.Event()
+    helper.gate = gate
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        sending = pool.submit(
+            helper_client.post,
+            "/api/v1/enforcement/confirm",
+            json={"confirmation_id": confirmation["id"]},
+            headers=helper_headers,
+        )
+        deadline = time.monotonic() + 5
+        while not helper.executed and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert helper.executed, "el envío no llegó a empezar"
+        reading = helper_client.get(f"/api/v1/confirmations/{confirmation['id']}")
+        gate.set()
+        sent = sending.result(timeout=10)
+
+    assert reading.status_code == 200, reading.text
+    assert reading.json()["confirmation"]["consumed"] is True
+    assert sent.status_code == 200, sent.text
+    assert len(helper.mutations()) == 1
+
+
+# --- reenvío imposible con otro identificador -----------------------------------------
+
+
+def test_resolving_an_operation_under_another_id_cannot_resend_it(
+    helper_client: TestClient, helper_headers: dict[str, str], helper: FakeHelper
+) -> None:
+    """El reenvío usa la petición persistida: no se puede pedir con otra identidad."""
+    _refresh(helper_client, helper_headers)
+    confirmation = _prepare(helper_client, helper_headers)
+    helper.lost = True
+    lost = _confirm(helper_client, helper_headers, confirmation["id"]).json()["operation"]
+    before = len(helper.mutations())
+
+    other = helper_client.post(
+        "/api/v1/operations/" + "f" * 20 + "/resolve", headers=helper_headers
+    )
+
+    assert other.status_code == 404
+    assert other.json()["error"]["code"] == "not_found"
+    assert len(helper.mutations()) == before, "un id ajeno no reenvía nada"
+    assert [item["id"] for item in helper_client.get("/api/v1/operations").json()["operations"]] == [
+        lost["id"]
+    ]

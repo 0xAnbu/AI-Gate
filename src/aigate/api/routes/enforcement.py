@@ -309,6 +309,33 @@ def confirm(request: Request, body: ConfirmIn) -> dict[str, Any]:
     return {"operation": _operation(describe_operation(operation)), "status": _status(console)}
 
 
+@router.get("/confirmations/{confirmation_id}")
+def read_confirmation(
+    request: Request, confirmation_id: str = Path(pattern=_JOURNAL_ID)
+) -> dict[str, Any]:
+    """Estado de una confirmación emitida, sin consumirla y sin su token.
+
+    Es una lectura pura: no valida el contexto de vuelta, no invalida nada y no escribe en el
+    journal. La caducidad se publica como hecho observado (``expired``) sin transicionar el
+    estado guardado —esa transición la hace ``confirm``—, de modo que preguntar «¿sigue viva?»
+    no cambia la respuesta de la siguiente pregunta.
+    """
+    console = _console(request)
+    confirmation = guard(console.journal.confirmation, confirmation_id)
+    published = _confirmation(describe_confirmation(confirmation))
+    expires_at = confirmation.get("expires_at")
+    now = console.journal.clock()
+    expired = isinstance(expires_at, int | float) and now > expires_at
+    return {
+        "confirmation": {
+            **published,
+            "expired": expired,
+            "consumed": published.get("state") == "consumed",
+            "expires_in": max(0, int(expires_at - now)) if isinstance(expires_at, int | float) else 0,
+        }
+    }
+
+
 @router.get("/operations")
 def list_operations(
     request: Request, limit: int = Query(default=50, ge=1, le=500)
@@ -324,6 +351,53 @@ def list_operations(
             _operation(describe_operation(item))
             for item in guard(console.journal.unresolved, console.cfg.agent)
         ],
+    }
+
+
+def _recovery(entry: Any) -> dict[str, Any] | None:
+    """Recuperación publicable: momento, origen y qué se reconcilió.
+
+    ``source`` es un vocabulario del propio journal (``status``, ``preview``, ``operation``),
+    ``reconciled`` un identificador de reconciliación; ninguno es una ruta. El detalle del
+    helper y su acción se publican solo si no filtran nada.
+    """
+    if not isinstance(entry, Mapping):
+        return None
+    recovery = entry.get("recovery") if isinstance(entry.get("recovery"), Mapping) else {}
+    action = recovery.get("action")
+    return {
+        "at": entry.get("at"),
+        "source": entry.get("source"),
+        "reconciled": entry.get("reconciled"),
+        "op_id": entry.get("op_id"),
+        "code": recovery.get("code"),
+        "action": action if isinstance(action, str) and publishable(action) else HIDDEN_DETAIL,
+    }
+
+
+@router.get("/operations/recoveries")
+def list_recoveries(
+    request: Request, limit: int = Query(default=20, ge=1, le=200)
+) -> dict[str, Any]:
+    """Recuperaciones que la consola ya observó, en orden de journal (la más reciente primero).
+
+    Lectura pura: no consulta al helper, no reconcilia y no escribe. Un journal ausente es una
+    lista vacía; uno ilegible se publica como tal (``unreadable``) en vez de fingir que no hubo
+    ninguna recuperación.
+    """
+    console = _console(request)
+    try:
+        entries = guard(console.journal.recoveries)
+    except ApiError:
+        logger.warning("journal de recuperaciones ilegible", exc_info=True)
+        return {"recoveries": [], "unreadable": True}
+    return {
+        "recoveries": [
+            published
+            for published in (_recovery(entry) for entry in list(entries)[:limit])
+            if published is not None
+        ],
+        "unreadable": False,
     }
 
 

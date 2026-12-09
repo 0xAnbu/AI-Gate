@@ -6,6 +6,31 @@
  */
 
 export interface paths {
+    "/api/v1/confirmations/{confirmation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Confirmation
+         * @description Estado de una confirmación emitida, sin consumirla y sin su token.
+         *
+         *     Es una lectura pura: no valida el contexto de vuelta, no invalida nada y no escribe en el
+         *     journal. La caducidad se publica como hecho observado (``expired``) sin transicionar el
+         *     estado guardado —esa transición la hace ``confirm``—, de modo que preguntar «¿sigue viva?»
+         *     no cambia la respuesta de la siguiente pregunta.
+         */
+        get: operations["read_confirmation_api_v1_confirmations__confirmation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/enforcement/confirm": {
         parameters: {
             query?: never;
@@ -121,6 +146,30 @@ export interface paths {
          * @description Historial de operaciones, con los estados de seguridad tal como se registraron.
          */
         get: operations["list_operations_api_v1_operations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/recoveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Recoveries
+         * @description Recuperaciones que la consola ya observó, en orden de journal (la más reciente primero).
+         *
+         *     Lectura pura: no consulta al helper, no reconcilia y no escribe. Un journal ausente es una
+         *     lista vacía; uno ilegible se publica como tal (``unreadable``) en vez de fingir que no hubo
+         *     ninguna recuperación.
+         */
+        get: operations["list_recoveries_api_v1_operations_recoveries_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1086,6 +1135,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    read_confirmation_api_v1_confirmations__confirmation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confirmation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     confirm_api_v1_enforcement_confirm_post: {
         parameters: {
             query?: never;
@@ -1223,6 +1305,39 @@ export interface operations {
         };
     };
     list_operations_api_v1_operations_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_recoveries_api_v1_operations_recoveries_get: {
         parameters: {
             query?: {
                 limit?: number;

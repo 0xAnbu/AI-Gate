@@ -54,6 +54,8 @@ INVENTORY = {
     "/api/v1/operations",
     "/api/v1/operations/{op_id}",
     "/api/v1/operations/{op_id}/resolve",
+    "/api/v1/operations/recoveries",
+    "/api/v1/confirmations/{confirmation_id}",
     "/api/v1/execution/status",
     "/api/v1/verification",
     "/api/v1/verification/evidence",
@@ -72,6 +74,7 @@ READS = (
     "/api/v1/revisions/diff?old=r0001&new=draft",
     "/api/v1/enforcement/status",
     "/api/v1/operations",
+    "/api/v1/operations/recoveries",
     "/api/v1/execution/status",
     "/api/v1/verification/evidence",
 )
