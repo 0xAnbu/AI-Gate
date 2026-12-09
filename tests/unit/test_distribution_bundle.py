@@ -58,6 +58,7 @@ def build_checkout(root: Path) -> Path:
         "built_at": "2026-12-08T15:30:00Z",
         "sources_count": len(sources),
         "sources": sources,
+        "sources_sha256": sources_digest(frontend),
         "files": {
             "index.html": _sha(dist / "index.html"),
             "assets/app-abc123.js": _sha(dist / "assets" / "app-abc123.js"),
@@ -158,6 +159,42 @@ def test_source_deleted_without_rebuild_is_detected(tmp_path: Path) -> None:
     assert any(text.startswith("src/main.tsx") for text in report.stale)
 
 
+def test_a_new_source_file_without_rebuild_is_detected(tmp_path: Path) -> None:
+    """Un fichero nuevo cambia el artefacto aunque los declarados sigan intactos."""
+    dist = build_checkout(tmp_path)
+    assert inspect_bundle(dist).state == STATE_OK
+
+    added = dist.parent / "src" / "extra.tsx"
+    added.write_text("export const extra = 1;\n", encoding="utf-8")
+    report = inspect_bundle(dist)
+    assert report.state == STATE_STALE
+    assert any("src/extra.tsx" in name for name in report.stale)
+
+    checked = _run(
+        [sys.executable, "-m", "aigate.api", "--check-bundle", "--frontend-dist", str(dist)]
+    )
+    assert checked.returncode == 5, checked.stderr
+    assert "nueva, no declarada" in checked.stderr
+
+    added.unlink()
+    assert inspect_bundle(dist).state == STATE_OK
+
+
+def test_an_aggregate_only_manifest_still_detects_a_new_source(tmp_path: Path) -> None:
+    """Sin hashes por fuente, la huella agregada sigue delatando un alta sin reconstruir."""
+    dist = build_checkout(tmp_path)
+    manifest = json.loads((dist / "aigate-build.json").read_text(encoding="utf-8"))
+    del manifest["sources"]
+    (dist / "aigate-build.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert inspect_bundle(dist).state == STATE_OK
+
+    (dist.parent / "public").mkdir()
+    (dist.parent / "public" / "logo.svg").write_text("<svg/>", encoding="utf-8")
+    report = inspect_bundle(dist)
+    assert report.state == STATE_STALE
+    assert "(huella de fuentes distinta)" in report.stale
+
+
 def test_rebuilt_artifact_is_current_again(tmp_path: Path) -> None:
     dist = build_checkout(tmp_path)
     (dist.parent / "src" / "main.tsx").write_text("export const boot = 3;\n", encoding="utf-8")
@@ -165,6 +202,8 @@ def test_rebuilt_artifact_is_current_again(tmp_path: Path) -> None:
     sources = {name: _sha(path) for name, path in source_files(dist.parent)}
     manifest = json.loads((dist / "aigate-build.json").read_text(encoding="utf-8"))
     manifest["sources"] = sources
+    manifest["sources_count"] = len(sources)
+    manifest["sources_sha256"] = sources_digest(dist.parent)
     manifest["files"]["assets/app-abc123.js"] = _sha(dist / "assets" / "app-abc123.js")
     (dist / "aigate-build.json").write_text(json.dumps(manifest), encoding="utf-8")
     assert inspect_bundle(dist).state == STATE_OK

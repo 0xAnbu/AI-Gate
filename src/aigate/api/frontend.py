@@ -315,15 +315,23 @@ def inspect_bundle(
     if not sources.is_dir() or not source_files(sources):
         return reported
     declared = _declared_sources(bundle.manifest)
+    expected = bundle.manifest.get("sources_sha256")
+    current = sources_digest(sources)
     if declared is not None:
         stale = changed_sources(sources, declared)
-    else:
-        # Manifiesto sin hashes por fuente: huella agregada o, en su defecto, la fecha.
-        expected = bundle.manifest.get("sources_sha256")
-        if isinstance(expected, str) and expected and sources_digest(sources) != expected:
+        # Un fichero nuevo —o borrado— en el árbol de fuentes cambia el artefacto que se compiló
+        # aunque todos los declarados sigan intactos: la huella agregada lo delata, y el listado
+        # dice cuál. Sin esto, añadir un componente sin reconstruir pasaba por «vigente».
+        added = {name for name, _ in source_files(sources)} - set(declared)
+        stale += [f"{name} (nueva, no declarada en el manifiesto)" for name in sorted(added)]
+        if isinstance(expected, str) and expected and current != expected and not stale:
             stale = ["(huella de fuentes distinta)"]
-        else:
-            stale = stale_sources(sources, bundle.built_at)
+    elif isinstance(expected, str) and expected:
+        # Manifiesto sin hashes por fuente: la huella agregada sigue detectando altas y cambios.
+        stale = [] if current == expected else ["(huella de fuentes distinta)"]
+    else:
+        # Manifiesto anterior a cualquier huella: solo se puede mirar la fecha.
+        stale = stale_sources(sources, bundle.built_at)
     if not stale:
         return reported
     return replace(reported, state=STATE_STALE, message=STALE_MESSAGE, stale=tuple(stale[:5]))
