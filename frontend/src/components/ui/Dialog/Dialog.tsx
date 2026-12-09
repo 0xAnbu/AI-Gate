@@ -11,7 +11,7 @@ export interface DialogProps {
   /** Acciones del pie (confirmar/cancelar). */
   readonly actions?: ReactNode;
   readonly testId?: string;
-  /** Anclaje del tutorial sobre la superficie del diálogo, cuando un paso lo resalta entero. */
+  /** Anclaje del tutorial sobre la cabecera del diálogo, cuando un paso lo resalta. */
   readonly tourId?: string;
 }
 
@@ -57,10 +57,11 @@ export function Dialog({ title, onClose, children, actions, testId, tourId }: Di
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        data-tour-id={tourId}
         ref={surface}
       >
-        <header className={styles.head}>
+        {/* El anclaje del tutorial va en la cabecera, no en la superficie entera: un diálogo de
+            ancho completo deja la tarjeta sin sitio y la recorta en el borde. */}
+        <header className={styles.head} data-tour-id={tourId}>
           <h2 id={titleId} className={styles.title}>
             {title}
           </h2>
