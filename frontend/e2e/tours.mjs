@@ -627,6 +627,26 @@ async function runTour(page, base, tour, options) {
         problems.push(`${tour.id}: «Anterior» no volvió al paso 1`);
         result.ok = false;
       }
+    } else if (tour.steps.length === 1) {
+      // Un recorrido de un solo paso no tiene paso anterior: el control existe y está deshabilitado.
+      const anterior = page.locator('[data-tour-card] button', { hasText: 'Anterior' });
+      const present = (await anterior.count()) === 1;
+      const disabled = present && (await anterior.isDisabled());
+      result.interactions.push({
+        kind: 'anterior',
+        checks: [
+          {
+            change: '«Anterior» presente y deshabilitado en el paso 1',
+            ok: disabled,
+            detail: `presente: ${present} · deshabilitado: ${disabled}`,
+          },
+        ],
+        ok: disabled,
+      });
+      if (!disabled) {
+        problems.push(`${tour.id}: «Anterior» no está deshabilitado en el único paso`);
+        result.ok = false;
+      }
     }
 
     if (index < tour.steps.length - 1) {
