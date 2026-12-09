@@ -28,6 +28,8 @@ let net: Bridge;
 
 beforeAll(async () => {
   process.env.AIGATE_T10_DOUBLE_MODE = MODE_FILE;
+  // Modo inicial determinista: el fichero es del arnés y una corrida anterior puede dejarlo en otro.
+  writeFileSync(MODE_FILE, 'ok\n');
   api = await startApi(DOUBLE);
   net = bridge(api.base);
 }, 120_000);
