@@ -91,6 +91,33 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
+def _requires_ordinary_user() -> None:
+    """El servidor se niega a escuchar elevado: el arranque real necesita una cuenta ordinaria.
+
+    Los runners de Windows ejecutan como Administrador, así que ahí `python -m aigate.api`
+    termina con código 2 («no se ejecuta con privilegios administrativos») antes de escuchar; el
+    arranque real se acredita como usuario ordinario (`linux_launcher.sh`).
+    """
+    from aigate import platform as platform_module
+
+    if platform_module.elevated() and not platform_module.sandboxed():
+        pytest.skip(
+            "cuenta elevada: el entrypoint se niega a escuchar por diseño (código 2); el arranque "
+            "real se acredita con el gate linux_launcher como usuario ordinario"
+        )
+
+
+def _drain(process: subprocess.Popen[str]) -> tuple[str, str]:
+    """Termina el proceso y devuelve ``(stdout, stderr)``: un fallo de CI debe ser concluyente."""
+    if process.poll() is None:
+        process.terminate()
+    try:
+        return process.communicate(timeout=20)
+    except subprocess.TimeoutExpired:  # pragma: no cover - sólo si el cierre se atasca
+        process.kill()
+        return process.communicate(timeout=20)
+
+
 # --- manifiesto ↔ ficheros ↔ fuentes -----------------------------------------------------------
 
 
@@ -208,6 +235,7 @@ def test_check_bundle_exit_codes(tmp_path: Path) -> None:
 
 def test_the_server_serves_api_only_when_the_artifact_is_missing(tmp_path: Path) -> None:
     """Sin artefacto la API sigue siendo útil y la consola contesta 503 accionable."""
+    _requires_ordinary_user()
     port = _free_port()
     env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
     process = subprocess.Popen(
@@ -237,8 +265,15 @@ def test_the_server_serves_api_only_when_the_artifact_is_missing(tmp_path: Path)
                     health = json.load(opened)
                 break
             except OSError:
+                if process.poll() is not None:
+                    break
                 time.sleep(0.25)
-        assert health is not None, "la API no arrancó sin artefacto"
+        if health is None:
+            _out, err = _drain(process)
+            pytest.fail(
+                "la API no arrancó sin artefacto "
+                f"(rc={process.poll()}, argv={sys.executable} -m aigate.api --port {port}): {err}"
+            )
         assert health["status"] == "ok"
         assert health["frontend"]["state"] == "missing"
 
@@ -249,25 +284,20 @@ def test_the_server_serves_api_only_when_the_artifact_is_missing(tmp_path: Path)
         assert "instalación" in body.lower() or "consola compilada" in body.lower()
         assert "<html" not in body.lower(), "sin artefacto no hay shell que servir"
     finally:
-        process.terminate()
-        try:
-            process.wait(timeout=20)
-        except subprocess.TimeoutExpired:  # pragma: no cover - sólo si el cierre se atasca
-            process.kill()
-            process.wait(timeout=20)
-        for stream in (process.stdout, process.stderr):
-            if stream is not None:
-                stream.close()
+        _drain(process)
 
 
 def test_the_server_refuses_an_incoherent_artifact(tmp_path: Path) -> None:
+    _requires_ordinary_user()
     dist = build_checkout(tmp_path)
     (dist / "aigate-build.json").write_text('{"bundle_format": 99}', encoding="utf-8")
     port = _free_port()
     result = _run(
         [sys.executable, "-m", "aigate.api", "--port", str(port), "--frontend-dist", str(dist)]
     )
-    assert result.returncode == 4
+    assert result.returncode == 4, (
+        f"rc={result.returncode} · stdout={result.stdout!r} · stderr={result.stderr!r}"
+    )
     assert "no sirvo un artefacto incoherente" in result.stderr
     assert "make bundle" in result.stderr
     with socket.socket() as probe:
