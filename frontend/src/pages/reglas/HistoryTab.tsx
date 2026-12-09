@@ -72,126 +72,124 @@ export function HistoryTab({
         {revisions.length === 0 ? (
           <EmptyState title="Aún no hay revisiones guardadas." />
         ) : (
-          <>
-            <DataTable
-              testId="history-table"
-              tourId="history-table"
-              label="Revisiones"
-              columns={['Revisión', 'Mensaje', 'Habilitadas', 'Digest', 'Restaurada de', 'Estado']}
-              rows={revisions.map((revision) =>
-                rowCells(
-                  <>
-                    <div className={styles.name}>{revision.id}</div>
-                    <div className={styles.sub}>{revision.createdAt}</div>
-                  </>,
-                  revision.message,
-                  `${revision.enabled}/${revision.rules}`,
-                  <code className={styles.code}>{revision.digest}</code>,
-                  revision.restoredFrom ?? '—',
-                  <span className={styles.stack}>
-                    {revision.isHead ? (
-                      <Badge tone="info" dot={false}>
-                        HEAD
-                      </Badge>
-                    ) : null}
-                    {correlated && revision.id === effectiveRevision ? (
-                      <Badge tone="info" dot={false}>
-                        efectiva
-                      </Badge>
-                    ) : null}
-                  </span>,
-                ),
-              )}
-            />
-            <div className={styles.rowThree}>
-              <Select
-                label="Comparar desde"
-                testId="d-old"
-                tourId="history-compare-from"
-                value={compareFrom}
-                onChange={(value) => onCompare(value, newRef)}
-                options={[
-                  { value: 'empty', label: 'empty' },
-                  ...ids.map((id) => ({ value: id, label: id })),
-                ]}
-              />
-              <Select
-                label="hasta"
-                testId="d-new"
-                tourId="history-compare-to"
-                value={newRef}
-                onChange={(value) => onCompare(compareFrom, value)}
-                options={[
-                  { value: 'draft', label: 'draft' },
-                  ...ids.map((id) => ({ value: id, label: id })),
-                ]}
-              />
-              <div className={styles.cellStack}>
-                <Select
-                  label="Restaurar reglas de"
-                  testId="rs-rev"
-                  tourId="history-restore"
-                  value={target}
-                  onChange={setRestoreId}
-                  options={ids.map((id) => ({ value: id, label: id }))}
-                />
-                <Button
-                  icon="history"
-                  onClick={() => onRestore(target)}
-                  testId="rs-open"
-                  tourId="history-restore-open"
-                  disabled={ids.length === 0}
-                  block
-                >
-                  Restaurar como revisión nueva
-                </Button>
-              </div>
-            </div>
-            {diff === null ? (
-              <EmptyState title="Consultando la diferencia…" />
-            ) : diff.added.length + diff.removed.length + diff.changed.length === 0 ? (
-              <p className={styles.muted}>Sin diferencias</p>
-            ) : (
-              <DataTable
-                label="Diferencias entre revisiones"
-                columns={['', 'Regla', 'Detalle']}
-                rows={[
-                  ...diff.added.map((rule) =>
-                    rowCells(
-                      <Badge tone="ok" dot={false}>
-                        +
-                      </Badge>,
-                      rule.id,
-                      Object.entries(rule.match)
-                        .map(([key, values]) => `${key}=${values.join(', ')}`)
-                        .join(' · ') || 'sin selectores',
-                    ),
-                  ),
-                  ...diff.removed.map((rule) =>
-                    rowCells(
-                      <Badge tone="fail" dot={false}>
-                        −
-                      </Badge>,
-                      rule.id,
-                      Object.entries(rule.match)
-                        .map(([key, values]) => `${key}=${values.join(', ')}`)
-                        .join(' · ') || 'sin selectores',
-                    ),
-                  ),
-                  ...diff.changed.map((change) =>
-                    rowCells(
-                      <Badge tone="warn" dot={false}>
-                        ~
-                      </Badge>,
-                      change.ruleId,
-                      change.fields.join(', '),
-                    ),
-                  ),
-                ]}
-                wrap
-              />
+          <DataTable
+            testId="history-table"
+            tourId="history-table"
+            label="Revisiones"
+            columns={['Revisión', 'Mensaje', 'Habilitadas', 'Digest', 'Restaurada de', 'Estado']}
+            rows={revisions.map((revision) =>
+              rowCells(
+                <>
+                  <div className={styles.name}>{revision.id}</div>
+                  <div className={styles.sub}>{revision.createdAt}</div>
+                </>,
+                revision.message,
+                `${revision.enabled}/${revision.rules}`,
+                <code className={styles.code}>{revision.digest}</code>,
+                revision.restoredFrom ?? '—',
+                <span className={styles.stack}>
+                  {revision.isHead ? (
+                    <Badge tone="info" dot={false}>
+                      HEAD
+                    </Badge>
+                  ) : null}
+                  {correlated && revision.id === effectiveRevision ? (
+                    <Badge tone="info" dot={false}>
+                      efectiva
+                    </Badge>
+                  ) : null}
+                </span>,
+              ),
             )}
-          </>
+          />
+        )}
+        <div className={styles.rowThree}>
+          <Select
+            label="Comparar desde"
+            testId="d-old"
+            tourId="history-compare-from"
+            value={compareFrom}
+            onChange={(value) => onCompare(value, newRef)}
+            options={[
+              { value: 'empty', label: 'empty' },
+              ...ids.map((id) => ({ value: id, label: id })),
+            ]}
+          />
+          <Select
+            label="hasta"
+            testId="d-new"
+            tourId="history-compare-to"
+            value={newRef}
+            onChange={(value) => onCompare(compareFrom, value)}
+            options={[
+              { value: 'draft', label: 'draft' },
+              ...ids.map((id) => ({ value: id, label: id })),
+            ]}
+          />
+          <div className={styles.cellStack}>
+            <Select
+              label="Restaurar reglas de"
+              testId="rs-rev"
+              tourId="history-restore"
+              value={target}
+              onChange={setRestoreId}
+              options={ids.map((id) => ({ value: id, label: id }))}
+            />
+            <Button
+              icon="history"
+              onClick={() => onRestore(target)}
+              testId="rs-open"
+              tourId="history-restore-open"
+              disabled={ids.length === 0}
+              block
+            >
+              Restaurar como revisión nueva
+            </Button>
+          </div>
+        </div>
+        {diff === null ? (
+          <EmptyState title="Consultando la diferencia…" />
+        ) : diff.added.length + diff.removed.length + diff.changed.length === 0 ? (
+          <p className={styles.muted}>Sin diferencias</p>
+        ) : (
+          <DataTable
+            label="Diferencias entre revisiones"
+            columns={['', 'Regla', 'Detalle']}
+            rows={[
+              ...diff.added.map((rule) =>
+                rowCells(
+                  <Badge tone="ok" dot={false}>
+                    +
+                  </Badge>,
+                  rule.id,
+                  Object.entries(rule.match)
+                    .map(([key, values]) => `${key}=${values.join(', ')}`)
+                    .join(' · ') || 'sin selectores',
+                ),
+              ),
+              ...diff.removed.map((rule) =>
+                rowCells(
+                  <Badge tone="fail" dot={false}>
+                    −
+                  </Badge>,
+                  rule.id,
+                  Object.entries(rule.match)
+                    .map(([key, values]) => `${key}=${values.join(', ')}`)
+                    .join(' · ') || 'sin selectores',
+                ),
+              ),
+              ...diff.changed.map((change) =>
+                rowCells(
+                  <Badge tone="warn" dot={false}>
+                    ~
+                  </Badge>,
+                  change.ruleId,
+                  change.fields.join(', '),
+                ),
+              ),
+            ]}
+            wrap
+          />
         )}
       </Panel>
       <div className={styles.gridWide}>

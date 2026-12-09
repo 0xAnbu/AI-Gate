@@ -1132,7 +1132,6 @@ export const TOUR_CATALOG: TourCatalog = {
           view: 'reglas',
           tab: 'Historial',
           target: 'history-restore',
-          reach: 'conditional',
           position: 'bottom',
           covers: ['h-restore-rev', 'h-restore-open', 'd-restore'],
         },

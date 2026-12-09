@@ -363,15 +363,13 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
     id: 'history-restore',
     element: 'Selector «Restaurar reglas de» del historial',
     view: 'reglas',
-    state: 'conditional',
-    when: 'hay al menos una revisión guardada',
+    state: 'always',
   },
   {
     id: 'history-restore-open',
     element: 'Botón «Restaurar como revisión nueva»',
     view: 'reglas',
-    state: 'conditional',
-    when: 'hay al menos una revisión guardada que restaurar',
+    state: 'always',
   },
   {
     id: 'history-restore-confirm',

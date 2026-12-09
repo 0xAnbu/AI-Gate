@@ -69,12 +69,30 @@ const ROUTES: readonly RouteContract[] = [
   {
     route: '/reglas?tab=Aplicaci%C3%B3n',
     ready: 'Aplicación al namespace',
-    ids: ['rules-tabs', 'apply-panel'],
+    ids: [
+      'rules-tabs',
+      'apply-panel',
+      'apply-status-panel',
+      'apply-status-button',
+      'apply-pending-ops',
+      'apply-confirm',
+      'apply-ack-remove',
+      'apply-rebind',
+    ],
   },
   {
     route: '/reglas?tab=Historial',
     ready: 'Historial de revisiones',
-    ids: ['rules-tabs', 'history-table'],
+    ids: [
+      'rules-tabs',
+      'history-table',
+      'history-compare-from',
+      'history-compare-to',
+      'history-restore',
+      'history-restore-open',
+      'history-ops-panel',
+      'history-recoveries',
+    ],
   },
 ];
 
@@ -101,6 +119,7 @@ const CONDITIONAL_VERIFIED = [
   'rule-editor-scope',
   'rule-editor-selectors',
   'rule-editor-submit',
+  'history-restore-confirm',
 ] as const;
 
 /** 30 eventos: más de una página con PAGE_SIZE = 25, para que el paginador exista de verdad. */
@@ -222,6 +241,20 @@ describe('inventario de anclajes del shell', () => {
     // Abrir el editor y provocar el 409 encadena varias lecturas; el plazo se declara aquí y los
     // asertos no cambian.
   }, 20_000);
+
+  it('el diálogo de restauración publica el anclaje de su confirmación', async () => {
+    const user = userEvent.setup();
+    stubApi();
+    renderApp(['/reglas?tab=Historial']);
+    await screen.findByText('Historial de revisiones');
+    await waitFor(() => expect(anchors('history-restore-open')).toHaveLength(1), { timeout: 5000 });
+
+    await user.click(screen.getByRole('button', { name: 'Restaurar como revisión nueva' }));
+
+    await waitFor(() => expect(anchors('history-restore-confirm')).toHaveLength(1), {
+      timeout: 5000,
+    });
+  });
 
   it('los anclajes de la simulación existen antes y después de simular', async () => {
     const user = userEvent.setup();
