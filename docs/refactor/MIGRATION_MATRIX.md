@@ -128,3 +128,103 @@
 | Cliente de IA real | No validado en el perímetro: la evidencia de bloqueo usa fixtures y procesos reales, no un cliente LLM (`PROJECT_STATUS.md` §5 #20) |
 | API HTTP / OpenAPI | No existe en el baseline: es capacidad nueva, no migración (Q04) |
 | Tour: 88 pasos con selectores Streamlit | Cada `TARGETS` depende de `st-key-*`; la equivalencia en DOM React no está definida |
+
+<!-- BEGIN T16 PARITY -->
+
+## 7. Estado de paridad (T16)
+
+> Generado por `.aigate-evidence/T16/parity.sh` a partir de `parity-status.tsv`; no se edita a mano.
+> `VALIDATED` = ejecutado en la campaña de T16 con la evidencia que se cita; `IMPLEMENTED` = existe y
+> se usa, sin aserción propia en esta campaña; `BLOCKED` = garantía que no se puede ejecutar aquí, con
+> su causa; `REJECTED` = descartado con motivo. El detalle de gates, garantías acreditadas y gaps
+> con dueño está en `.aigate-evidence/T16/report-T16.md`.
+
+| Eje | VALIDATED | IMPLEMENTED | BLOCKED | REJECTED | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| V | 15 | 0 | 0 | 0 | 15 |
+| F | 40 | 0 | 1 | 0 | 41 |
+| Q | 7 | 0 | 1 | 0 | 8 |
+| S | 4 | 1 | 0 | 0 | 5 |
+| X | 2 | 3 | 2 | 0 | 7 |
+| **Total** | **68** | **4** | **4** | **0** | **76** |
+
+| ID | Estado | Evidencia ejecutable | Nota |
+| --- | --- | --- | --- |
+| F01 | VALIDATED | `test:tests/unit/test_api_traffic.py`<br>`run:bash .aigate-evidence/T16/e2e_full.sh` | Fuentes publicadas por el servidor; id no elegido por el navegador. |
+| F02 | VALIDATED | `test:tests/unit/test_api_traffic.py` | Upload validado por formato, tamaño y contenido; nombre por hash. |
+| F03 | VALIDATED | `test:tests/unit/test_application_traffic.py` | Resolución de fuentes, manifiesto v2 y modelo. |
+| F04 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh`<br>`test:tests/unit/test_api_traffic.py` | MONITOR desde el navegador contra el servidor único. |
+| F05 | VALIDATED | `test:tests/unit/test_application_traffic.py` | Evidencia ML y ruta determinista cuando no hay bundle. |
+| F06 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Filtros: Y entre dimensiones, O dentro de una (arnés de detalle). |
+| F07 | VALIDATED | `test:tests/unit/test_api_traffic.py` | Facetas y recuentos por categoría. |
+| F08 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Paginación y ordenación en el arnés de detalle. |
+| F09 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Detalle y procedencia del evento; histórico ≠ vigente. |
+| F10 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Replay con intervalos relativos, sin bucles bloqueantes. |
+| F11 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Alta de regla desde el formulario (no YAML). |
+| F12 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Edición y eliminación con confirmación. |
+| F13 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Habilitar/deshabilitar con versión esperada. |
+| F14 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Validación por campo junto al campo. |
+| F15 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Reconocimiento de regla sin selectores. |
+| F16 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Conflicto de revisión: el cambio del operador se conserva. |
+| F17 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Guardar revisión con HEAD esperado; no toca la red. |
+| F18 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Comparar revisiones en Historial. |
+| F19 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh`<br>`run:bash .aigate-evidence/T16/e2e_full.sh` | Restaurar revisión como revisión nueva (journal real en el laboratorio). |
+| F20 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Simulación del borrador desde la consola. |
+| F21 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Obsolescencia ligada a fuente, base, versión y modelo. |
+| F22 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Previsualización del plan con instalables y exclusiones. |
+| F23 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh`<br>`run:bash .aigate-evidence/T16/e2e_full.sh` | Estado del helper: consultar no ejecuta; refrescar es explícito. |
+| F24 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh`<br>`run:bash .aigate-evidence/T16/e2e_full.sh` | Preparar operación con request_id y caducidad, sin enviar. |
+| F25 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh` | Confirmar consume una confirmación y envía una única petición. |
+| F26 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh` | Retirada total exige reconocimiento explícito (también en el servidor). |
+| F27 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh` | APPLY real: nftables del kernel dentro del userns, sin dobles. |
+| F28 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh` | Rollback real a la revisión efectiva anterior. |
+| F29 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh` | Retirada del filtro: solo inet aigate_policy del namespace. |
+| F30 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh`<br>`test:tests/unit/test_application_operations.py` | Journal: persistencia, idempotencia y recuperación. |
+| F31 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh` | Verificación independiente con sondas reales de bloqueo. |
+| F32 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Vigencia de evidencias: histórica ≠ vigente en la UI. |
+| F33 | VALIDATED | `test:tests/unit/test_dashboard_execution.py`<br>`run:bash .aigate-evidence/T16/lab.sh` | Contexto de ejecución: chip y estados degradados; scope por namespace real. |
+| F34 | VALIDATED | `run:bash .aigate-evidence/T16/security.sh`<br>`test:tests/unit/test_api_system.py` | Capacidades de plataforma publicadas por el servidor. |
+| F35 | VALIDATED | `run:bash .aigate-evidence/T16/tours.sh` | Contenido de los 10 tutoriales / 88 pasos ejercitado en Chromium. |
+| F36 | VALIDATED | `run:bash .aigate-evidence/T16/tours.sh` | Objetivos del tutorial resueltos en el DOM de React. |
+| F37 | VALIDATED | `run:bash .aigate-evidence/T16/tours.sh` | Persistencia del tutorial en el navegador (localStorage). |
+| F38 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh`<br>`test:tests/unit/test_api_errors.py` | Estados vacío/carga/error escapados, nunca Markdown. |
+| F39 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | Launcher Linux ejecutado sin Node en PATH (arranque del servidor único). |
+| F40 | BLOCKED | `file:windows-launcher.ps1` | BLOCKED: no hay host Windows en este entorno; el launcher y los .ps1 de instalación solo se ejercitan como -WhatIf en CI. Garantía pendiente (owner: T14/T17, CI windows-latest). |
+| F41 | VALIDATED | `test:tests/unit/test_infrastructure.py` | Makefile y CLI pública de políticas validados por la suite. |
+| Q01 | VALIDATED | `run:bash .aigate-evidence/T16/parity.sh`<br>`run:bash .aigate-evidence/T16/parity-frontend.sh` | Ruff (lint/format) sobre src y tests, y eslint/prettier sobre el frontend, en una sola ejecución. |
+| Q02 | VALIDATED | `test:tests/unit/test_infrastructure.py` | Suite pytest completa ejecutada en esta campaña (JUnit adjunto). |
+| Q03 | VALIDATED | `run:bash .aigate-evidence/T16/parity-frontend.sh` | Lint, tipos y vitest del frontend en una sola ejecución consolidada. |
+| Q04 | VALIDATED | `run:bash .aigate-evidence/T16/parity-frontend.sh` | Contrato OpenAPI: el snapshot publicado no deriva del servidor (check-api-drift). |
+| Q05 | VALIDATED | `run:bash .aigate-evidence/T16/e2e_full.sh` | E2E Chromium del recorrido operativo contra el servidor único. |
+| Q06 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Regresión visual por estado y viewport con informe y piso de ruido. |
+| Q07 | VALIDATED | `test:tests/unit/test_dashboard_services.py`<br>`test:tests/unit/test_application_rules.py` | Los módulos sustitutos pasan con las aserciones equivalentes; renombrados en el historial. |
+| Q08 | BLOCKED | `file:.aigate-evidence/T15/ci_status.md` | BLOCKED: el artefacto estático se sirve y se mide en Linux, pero Windows real (WFP, helper, launcher) no está acreditado; solo -WhatIf en CI. Owner: T17 con CI windows-latest. |
+| S01 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh`<br>`run:bash .aigate-evidence/T16/security.sh` | Frontera privilegiada ejercitada de verdad en el userns (token, generación, reconciliación). La regla sudo/sudoers y el helper instalado por root siguen pendientes (T17). |
+| S02 | VALIDATED | `run:bash .aigate-evidence/T16/security.sh` | Host/Origin/CSRF/sesión, traversal, cuerpos enormes y lecturas puras. |
+| S03 | VALIDATED | `run:bash .aigate-evidence/T16/data_compat.sh` | Datos compatibles en ambos sentidos con el baseline (bytes y semántica). |
+| S04 | VALIDATED | `test:tests/unit/test_integrity.py`<br>`test:tests/unit/test_manifest.py` | Integridad y vigencia del bundle; bundle ausente → MONITOR determinista. |
+| S05 | IMPLEMENTED | `file:.aigate-evidence/T13/mock_isolation.sh` | Aislamiento de mocks acreditado en T13 (gate mock_isolation) y no re-ejecutado aquí; los mocks nunca acreditan enforcement en esta campaña. |
+| V01 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Texturas burdeos servidas desde el bundle; hashes de assets verificados por el arnés. |
+| V02 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Fondo por capas del tema; comparado píxel a píxel contra el baseline congelado. |
+| V03 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Superficies/texturas de Card presentes; estructura y geometría contra el manifiesto. |
+| V04 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Sidebar de dos vistas reales; anclajes y orden comprobados por estado. |
+| V05 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Cabecera y chips de estado semántico; textos obligatorios por estado. |
+| V06 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Jerarquía (hero, panel, métricas, pie) comprobada por geometría declarada. |
+| V07 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Tres tarjetas de TRÁFICO con sus rótulos; estructura verificada por estado. |
+| V08 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Iconos del tema renderizados; presencia y orden en el manifiesto de expectativas. |
+| V09 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Tipografía/geometría/espaciados en los 4 viewports (1920/1440/1280/1024). |
+| V10 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Botones, inputs, selects y estados; comparación completa en modo completo. |
+| V11 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Tablas y métricas con sus columnas exactas y alturas declaradas. |
+| V12 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Badges ALLOW/BLOCK/ALERT/REVIEW con color y texto; nodos prohibidos comprobados. |
+| V13 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Navegación y pestaña activa (?tab=) por estado de captura. |
+| V14 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Tooltips de la tarjeta de ayuda y de campos (Tooltip.tsx); estado `trafico-ayuda` capturado. |
+| V15 | VALIDATED | `run:bash .aigate-evidence/T16/visual_full.sh` | Tutorial interactivo superpuesto, capturado en el estado de ayuda de Tráfico. |
+| X01 | VALIDATED | `test:tests/unit/test_manifest_v2.py`<br>`test:tests/unit/test_inventory.py` | Captura, inventario y manifiesto v2. |
+| X02 | BLOCKED | `file:docs/refactor/MIGRATION_MATRIX.md` | BLOCKED: el dataset de features E4 exige un corpus privado ausente en este entorno. |
+| X03 | BLOCKED | `file:docs/refactor/MIGRATION_MATRIX.md` | BLOCKED: entrenamiento y publicación del bundle E5 exigen datos privados; no reproducible aquí. |
+| X04 | IMPLEMENTED | `file:scripts/e9_demo.py` | Demo pública E9: requiere zeek/tcpdump; no se re-ejecutó en T16 (acreditada en T15). |
+| X05 | IMPLEMENTED | `file:src/aigate/application/services/execution.py` | CLI de identidad de ejecución: lectura implementada; launch real con systemd-run no ejercitado aquí. |
+| X06 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh`<br>`run:bash .aigate-evidence/T16/data_compat.sh` | Journal como registro persistente, legible por ambos árboles. |
+| X07 | IMPLEMENTED | `file:docs/refactor/MIGRATION_MATRIX.md` | Documentación de la migración actualizada; la §7 la genera parity.sh. |
+
+<!-- END T16 PARITY -->
