@@ -120,7 +120,9 @@ export default defineConfig(({ command, mode }) => {
   const proxy = mock ? undefined : { '/api': { target: API_TARGET, changeOrigin: false } };
 
   return {
-    plugins: mock ? [react(), textileTextures(), mockServiceWorker()] : [react(), textileTextures()],
+    plugins: mock
+      ? [react(), textileTextures(), mockServiceWorker()]
+      : [react(), textileTextures()],
     define:
       flag === undefined
         ? {}
@@ -156,6 +158,14 @@ export default defineConfig(({ command, mode }) => {
       // Los módulos CSS no se inyectan en las pruebas: ninguna aserción depende de nombres de
       // clase, solo de roles, texto y atributos accesibles.
       css: false,
+      // Las suites con temporizadores (TourProvider, reglas, anchors) usan esperas de ~5 s que bajo
+      // carga de 30+ workers competían con los arneses de navegador y fallaban de forma
+      // intermitente (DEFERRED.md, «riesgo de estabilidad de gates»). El límite por prueba queda
+      // por encima de la espera más larga de cualquier aserción —el fallo real sigue apareciendo—
+      // y el paralelismo se acota en CI (`--maxWorkers=2`): la carga del runner deja de confundirse
+      // con un defecto del producto. No hay `retry`: un fallo no se reintenta ni se oculta.
+      testTimeout: 20_000,
+      hookTimeout: 20_000,
     },
   };
 });

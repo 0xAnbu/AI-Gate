@@ -30,7 +30,8 @@ const ROOT = resolve(HERE, '..');
  * Instantánea del contrato. `AIGATE_MOCK_OPENAPI` permite apuntar a otra copia: el gate lo usa para
  * demostrar que una deriva real se detecta (con una copia alterada), sin tocar la versionada.
  */
-const SNAPSHOT = process.env.AIGATE_MOCK_OPENAPI ?? resolve(ROOT, '..', 'src/aigate/api/openapi-v1.json');
+const SNAPSHOT =
+  process.env.AIGATE_MOCK_OPENAPI ?? resolve(ROOT, '..', 'src/aigate/api/openapi-v1.json');
 const FIXTURE_DIR = resolve(ROOT, 'src/mocks/fixtures');
 const HANDLERS = resolve(ROOT, 'src/mocks/handlers.ts');
 const FINGERPRINT = join(FIXTURE_DIR, '.contract.json');
@@ -191,7 +192,10 @@ for (const file of files) {
     validate(entry.body, schema, label);
     endpointSchemas.set(
       `${method} ${path} ${entry.status}`,
-      createHash('sha256').update(JSON.stringify(deref(schema))).digest('hex').slice(0, 16),
+      createHash('sha256')
+        .update(JSON.stringify(deref(schema)))
+        .digest('hex')
+        .slice(0, 16),
     );
   }
 }
@@ -202,21 +206,26 @@ const prefixMatch = /const PREFIX = '([^']+)'/.exec(source);
 if (prefixMatch === null) fail('src/mocks/handlers.ts', 'no se encontró la constante PREFIX');
 const PREFIX = prefixMatch?.[1] ?? '';
 const served = new Set();
-for (const match of source.matchAll(/http\.(get|post|put|delete|patch|all)\(\s*`\$\{PREFIX\}([^`]*)`/g)) {
+for (const match of source.matchAll(
+  /http\.(get|post|put|delete|patch|all)\(\s*`\$\{PREFIX\}([^`]*)`/g,
+)) {
   // El comodín final es la red de seguridad (501): no representa una ruta del contrato.
   if (match[2] === '/*') continue;
   served.add(PREFIX + contractPathOf(match[2]));
 }
 if (served.size === 0) fail('src/mocks/handlers.ts', 'no se reconoció ninguna ruta servida');
 for (const path of served) {
-  if (paths[path] === undefined) fail('src/mocks/handlers.ts', `sirve ${path}, que no está en el contrato`);
+  if (paths[path] === undefined)
+    fail('src/mocks/handlers.ts', `sirve ${path}, que no está en el contrato`);
 }
 for (const path of fixtureEndpoints) {
   if (!served.has(path)) fail('src/mocks/handlers.ts', `ningún handler sirve ${path}`);
 }
 
 // Deriva: huella de las superficies que los fixtures usan.
-const fingerprint = Object.fromEntries([...endpointSchemas.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
+const fingerprint = Object.fromEntries(
+  [...endpointSchemas.entries()].sort(([a], [b]) => (a < b ? -1 : 1)),
+);
 const rendered = `${JSON.stringify(fingerprint, null, 2)}\n`;
 
 if (WRITE) {
@@ -242,4 +251,6 @@ if (committed !== rendered) {
 console.log(
   `check:mock — ${entries} entradas · ${files.length} dominios · ${fixtureEndpoints.size} rutas fijadas al contrato · ${gaps} huecos declarados (contractGap)`,
 );
-console.log(`check:mock — huella fixtures/.contract.json al día (${Object.keys(fingerprint).length} respuestas)`);
+console.log(
+  `check:mock — huella fixtures/.contract.json al día (${Object.keys(fingerprint).length} respuestas)`,
+);

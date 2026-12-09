@@ -39,8 +39,7 @@ export async function enableMocking(environment: MockStartup): Promise<MockState
   const name = resolveMockState(requested === '' ? stateFromUrl() : requested);
   activateState(name);
   // El estado «error de comunicación» no sirve cuerpos: toda petición falla como un corte.
-  const selected =
-    SCENARIOS[name].select.transport === 'down' ? [offlineHandler] : handlers;
+  const selected = SCENARIOS[name].select.transport === 'down' ? [offlineHandler] : handlers;
   await setupWorker(...selected).start({
     serviceWorker: { url: MOCK_WORKER_URL },
     // Un recurso de la propia página (texturas, módulos) no es una petición del contrato: lo sirve

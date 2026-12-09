@@ -183,3 +183,66 @@
 Riesgo operativo: en un host sin `unshare`/`nft`/`zeek` la suite pasa **sin haber ejercitado**
 enforcement real, el recorrido de la consola con kernel ni la demo. Un verde en esas condiciones no
 demuestra enforcement (INVARIANTS: «no declarar enforcement real validado por mocks»).
+
+## 13. Correspondencia módulo original → sustituto (T15)
+
+Correspondencia obligatoria: una fila por cada **módulo de prueba** del baseline `1f8e06b`
+(40 módulos, 452 funciones `test_*`). `tests/unit/test_coverage_mapping.py` falla si falta un
+módulo, si el recuento no coincide, si un sustituto declarado no existe en disco o si una fila
+`PARTIAL`/`LOST` no justifica la pérdida.
+
+Estados:
+
+- **EQUIVALENT**: la aserción original sigue ejecutándose tal cual y, donde la tecnología se retira
+  (AppTest/Streamlit), un sustituto React/Chromium comprueba el mismo comportamiento observable.
+- **PARTIAL**: el sustituto cubre parte de las aserciones originales; lo que falta se justifica.
+- **LOST**: ninguna aserción equivalente.
+
+| Módulo original | Funciones | Sustituto real | Estado | Justificación |
+|---|---|---|---|---|
+| `tests/integration/test_e9_demo.py` | 5 | `tests/integration/test_e9_demo.py` | EQUIVALENT | Mismo módulo y mismas cinco aserciones; se ejecuta en CI Linux y se omite sola sin `zeek`/`tcpdump`/namespaces, igual que en el baseline. |
+| `tests/unit/test_alignment.py` | 2 | `tests/unit/test_alignment.py` | EQUIVALENT | Sin cambios: la alineación ventana↔flujo sigue siendo la misma aserción. |
+| `tests/unit/test_backfill.py` | 10 | `tests/unit/test_backfill.py` | EQUIVALENT | Sin cambios; la procedencia y la idempotencia del backfill no dependen de la interfaz. |
+| `tests/unit/test_capture_windows.py` | 43 | `tests/unit/test_capture_windows.py` | EQUIVALENT | Sin cambios; sigue siendo el contrato de captura/parseo PCAP con dobles, ejecutado en ambas plataformas. |
+| `tests/unit/test_dashboard_execution.py` | 9 | `tests/unit/test_dashboard_execution.py`; `frontend/tests/trafico.test.tsx`; `frontend/e2e/verificacion.mjs` | EQUIVALENT | El AppTest sigue ejecutándose idéntico. En Chromium real el veredicto se pinta desde la evidencia del backend (`verified`/`mismatch`/`stale`/incógnita), nunca deducido de un 2xx. |
+| `tests/unit/test_dashboard_operations.py` | 8 | `tests/unit/test_dashboard_operations.py`; `frontend/e2e/enforcement.mjs` | EQUIVALENT | Journal, idempotencia, consumición única y resolución de resultado desconocido siguen en pytest; el recorrido preparar→confirmar, historial y recuperación se ejerce además en navegador real. |
+| `tests/unit/test_dashboard_services.py` | 12 | `tests/unit/test_dashboard_services.py`; `frontend/tests/integration/trafico.test.tsx`; `frontend/e2e/trafico-detalle.mjs` | EQUIVALENT | Las doce aserciones de servicios (fuentes, filtros, simulación, evidencia ausente) siguen en pytest; el cliente las pinta desde el servidor y el arnés de detalle compara fila, recuento y faceta contra el motor. |
+| `tests/unit/test_dashboard_tour.py` | 12 | `tests/unit/test_dashboard_tour.py`; `frontend/src/features/tours/targets.test.ts`; `frontend/e2e/tours.mjs` | EQUIVALENT | La configuración, el inventario y la unicidad de pasos siguen en pytest; los anclajes, la tarjeta y el resaltado se comprueban por paso en Chromium. |
+| `tests/unit/test_dashboard_ui.py` | 3 | `tests/unit/test_dashboard_ui.py`; `frontend/tests/ui.test.tsx`; `frontend/tests/anchors.test.tsx`; `frontend/e2e/run.mjs` | PARTIAL | Arranque sin helper/modelo y «sin APPLY sin helper acreditado» siguen en AppTest y en pruebas de componente; las texturas locales servidas se cubren con el arnés visual (píxel y geometría), no con la aserción de hash servido por Streamlit, que es específica de esa interfaz. |
+| `tests/unit/test_dashboard_userns.py` | 2 | `tests/unit/test_dashboard_userns.py` | EQUIVALENT | Mismas dos aserciones con kernel real; se omiten solas sin `unshare`+`nft` (condición registrada en §12). |
+| `tests/unit/test_dataset_features.py` | 18 | `tests/unit/test_dataset_features.py` | EQUIVALENT | Sin cambios; contrato de features, antileakage y `X`/`y`/`groups`. |
+| `tests/unit/test_direction.py` | 4 | `tests/unit/test_direction.py` | EQUIVALENT | Sin cambios; dirección relativa al perímetro. |
+| `tests/unit/test_enforcement_contract.py` | 19 | `tests/unit/test_enforcement_contract.py` | EQUIVALENT | Sin cambios; contrato cliente↔helper, rechazos previos a mutar y tokens. |
+| `tests/unit/test_enforcement_engine.py` | 7 | `tests/unit/test_enforcement_engine.py` | EQUIVALENT | Sin cambios; selección de motor por plataforma. |
+| `tests/unit/test_enforcement_nft.py` | 7 | `tests/unit/test_enforcement_nft.py` | EQUIVALENT | Sin cambios; plan, render y verificación nftables. |
+| `tests/unit/test_enforcement_userns.py` | 4 | `tests/unit/test_enforcement_userns.py` | EQUIVALENT | Mismas cuatro aserciones con kernel real; skip condicional igual que el baseline. |
+| `tests/unit/test_enforcement_wfp.py` | 17 | `tests/unit/test_enforcement_wfp.py` | EQUIVALENT | Sin cambios; WFP con dobles (Windows real sigue sin acreditar, §11). |
+| `tests/unit/test_enforcement_winhelper.py` | 26 | `tests/unit/test_enforcement_winhelper.py` | EQUIVALENT | Sin cambios; framing, DACL e identidad del helper por Named Pipe. |
+| `tests/unit/test_execution_identity.py` | 15 | `tests/unit/test_execution_identity.py` | EQUIVALENT | Sin cambios; cgroups v2, con skip de módulo fuera de Linux, igual que el baseline. |
+| `tests/unit/test_execution_windows.py` | 24 | `tests/unit/test_execution_windows.py` | EQUIVALENT | Sin cambios; Job Objects con dobles. |
+| `tests/unit/test_export.py` | 11 | `tests/unit/test_export.py`; `tests/unit/test_distribution_bundle.py` | EQUIVALENT | Las once aserciones de publicación atómica siguen; el artefacto de distribución (manifiesto, hashes, vigencia) se comprueba además en `test_distribution_bundle.py` y en `--check-bundle`. |
+| `tests/unit/test_export_paths.py` | 11 | `tests/unit/test_export_paths.py` | EQUIVALENT | Sin cambios; destinos, symlinks y contenido ajeno. |
+| `tests/unit/test_fixture_server.py` | 3 | `tests/unit/test_fixture_server.py` | EQUIVALENT | Sin cambios; salud, datos deterministas y 404. |
+| `tests/unit/test_infrastructure.py` | 10 | `tests/unit/test_infrastructure.py` | EQUIVALENT | Las mismas diez comprobaciones estáticas; `test_ci_workflow_runs_quality_gates` verifica el workflow de T15 (ruff, formato, pytest, `pip check`, frontend y E2E). |
+| `tests/unit/test_integrity.py` | 6 | `tests/unit/test_integrity.py` | EQUIVALENT | Sin cambios; hashes de logs y detección de manipulación. |
+| `tests/unit/test_inventory.py` | 7 | `tests/unit/test_inventory.py` | EQUIVALENT | Sin cambios; inventario como único punto de entrada. |
+| `tests/unit/test_manifest.py` | 12 | `tests/unit/test_manifest.py` | EQUIVALENT | Sin cambios; esquema v1 y credenciales nunca aceptadas. |
+| `tests/unit/test_manifest_v2.py` | 9 | `tests/unit/test_manifest_v2.py` | EQUIVALENT | Sin cambios; migración idempotente y no destructiva. |
+| `tests/unit/test_model_evaluation.py` | 12 | `tests/unit/test_model_evaluation.py` | EQUIVALENT | Sin cambios; asignación por sesión, umbral y pesos con datos sintéticos. |
+| `tests/unit/test_model_inference.py` | 10 | `tests/unit/test_model_inference.py` | EQUIVALENT | Sin cambios; inferencia y rechazo de bundles no confiables. |
+| `tests/unit/test_model_links_providers.py` | 5 | `tests/unit/test_model_links_providers.py` | EQUIVALENT | Sin cambios; D-036. |
+| `tests/unit/test_platform_windows.py` | 18 | `tests/unit/test_platform_windows.py` | EQUIVALENT | Sin cambios; confianza en fichero, bloqueo exclusivo y capacidades, con los mismos skips por plataforma. |
+| `tests/unit/test_policy_engine.py` | 23 | `tests/unit/test_policy_engine.py`; `tests/unit/test_application_rules.py` | EQUIVALENT | Las 23 aserciones del motor siguen; la fachada de aplicación las ejercita además a través de la costura que consume la API y la consola. |
+| `tests/unit/test_policy_ml_events.py` | 8 | `tests/unit/test_policy_ml_events.py` | EQUIVALENT | Sin cambios; reglas ML, umbral por regla y replay determinista. |
+| `tests/unit/test_policy_store.py` | 9 | `tests/unit/test_policy_store.py`; `tests/unit/test_api_rules.py` | EQUIVALENT | El almacén sigue probado igual; la API de reglas conserva los estados 409/obsoleto que el cliente muestra. |
+| `tests/unit/test_provenance.py` | 12 | `tests/unit/test_provenance.py` | EQUIVALENT | Sin cambios; procedencia exhaustiva por reglas de destino. |
+| `tests/unit/test_quality.py` | 4 | `tests/unit/test_quality.py` | EQUIVALENT | Sin cambios; duplicados y rangos. |
+| `tests/unit/test_routes.py` | 9 | `tests/unit/test_routes.py`; `tests/unit/test_api_contract.py` | EQUIVALENT | El contrato de rutas experimental sigue; el contrato OpenAPI publicado se comprueba además contra su instantánea. |
+| `tests/unit/test_windows.py` | 14 | `tests/unit/test_windows.py` | EQUIVALENT | Sin cambios; ventanas retrospectivas sin fuga futura. |
+| `tests/unit/test_zeek_parser.py` | 12 | `tests/unit/test_zeek_parser.py` | EQUIVALENT | Sin cambios; tipos, `unset`, separadores y errores con fichero/línea/campo. |
+
+Totales del mapa: **40/40 módulos** mapeados, **452/452 funciones** declaradas; **39 EQUIVALENT**,
+**1 PARTIAL** (`test_dashboard_ui`), **0 LOST**. Los AppTest de la consola
+(`test_dashboard_ui`, `test_dashboard_tour`, `test_dashboard_execution`) no se han retirado: siguen
+ejecutándose idénticos porque Streamlit permanece operativo hasta T17, y su sustituto React/E2E ya
+está verificado en este ticket para que la retirada no pierda cobertura.

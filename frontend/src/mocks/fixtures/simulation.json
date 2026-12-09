@@ -42,7 +42,13 @@
           }
         ],
         "install_order": ["r-proveedor-allow", "r-metadata-block"],
-        "excluded": [{ "rule_id": "r-comportamiento-review", "reason": "regla deshabilitada", "status": "excluded" }],
+        "excluded": [
+          {
+            "rule_id": "r-comportamiento-review",
+            "reason": "regla deshabilitada",
+            "status": "excluded"
+          }
+        ],
         "selector_table": [{ "dimension": "dst_port", "values": "80, 443" }],
         "summary": { "meaning": "cambia 1 de 3 conexiones; nada se aplica sin confirmar" }
       },

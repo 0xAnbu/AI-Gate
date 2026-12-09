@@ -145,7 +145,11 @@
       "apply_ready": true,
       "checks": [
         { "check": "helper", "detail": "helper respondió", "ok": true },
-        { "check": "versión", "detail": "helper 0123456789abcdef / checkout 0123456789abcdef", "ok": true },
+        {
+          "check": "versión",
+          "detail": "helper 0123456789abcdef / checkout 0123456789abcdef",
+          "ok": true
+        },
         { "check": "agente acreditado", "detail": "proceso y namespace en vivo", "ok": true },
         { "check": "namespace", "detail": "net:[4026532845]", "ok": true },
         { "check": "pendiente", "detail": "sin pendiente", "ok": true }

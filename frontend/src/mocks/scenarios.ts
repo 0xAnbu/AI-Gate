@@ -99,7 +99,12 @@ export interface MockScenario {
   readonly select: MockSelection;
 }
 
-function state(name: MockStateName, label: string, screen: '/' | '/reglas', select: Partial<MockSelection> = {}): MockScenario {
+function state(
+  name: MockStateName,
+  label: string,
+  screen: '/' | '/reglas',
+  select: Partial<MockSelection> = {},
+): MockScenario {
   return { name, label, screen, select: { ...BASE, ...select } };
 }
 

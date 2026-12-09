@@ -293,7 +293,10 @@ function expectedRow(decision) {
     // texto es el de la faceta de ámbito, que es otra superficie.
     `${absent(scope.agent, 'sin dato')} ${scope.provenance}`,
     observed.domain_conflict ? 'SNI≠Host' : absent(observed.domain, 'sin dato'),
-    absent(observed.category, 'sin evidencia'),
+    // La celda de la tabla es `theme.cell(None)` del baseline (`dashboard/theme.py: ABSENT`),
+    // que escribe «sin dato»; «sin evidencia» es el valor filtrable de la faceta de categoría,
+    // que es otra superficie (`services.facets`).
+    absent(observed.category, 'sin dato'),
     scoreCell(ml),
     absent(flow.direction, 'sin dato'),
     revisionCell(decision.revision),
@@ -1119,22 +1122,71 @@ function scenarios(api) {
         );
         check(checks, saved.revision.id !== monitor.key.ref.ref, 'la revisión guardada es nueva');
 
+        // El aviso de obsolescencia es **transitorio** desde T07: la vista relee la identidad,
+        // rehace MONITOR contra la revisión nueva y vuelve a pedir el fotograma, así que el aviso
+        // vive milisegundos. Un `MutationObserver` instalado antes de reproducir registra el
+        // **primer** instante en que se pinta; muestrear el DOM lo perdería, y un muestreo perdido
+        // no puede pasar por «sin aviso» (misma técnica que `trafico-detalle.mjs`).
+        await page.evaluate(() => {
+          const panel = document.querySelector('[data-panel="panel-events-replay"]');
+          const state = { seen: false, tablesAtAlert: -1, text: '' };
+          globalThis.__t06Stale = state;
+          if (panel === null) return;
+          new MutationObserver(() => {
+            if (state.seen) return;
+            const alerts = panel.querySelectorAll('[role="alert"]');
+            if (alerts.length === 0) return;
+            state.seen = true;
+            state.tablesAtAlert = panel.querySelectorAll('table').length;
+            state.text = (alerts[0].textContent ?? '').replace(/\s+/g, ' ').trim();
+          }).observe(panel, { childList: true, subtree: true, characterData: true });
+        });
         await page.click('[data-testid="rp-start"]');
-        const stale = page.locator('[data-panel="panel-events-replay"] [role="alert"]').first();
-        await stale.waitFor({ timeout: 30000 });
-        const text = await stale.textContent();
-        check(checks, text.includes('stale'), 'el código `stale` es visible en el panel', text);
+        await page
+          .waitForFunction(() => globalThis.__t06Stale?.seen === true, null, { timeout: 30000 })
+          .catch(() => undefined);
+        const atStale = await page.evaluate(() => globalThis.__t06Stale);
         check(
           checks,
-          (await page.locator('[data-panel="panel-events-replay"] table').count()) === 0,
-          'no se pinta el fotograma del cálculo anterior',
+          atStale?.seen === true && atStale.text.includes('stale'),
+          'el servidor contesta `stale` y la vista lo declara',
+          JSON.stringify(atStale),
+        );
+        check(
+          checks,
+          atStale?.tablesAtAlert === 0,
+          'el aviso no convive con el fotograma del cálculo anterior',
+          JSON.stringify(atStale),
+        );
+        // Y se retira: el panel sale del aviso y pinta el fotograma del cálculo vigente.
+        await page
+          .waitForFunction(
+            () =>
+              document.querySelectorAll('[data-panel="panel-events-replay"] [role="alert"]')
+                .length === 0,
+            null,
+            { timeout: 20000 },
+          )
+          .catch(() => undefined);
+        const recovered = await page.evaluate(() => {
+          const panel = document.querySelector('[data-panel="panel-events-replay"]');
+          return {
+            alerts: panel?.querySelectorAll('[role="alert"]').length ?? -1,
+            rows: panel?.querySelectorAll('tbody tr').length ?? 0,
+          };
+        });
+        check(
+          checks,
+          recovered.alerts === 0 && recovered.rows > 0,
+          'el panel sale del aviso y pinta el fotograma del cálculo vigente',
+          JSON.stringify(recovered),
         );
         const summary = await page.locator('[data-testid="replay-summary"]').textContent();
         check(
           checks,
-          squash(summary).includes('0de') || squash(summary).includes('de6'),
-          'el resumen no acredita flujos reproducidos de otro cálculo',
-          summary,
+          /de [1-9][0-9]*\.[0-9] s/.test(summary ?? ''),
+          'la duración es la del cálculo vigente, no 0.0 s',
+          summary ?? '',
         );
       },
     },

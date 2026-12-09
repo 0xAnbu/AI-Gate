@@ -177,7 +177,9 @@
               "state": "unknown",
               "label": "El helper no respondió la última lectura"
             },
-            "probes": [{ "port": 80, "outcome": "unknown", "detail": "la sonda no obtuvo respuesta" }],
+            "probes": [
+              { "port": 80, "outcome": "unknown", "detail": "la sonda no obtuvo respuesta" }
+            ],
             "verdicts": [
               {
                 "port": "80",

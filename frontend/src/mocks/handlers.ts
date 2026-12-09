@@ -33,7 +33,11 @@ function error(status: number, code: string, message: string): Response {
 /** Una confirmación caducada se rechaza con el código del contrato, nunca simulando éxito. */
 function expired(): Response | null {
   return selection().confirmation === 'expired'
-    ? error(409, 'confirmation_expired', 'La confirmación ha caducado: prepara otra antes de confirmar.')
+    ? error(
+        409,
+        'confirmation_expired',
+        'La confirmación ha caducado: prepara otra antes de confirmar.',
+      )
     : null;
 }
 
@@ -47,7 +51,9 @@ function mutation(ruleId: string): Response {
 
 /** La operación confirmada, tal como el journal la publica. */
 function operation(): Record<string, unknown> {
-  const list = payload('enforcement', 'operationsMixed') as { operations: Record<string, unknown>[] };
+  const list = payload('enforcement', 'operationsMixed') as {
+    operations: Record<string, unknown>[];
+  };
   return list.operations[0] ?? {};
 }
 
@@ -55,7 +61,10 @@ export const handlers = [
   http.get(`${PREFIX}/session`, () => fixture('system', 'session')),
   http.get(`${PREFIX}/system/health`, () => fixture('system', 'health')),
   http.get(`${PREFIX}/system/capabilities`, () =>
-    fixture('system', selection().capabilities === 'windows' ? 'capabilitiesWindows' : 'capabilitiesLinux'),
+    fixture(
+      'system',
+      selection().capabilities === 'windows' ? 'capabilitiesWindows' : 'capabilitiesLinux',
+    ),
   ),
   http.get(`${PREFIX}/execution/status`, () => fixture('system', 'executionRunning')),
   http.get(`${PREFIX}/enforcement/status`, () =>
@@ -103,23 +112,27 @@ export const handlers = [
   http.post(`${PREFIX}/rules/:rule_id/enabled`, ({ params }) => mutation(String(params.rule_id))),
 
   http.get(`${PREFIX}/operations`, () =>
-    fixture('enforcement', selection().operations === 'none' ? 'operationsNone' : 'operationsMixed'),
-  ),
-  http.get(`${PREFIX}/operations/recoveries`, () =>
     fixture(
       'enforcement',
-      selection().operations === 'none' ? 'recoveriesEmpty' : 'recoveries',
+      selection().operations === 'none' ? 'operationsNone' : 'operationsMixed',
     ),
+  ),
+  http.get(`${PREFIX}/operations/recoveries`, () =>
+    fixture('enforcement', selection().operations === 'none' ? 'recoveriesEmpty' : 'recoveries'),
   ),
   http.get(`${PREFIX}/confirmations/:confirmation_id`, () =>
     selection().confirmation === 'expired'
       ? fixture('enforcement', 'confirmationExpiredConflict')
       : fixture('enforcement', 'confirmationOpen'),
   ),
-  http.post(`${PREFIX}/enforcement/prepare`, () =>
-    expired() ?? fixture('enforcement', 'prepareConfirmation'),
+  http.post(
+    `${PREFIX}/enforcement/prepare`,
+    () => expired() ?? fixture('enforcement', 'prepareConfirmation'),
   ),
-  http.post(`${PREFIX}/enforcement/confirm`, () => expired() ?? HttpResponse.json({ operation: operation() })),
+  http.post(
+    `${PREFIX}/enforcement/confirm`,
+    () => expired() ?? HttpResponse.json({ operation: operation() }),
+  ),
   http.post(`${PREFIX}/operations/:op_id/resolve`, () =>
     HttpResponse.json({ operation: { ...operation(), state: 'success', resolved: true } }),
   ),

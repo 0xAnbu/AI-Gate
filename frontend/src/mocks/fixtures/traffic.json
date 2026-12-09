@@ -105,14 +105,22 @@
       "revision": "r0002",
       "unit": "conexiones",
       "effective_state": "applied",
-      "ml": { "states": { "absent": 2, "review": 1 }, "reasons": ["umbral ML 0.82"], "model_versions": [] }
+      "ml": {
+        "states": { "absent": 2, "review": 1 },
+        "reasons": ["umbral ML 0.82"],
+        "model_versions": []
+      }
     }
   },
   "monitorEmpty": {
     "endpoint": "POST /api/v1/traffic/monitor",
     "status": "200",
     "body": {
-      "key": { "source": "sim:sin-fuente", "ref": { "ref": "draft", "digest": "0000000000000000" }, "model": null },
+      "key": {
+        "source": "sim:sin-fuente",
+        "ref": { "ref": "draft", "digest": "0000000000000000" },
+        "model": null
+      },
       "counts": {},
       "actions": {},
       "decisions": [],
@@ -146,7 +154,10 @@
     "status": "200",
     "body": {
       "event_id": "ev-0002",
-      "key": { "source": "sim:fuente-zeek", "ref": { "ref": "r0002", "digest": "0f0f0f0f0f0f0f0f" } },
+      "key": {
+        "source": "sim:fuente-zeek",
+        "ref": { "ref": "r0002", "digest": "0f0f0f0f0f0f0f0f" }
+      },
       "provenance": { "kind": "capture", "session_id": null },
       "classes": [
         { "class": "CLOUD_METADATA", "basis": "destino 169.254.169.254/32" },
