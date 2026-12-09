@@ -9,11 +9,11 @@ razón (§13). Registro de aplazamientos: `/home/kali/Development/.aigate-contro
 | Dato | Valor |
 |---|---|
 | Baseline congelado (no modificado) | `1f8e06bc0770dc84d8db8bbcf9b8cc3dad4ffc9c` (`main`) |
-| Código entregado | **`dbb2ba5`** (rama `refactor/react-controlled-migration-pr`): `afd8a31` + este ticket (documentación y las texturas restauradas, §16) |
-| Diff acumulado | 136 commits · 346 ficheros · +71 653 / −11 163 |
+| Código entregado | **`c3ded8c`** (rama `refactor/react-controlled-migration-pr`; `afd8a31` + documentación de T18 y las texturas restauradas, §16) |
+| Diff acumulado | 142 commits · 357 ficheros · +73 264 / −11 427 (`git rev-list --count 1f8e06b..c3ded8c`, `git diff --numstat`) |
 | Este informe | se publica en el commit de documentación de T18 (`git log -1 --format=%h -- docs/refactor/FINAL_REPORT.md`) |
 | PR | #30 (abierta, base `main`; **sin merge**) |
-| CI de referencia | run **48377204014** en `afd8a31` — 8 jobs, ubuntu + windows, E2E con Chromium real. El commit de documentación sólo añade `docs/`, `README.md`, `AGENTS.md` y las texturas de `frontend/src/assets/` (§16); el run de este SHA se lanza al publicarlo |
+| CI de referencia | run **48385683630** en `c3ded8c` — **success, 8 jobs** (ubuntu + windows, E2E con Chromium real) |
 | Gates de la campaña | `/home/kali/Development/.aigate-evidence/T00…T18/` |
 
 La PR #29 (`9fca40c`, 20 commits) **no se ha fusionado ni se fusionará**: se auditó entera en T01 y
@@ -168,11 +168,13 @@ enforcement. Windows/WFP y `systemd-run` real siguen sin acreditar.
 
 | Run | SHA | Resultado | Qué acredita |
 |---|---|---|---|
-| 48308947963 | `4614c7b` | success | lint, formato y suite pytest en ubuntu y windows (2 jobs) |
-| **48377204014** | **`afd8a31`** | **success, 8 jobs** | `python`, `bundle`, `frontend`, `architecture` (ubuntu+windows), `coverage`, `e2e` (Chromium real) y windows con `-WhatIf` |
+| 48308947963 | `4614c7b` | success, 2 jobs | `Lint, format and tests` en ubuntu y windows: ruff, formato y suite pytest; windows añade el launcher con `-WhatIf` |
+| **48385683630** | **`c3ded8c`** (SHA entregado) | **success, 8 jobs** | `Console artifact (ubuntu-latest)`, `Python quality (ubuntu-latest)`, `Python quality (windows-latest)`, `Frontend quality (ubuntu-latest)`, `Architecture (ubuntu-latest)`, `Architecture (windows-latest)`, `Original test coverage map (ubuntu-latest)`, `E2E browser (ubuntu-24.04)` con Chromium real |
 
-El workflow completo está publicado en `.github/workflows/tests.yml` desde `a9263f1`. Lo que el CI
-**no** acredita: arranque real en Windows, helper root y corpus/bundle privados (§13).
+El workflow completo está publicado en `.github/workflows/tests.yml` desde `a9263f1`; el run del SHA
+entregado es el 48385683630, no una promesa. Run previo del mismo workflow sobre el código sin la
+documentación de T18: 48377204014 (`afd8a31`), también success con 8 jobs. Lo que el CI **no**
+acredita: arranque real en Windows, helper root y corpus/bundle privados (§13).
 
 ## 12. Plataformas
 
@@ -223,6 +225,8 @@ este ticket (sin rediseño):
 | Hallazgo | Evidencia del defecto | Corrección | Evidencia de la corrección |
 |---|---|---|---|
 | El SPA servido desde `afd8a31` pintaba **sin la capa textil** del «Abrigo burdeos»: T17 borró `src/aigate/dashboard/static/*.webp` y `frontend/vite.config.ts` siguió leyendo de ese directorio, de modo que `npm run build` no emitía `dist/assets/textures/*.webp` | `git ls-tree -r --name-only 9a7d04d` incluía las 3 texturas y `afd8a31` no; `find frontend/dist -name '*.webp'` vacío; `docs/DESIGN_SYSTEM.md` §2 describía el fallo como estado normal | Texturas restauradas byte a byte desde `1f8e06b` a `frontend/src/assets/`; `TEXTURE_DIR` por defecto → `frontend/src/assets`; prueba nueva `frontend/tests/textures.test.ts` que fija existencia, firma WebP y SHA-256 | `npm run build` emite los tres `.webp`; `frontend/tests/textures.test.ts` verde; el arnés visual se repite en este SHA (§8) |
+
+| La demo interactiva aprobada (`docs/demo/AIGate-e8-interactive.html`, 2 007 071 B con las texturas incrustadas) se retiró con la consola heredada, pero `docs/refactor/BASELINE.md` §9 y ADR-10 la seguían nombrando como autoridad de diseño | `git log --diff-filter=D` → borrada en `04a1258` (T17); `git cat-file -s` del blob = 2 007 071 B; cuatro documentos vivos la citan | **Se elige (b)**: queda retirada y su autoridad pasa a las capturas congeladas de `T00/visual` (medidas sobre el baseline) + `docs/evidence/e8/` + `docs/DESIGN_SYSTEM.md`. Restaurarla (a) reañadiría 2 MB de un artefacto del motor retirado y una segunda copia de las texturas que D-059 prohíbe redistribuir | `BASELINE.md` §9 y ADR-10 anotan la transferencia; `VISUAL_PROTOCOL.md` §1 y §2 fijan las condiciones vigentes; entrada en `DEFERRED.md` |
 
 Motivo de que pasara inadvertido: el criterio de paridad es **estructural/geométrico**
 (`VISUAL_PROTOCOL.md`), y la ausencia de tejido no altera la geometría — sólo el color. La prueba

@@ -121,6 +121,11 @@
 - **Consecuencias.** Las capturas de paridad se comparan contra esos activos con condiciones fijas
   (fuentes, DPR, zoom, datos, animaciones) y tolerancias estrictas; las máscaras solo cubren lo
   dinámico. Los derechos de las texturas siguen sin confirmar (D-059): uso local, no redistribución.
+- **Transferencia (T17/T18).** La demo interactiva se retiró con la consola heredada; la autoridad
+  de diseño pasan a ser las capturas **congeladas** de `T00/visual` (tomadas del baseline ejecutable),
+  `docs/evidence/e8/` y `docs/DESIGN_SYSTEM.md`. La retirada y su equivalente superviviente están
+  registrados en `DEFERRED.md` y en `FINAL_REPORT.md` §16; el protocolo de captura
+  (`VISUAL_PROTOCOL.md`) ya no invoca el motor retirado.
 - **Fuente.** `INVARIANTS.md` («Fuente de verdad»); `BASELINE.md` §9. Estado: FIRME.
 
 ### ADR-11 — La autoridad es el backend/helper

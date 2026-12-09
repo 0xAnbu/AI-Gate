@@ -292,7 +292,7 @@ validación Windows en la migración es `[PENDIENTE]` hasta que exista evidencia
 
 | Activo | Ruta | Uso |
 |---|---|---|
-| Demo interactiva aprobada | `docs/demo/AIGate-e8-interactive.html` (2 007 071 B, texturas WebP incrustadas) | referencia **visual y funcional** autorizada (sustituye al prototipo externo `AIGate-Abrigo-v3.html`, no incluido) |
+| Demo interactiva aprobada — **retirada en T17** | `docs/demo/AIGate-e8-interactive.html` (2 007 071 B, texturas WebP incrustadas; recuperable con `git show 1f8e06b:docs/demo/AIGate-e8-interactive.html`) | era la referencia **visual y funcional** autorizada. Autoridad vigente: capturas congeladas de `T00/visual` + `docs/evidence/e8/` + `docs/DESIGN_SYSTEM.md` (`DEFERRED.md`, `FINAL_REPORT.md` §16) |
 | Evidencias E8 | `docs/evidence/e8/` (21 ficheros): `01-trafico` … `16-recarga-estado-persistente`, `17-comparacion-prototipo`, `18-helper-no-disponible`, `19-trafico-1024x768`, `19-reglas-1024x768`, `web-security.txt` | recorrido H.1 completo |
 | Evidencias E9 | `docs/evidence/e9/`: `execution-context.webp`, `traffic.webp`, `cgroups-identity.{json,sh}`, `model-errors.json` | contexto de ejecución |
 | Evidencias tour | `docs/evidence/tour/`: `01-oferta` … `08-final`, `browser-check.json` | tutoriales |

@@ -5,17 +5,22 @@ y **tolerancias**; no describe el diseño, solo cómo se fotografía la consola 
 capturas del mismo estado y SHA sean comparables byte a byte.
 
 Baseline de referencia: `1f8e06bc0770dc84d8db8bbcf9b8cc3dad4ffc9c` (`origin/main` congelado).
-Autoridad de diseño: `docs/demo/AIGate-e8-interactive.html` y `docs/evidence/e8/`. La PR #29 no es
-referencia visual ni funcional.
+Autoridad de diseño vigente: las capturas **congeladas** de `T00/visual` (medidas sobre el baseline
+`1f8e06b`) más `docs/evidence/e8/` y `docs/DESIGN_SYSTEM.md`. La demo interactiva
+`docs/demo/AIGate-e8-interactive.html` era esa autoridad en el baseline y se retiró con la consola
+heredada en T17; su sustitución está registrada en `DEFERRED.md` y en `FINAL_REPORT.md` §16. La
+PR #29 no es referencia visual ni funcional.
 
 ## 1. Objeto
 
-- Se captura la consola **ejecutándose** (`python -m aigate.dashboard`, solo Streamlit en
-  `127.0.0.1`; el baseline no tiene FastAPI ni API HTTP — ver `BASELINE.md` §4), nunca el HTML de
-  demo ni capturas de la PR #29.
-- Vistas de nivel superior: las dos declaradas en `src/aigate/dashboard/app.py` con `st.Page` +
-  `st.navigation` — `Tráfico` (`?/trafico`) y `Reglas` (`?/reglas`). Una vista nueva solo se captura
-  cuando existe en el código, y entonces se añade aquí primero.
+- Se captura la consola **ejecutándose** con el servidor único del producto —
+  `python -m aigate.api --port N` sobre el artefacto compilado `frontend/dist` (mismo origen y
+  puerto, ver `docs/ARCHITECTURE.md`) —, nunca el HTML de la demo ni capturas de la PR #29. En el
+  baseline la misma consola se arrancaba con `python -m aigate.dashboard`; las capturas congeladas
+  de `T00` se tomaron así y no se regeneran.
+- Vistas de nivel superior: las dos del producto — `Tráfico` (`/trafico`) y `Reglas` (`/reglas`),
+  declaradas en `frontend/src/app/router.tsx` y `frontend/src/app/navigation.ts`. Una vista nueva
+  solo se captura cuando existe en el código, y entonces se añade aquí primero.
 - Estados adicionales: solo los alcanzables de forma determinista con datos versionados del repo
   (§4). Lo que exige helper privilegiado, laboratorio userns, modelo E5, corpus privado o reloj se
   documenta como hueco, no se captura.
@@ -31,7 +36,7 @@ referencia visual ni funcional.
 | Navegador | Chromium headless de Playwright; la versión exacta se registra en el manifiesto |
 | Argumentos | `--force-device-scale-factor=1 --force-color-profile=srgb --disable-gpu --hide-scrollbars --disable-lcd-text --font-render-hinting=none --disable-font-subpixel-positioning --disable-smooth-scrolling --num-raster-threads=1 --disable-partial-raster --disable-checker-imaging --disable-threaded-animation --disable-threaded-scrolling` (nada de `--deterministic-mode` ni `--run-all-compositor-stages-before-draw`: retienen los frames y los clics sintéticos caducan) |
 | Locale / TZ | `es-ES` / `UTC` (servidor y navegador) |
-| Esquema | `dark` (el de `.streamlit/config.toml`) |
+| Esquema | `dark` (el único tema del SPA: `frontend/src/styles/themes/burgundy.css`) |
 | Formato | PNG sin pérdida, recorte de viewport, `scale: "css"` → el IHDR coincide con el viewport |
 | Cursor / foco | `caret: "hide"`, animaciones desactivadas |
 | Fuentes | las del sistema, sin descargar nada; se registra `fc-match sans-serif` y la huella de `fc-list` |
@@ -135,7 +140,7 @@ node <evidencia>/capture.mjs --out <evidencia>/visual-repeat
 node <evidencia>/capture.mjs --compare <evidencia>/visual <evidencia>/visual-repeat
 ```
 
-El arnés arranca y cierra la consola, espera `/_stcore/health == "ok"`, comprueba que el puerto deja
+El arnés arranca y cierra la consola, espera `GET /api/v1/system/health == 200`, comprueba que el puerto deja
 de aceptar conexiones y sale con código ≠ 0 ante cualquier comprobación fallida. Las capturas y el
 manifiesto son evidencia efímera del ticket: no se versionan en el repositorio, y las texturas del
 abrigo (derechos sin confirmar, D-059) no se distribuyen.

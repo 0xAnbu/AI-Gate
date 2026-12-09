@@ -1,7 +1,7 @@
 # RELEVO — qué queda y cómo se retoma
 
 Documento de traspaso de la migración a consola única React/TypeScript. Estado de partida:
-`afd8a31` (rama `refactor/react-controlled-migration-pr`, PR #30). El informe de lo entregado es
+`c3ded8c` (rama `refactor/react-controlled-migration-pr`, PR #30), sobre el baseline `1f8e06b`. El informe de lo entregado es
 `docs/refactor/FINAL_REPORT.md`; aquí sólo va lo que **no** está cerrado y cómo continuarlo.
 
 ## 1. Lo que queda, por orden de valor

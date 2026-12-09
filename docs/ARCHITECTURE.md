@@ -15,7 +15,7 @@
 | La consola heredada (motor anterior con selectores internos) se retiró en T17 | Histórico | ADR-09 en `docs/refactor/DECISIONS.md`; `tests/unit/test_architecture_dependencies.py` |
 | Enforcement real acreditado dentro de un laboratorio userns sin sudo (kernel y nftables reales) | Vigente | `scripts/e8_userns_lab.py`, `tests/unit/test_dashboard_userns.py` |
 | Matriz de paridad V/F/Q/S/X | 68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED | `docs/refactor/MIGRATION_MATRIX.md` |
-| CI de 8 jobs (ubuntu + windows, E2E con Chromium real) | Verde en `afd8a31` (run 48377204014) | `.github/workflows/tests.yml` |
+| CI de 8 jobs (ubuntu + windows, E2E con Chromium real) | Verde en el SHA entregado `c3ded8c` (run 48385683630) | `.github/workflows/tests.yml` |
 
 No es administración remota ni multiusuario: no hay autenticación, hay **un operador local
 confiable** (§8).

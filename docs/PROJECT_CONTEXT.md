@@ -282,7 +282,7 @@ Comprobado el 2026-12-07 (Entrega 9):
 Comprobado el 2026-12-09 (cierre de la migración de la consola):
 
 - Rama de entrega `refactor/react-controlled-migration-pr` en `afd8a31`; CI real
-  (run 48377204014) con 8 jobs, ubuntu y windows, y E2E con Chromium real.
+  (run 48385683630 en `c3ded8c`) con 8 jobs, ubuntu y windows, y E2E con Chromium real.
 - Una sola interfaz: `bash linux-launcher.sh` (`make up`) deja el servidor único en
   `http://127.0.0.1:8501` (API `/api/v1` + SPA compilada en `frontend/dist`). Health real:
   `GET /api/v1/system/health` (devuelve `instance_id`); no hay endpoint de salud fuera de `/api/v1`.
