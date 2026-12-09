@@ -45,8 +45,15 @@ function freePort(): Promise<number> {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Arranca la API real y espera a que conteste `GET /system/health`. */
-export async function startApi(): Promise<ApiServer> {
+/**
+ * Arranca la API real y espera a que conteste `GET /system/health`.
+ *
+ * `entry` permite arrancar la MISMA aplicación con un transporte del helper inyectado
+ * (`e2e/support/double_api.py`): sin laboratorio autorizado, la verificación real no se puede
+ * ejecutar, y un doble explícito es preferible a no ejercer la cadena. El escenario que lo usa lo
+ * declara en su propio comentario.
+ */
+export async function startApi(entry?: string): Promise<ApiServer> {
   const port = await freePort();
   const stateDir = mkdtempSync(path.join(os.tmpdir(), 'aigate-t06-'));
   mkdirSync(path.join(stateDir, 'console'), { recursive: true });
@@ -54,7 +61,8 @@ export async function startApi(): Promise<ApiServer> {
   cpSync(DEMO_STORE, path.join(stateDir, 'policy'), { recursive: true });
 
   const base = `http://127.0.0.1:${port}`;
-  const child: ChildProcess = spawn(PYTHON, ['-m', 'aigate.api', '--port', String(port)], {
+  const args = entry === undefined ? ['-m', 'aigate.api'] : [entry];
+  const child: ChildProcess = spawn(PYTHON, [...args, '--port', String(port)], {
     cwd: REPO,
     env: {
       ...process.env,
