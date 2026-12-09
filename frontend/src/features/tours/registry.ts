@@ -49,6 +49,27 @@ export function routeForView(view: TourView, routes: ViewRoutes = VIEW_ROUTES): 
   return routes[view];
 }
 
+/**
+ * Vista que sirve una ruta, para ofrecer el tutorial de la sección en la que está el operador.
+ *
+ * Gana la ruta más específica: `/reglas` sirve `reglas` y no cae en la raíz, y una ruta que
+ * ninguna página declara (una página de «no encontrado») no tiene tutorial de sección.
+ */
+export function viewForPath(
+  pathname: string,
+  routes: ViewRoutes = VIEW_ROUTES,
+): TourView | undefined {
+  let found: { view: TourView; length: number } | undefined;
+  for (const view of TOUR_VIEWS) {
+    const route = routes[view];
+    if (route === undefined) continue;
+    const matches = pathname === route || (route !== '/' && pathname.startsWith(`${route}/`));
+    if (!matches) continue;
+    if (found === undefined || route.length > found.length) found = { view, length: route.length };
+  }
+  return found?.view;
+}
+
 const SAFE_ACTIONS: ReadonlySet<string> = new Set(SAFE_STEP_ACTIONS);
 const PRIVILEGED: ReadonlySet<string> = new Set(PRIVILEGED_ACTIONS);
 const POSITIONS: ReadonlySet<string> = new Set(TOUR_POSITIONS);

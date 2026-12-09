@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom';
 
+import { TourHelp } from '../features/tours/TourHelp';
 import { TourProvider } from '../features/tours/TourProvider';
 import { Sidebar } from './Sidebar';
 import styles from './MainLayout.module.css';
@@ -12,6 +13,8 @@ import styles from './MainLayout.module.css';
  *
  * El proveedor de tutoriales envuelve la consola entera porque un recorrido cruza vistas: navega,
  * resalta y mide por encima de la página, sin que las páginas sepan que hay un tutorial en curso.
+ * El botón de ayuda (`.tour-help`) vive aquí, junto al proveedor, porque necesita el registro de
+ * recorridos para ofrecerlos.
  */
 export function MainLayout() {
   return (
@@ -22,6 +25,7 @@ export function MainLayout() {
           <Outlet />
         </main>
       </div>
+      <TourHelp />
     </TourProvider>
   );
 }

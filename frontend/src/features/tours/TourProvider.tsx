@@ -35,6 +35,7 @@ import {
   type TourSession,
 } from './machine';
 import {
+  clearProgress,
   emptyProgress,
   pruneProgress,
   readProgress,
@@ -63,12 +64,15 @@ export interface TourContextValue {
   /** Recorridos disponibles, en el orden del catálogo. */
   readonly tours: readonly Tour[];
   readonly progress: TourProgress;
-  start: (tourId: string) => void;
+  /** Empieza un recorrido en el paso indicado (el centro de ayuda reanuda en el paso guardado). */
+  start: (tourId: string, step?: number) => void;
   /** Reanuda donde se quedó, incluso después de recargar (progreso del navegador). */
   resume: () => void;
   next: () => void;
   previous: () => void;
   close: () => void;
+  /** Borra el progreso guardado de todos los recorridos (el tutorial en curso se cierra). */
+  reset: () => void;
 }
 
 const TourContext = createContext<TourContextValue | null>(null);
@@ -225,10 +229,22 @@ export function TourProvider({
     return () => document.removeEventListener('keydown', onKeyDown, true);
   }, [session.status]);
 
-  const start = useCallback((tourId: string) => dispatch({ kind: 'start', tourId }), []);
+  const start = useCallback(
+    (tourId: string, step?: number) =>
+      dispatch(step === undefined ? { kind: 'start', tourId } : { kind: 'start', tourId, step }),
+    [],
+  );
   const next = useCallback(() => dispatch({ kind: 'next' }), []);
   const previous = useCallback(() => dispatch({ kind: 'previous' }), []);
   const close = useCallback(() => dispatch({ kind: 'close' }), []);
+
+  const reset = useCallback(() => {
+    if (store !== null) clearProgress(store);
+    const empty = emptyProgress(registry.version);
+    progressRef.current = empty;
+    setProgress(empty);
+    dispatch({ kind: 'close' });
+  }, [store, registry.version]);
 
   const resume = useCallback(() => {
     if (session.status === 'paused') {
@@ -257,6 +273,7 @@ export function TourProvider({
       next,
       previous,
       close,
+      reset,
     }),
     [
       session.status,
@@ -272,6 +289,7 @@ export function TourProvider({
       next,
       previous,
       close,
+      reset,
     ],
   );
 

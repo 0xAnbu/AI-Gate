@@ -1,0 +1,283 @@
+/* Botón de ayuda contextual, menú y centro de ayuda.
+ *
+ * Reproduce `§Tutoriales` de `aigate.css` (`.tour-help`, `.tour-menu`, `.tour-dialog*`,
+ * `.tour-row*`, `.tour-state*`) con los tokens del sistema: ni un color ni una sombra nuevos.
+ * La geometría del botón es la misma que la del control declarado no disponible (`42 px`, 18 px de
+ * margen, `38 px` por debajo de 700 px), de modo que activarlo no mueve nada del layout.
+ */
+
+.help {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: var(--z-tooltip);
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-card);
+  color: var(--color-primary-strong);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-heavy);
+  line-height: 1;
+  background-color: var(--color-surface-raised);
+  cursor: pointer;
+  transition: var(--transition-properties);
+}
+
+.help:hover {
+  border-color: var(--color-primary-strong);
+  transform: var(--transform-hover-lift);
+}
+
+.help:focus-visible,
+.menuRow:focus-visible,
+.rowButton:focus-visible,
+.close:focus-visible,
+.linkButton:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.menu {
+  position: fixed;
+  right: 18px;
+  bottom: 68px;
+  z-index: var(--z-tooltip);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+  width: 268px;
+  padding: var(--spacing-sm);
+  background: var(--color-surface-raised);
+  border: var(--border-strong);
+  border-radius: var(--radius-metric);
+  box-shadow: var(--shadow-card);
+  font-family: var(--font-family-base);
+}
+
+.menuRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+  padding: var(--spacing-sm) var(--spacing-xs);
+  background: none;
+  border: none;
+  border-radius: var(--radius-field);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-sm-plus);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuRow:hover {
+  background: var(--color-surface-note);
+}
+
+.menuRow small {
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-2xs);
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--spacing-lg);
+  background: var(--color-background-overlay);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(660px, 100%);
+  max-height: min(78vh, 720px);
+  background: var(--color-surface-raised);
+  border: var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-dialog);
+  color: var(--color-ink);
+  font-family: var(--font-family-base);
+}
+
+.dialogHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  padding: var(--spacing-lg) var(--spacing-lg) var(--spacing-sm);
+  border-bottom: var(--border-hairline);
+}
+
+.dialogHead h2 {
+  margin: 0;
+  color: var(--color-ink-heading);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: var(--letter-spacing-tight);
+}
+
+.dialogHead p {
+  margin: var(--spacing-2xs) 0 0;
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-xs-plus);
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: var(--color-surface-sunken);
+  border: var(--border-hairline);
+  border-radius: var(--radius-field);
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dialogBody {
+  overflow: auto;
+  padding: var(--spacing-xs) var(--spacing-lg) var(--spacing-md);
+}
+
+.groupLabel {
+  margin: var(--spacing-md) 0 var(--spacing-xs);
+  color: var(--color-ink-eyebrow);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: var(--letter-spacing-wider);
+  text-transform: uppercase;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-xs);
+  padding: var(--spacing-sm) var(--spacing-xs);
+  background: var(--color-surface-sunken);
+  border: var(--border-hairline);
+  border-radius: var(--radius-empty);
+}
+
+.rowMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-sm-plus);
+  font-weight: var(--font-weight-label);
+}
+
+.rowMain small {
+  display: block;
+  margin-top: var(--spacing-3xs);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-2xs);
+}
+
+.state {
+  padding: 2px var(--spacing-xs);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-muted);
+  font-size: 9.5px;
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
+}
+
+.state[data-state='paused'] {
+  border-color: var(--color-alert-border);
+  color: var(--color-alert);
+}
+
+.state[data-state='finished'] {
+  border-color: var(--color-allow-border);
+  color: var(--color-allow);
+}
+
+.rowButton {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: var(--spacing-2xs) var(--spacing-sm);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-chip);
+  color: var(--color-primary-strong);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rowButton:hover {
+  background: var(--color-surface-note);
+}
+
+.dialogFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-sm) var(--spacing-lg) var(--spacing-md);
+  border-top: var(--border-hairline);
+}
+
+.linkButton {
+  padding: var(--spacing-2xs);
+  background: none;
+  border: none;
+  color: var(--color-link);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-xs-plus);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.footNote {
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-2xs);
+}
+
+@media (max-width: 700px) {
+  .help {
+    right: 12px;
+    bottom: 12px;
+    width: 38px;
+    height: 38px;
+  }
+
+  .menu {
+    right: 12px;
+    left: 12px;
+    bottom: 60px;
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help {
+    transition: none;
+  }
+}

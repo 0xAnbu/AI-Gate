@@ -8,13 +8,28 @@
  */
 
 export { TourProvider, useTour, type TourContextValue } from './TourProvider';
+export { TourHelp } from './TourHelp';
 export { TourOverlay, placementFor, type TourOverlayProps } from './TourOverlay';
 export { TOUR_CATALOG, TOUR_REGISTRY } from './content';
+export {
+  BASELINE_FEATURE_IDS,
+  BASELINE_TARGETS,
+  BASELINE_TOURS,
+  OWNER_SCOPE,
+  PENDING_FEATURES,
+  PENDING_STEPS,
+  RECONCILIATION,
+  type BaselineTarget,
+  type BaselineTour,
+  type OwnerTicket,
+  type PendingStep,
+} from './pending';
 export { findAnchor, TOUR_ANCHORS, TOUR_ANCHOR_IDS, type TourAnchor } from './anchors';
 export {
   buildRegistry,
   MAX_STEPS_PER_TOUR,
   routeForView,
+  viewForPath,
   TourCatalogError,
   validateCatalog,
   type TourProblem,
