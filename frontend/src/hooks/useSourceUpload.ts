@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { ApiError } from '../api/errors';
 import { uploadSource, type SourceOut } from '../api/traffic';
@@ -56,6 +56,7 @@ export function useSourceUpload(
       uploadSource(file),
     onSuccess: (created, variables) => {
       const duplicate = variables.known.has(created.id);
+      seenIds.current.add(created.id);
       setNotice({
         kind: duplicate ? 'duplicate' : 'created',
         code: duplicate ? UPLOAD_NOTICE_CODES.duplicate : UPLOAD_NOTICE_CODES.created,
@@ -79,6 +80,11 @@ export function useSourceUpload(
     },
   });
 
+  // Identidades ya vistas en esta sesión: un segundo envío de los mismos bytes devuelve la MISMA
+  // fuente, y eso hay que declararlo aunque la lista publicada aún no haya incorporado el id
+  // (la consulta se refresca en segundo plano y su llegada no es determinista).
+  const seenIds = useRef<Set<string>>(new Set());
+
   const upload = useCallback(
     (file: File) => {
       const rejection = checkUploadFile(file);
@@ -86,7 +92,9 @@ export function useSourceUpload(
         setNotice({ kind: 'rejected', message: rejection.message, code: rejection.code });
         return;
       }
-      mutation.mutate({ file, known: new Set(knownSourceIds) });
+      const known = new Set(knownSourceIds);
+      for (const id of seenIds.current) known.add(id);
+      mutation.mutate({ file, known });
     },
     [knownSourceIds, mutation],
   );
