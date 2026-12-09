@@ -93,7 +93,9 @@ describe('verificación independiente contra la API real', () => {
 
     // Las lecturas no añaden evidencias: solo la verificación explícita escribe.
     expect(after.evidences.length).toBe(before.evidences.length + 1);
-    expect(after.evidences[0]?.evidence.id).toBe(instrumented.id);
+    // La lista ordena por instante; dos verificaciones del mismo segundo no garantizan posición,
+    // así que la garantía es que la evidencia recién escrita ESTÁ en la lista (no que sea la [0]).
+    expect(after.evidences.some((entry) => entry.evidence.id === instrumented.id)).toBe(true);
     // La evidencia declara su correlación y el journal sigue siendo legible como lista.
     expect(instrumented.correlation.state).toBeDefined();
     expect(Array.isArray(journal.operations)).toBe(true);
