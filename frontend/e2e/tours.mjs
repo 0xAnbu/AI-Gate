@@ -952,6 +952,8 @@ async function checkFirstAccessOffer(page, base, evidence) {
   };
   page.on('request', watch);
 
+  // Primer acceso sobre el almacén vacío: hace falta un documento del origen antes de limpiarlo.
+  await openRoute(page, base, '/');
   await page.evaluate(() => window.localStorage.clear());
   await openRoute(page, base, '/');
   await page.waitForSelector('[data-testid="tour-offer"]', { state: 'visible', timeout: 15000 });
