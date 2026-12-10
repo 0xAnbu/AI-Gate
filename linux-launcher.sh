@@ -43,7 +43,7 @@ readonly DEMO_SCRIPT="$REPO/scripts/e9_demo.py"
 #: Salud del servidor único (API versionada). La identidad y la versión viajan en el cuerpo.
 readonly HEALTH_PATH="/api/v1/system/health"
 readonly MIN_PYTHON="3.14"
-#: Códigos de `python -m aigate.api --check-bundle`.
+#: Códigos de `python -m aigate.api --check-bundle` (invocado con el intérprete del `.venv`).
 readonly BUNDLE_MISSING=3
 readonly BUNDLE_INCOMPATIBLE=4
 readonly BUNDLE_STALE=5

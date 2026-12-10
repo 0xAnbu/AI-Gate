@@ -140,7 +140,7 @@ privilegiados: salen de la configuración del servidor o de root.
 | 7 | El contrato no deriva: el esquema real y `openapi-v1.json` coinciden | `tests/unit/test_api_contract_snapshot.py`; `python -m aigate.api.contract`; `cd frontend && npm run check:api` |
 | 8 | El inventario de rutas se publica entero y todo error cabe en el sobre estable | `tests/unit/test_api_contract.py`, `tests/unit/test_api_errors.py` |
 | 9 | Un paquete compartido (`now_iso`, `ref_identity`) tiene **una** implementación en aplicación | `tests/unit/test_application_seam.py` |
-| 10 | El artefacto que se sirve es el compilado de este árbol: manifiesto, hashes y vigencia | `src/aigate/api/frontend.py`, `python -m aigate.api --check-bundle`, `tests/unit/test_api_frontend.py`, `tests/unit/test_manifest.py` |
+| 10 | El artefacto que se sirve es el compilado de este árbol: manifiesto, hashes y vigencia | `src/aigate/api/frontend.py`, `.venv/bin/python -m aigate.api --check-bundle`, `tests/unit/test_api_frontend.py`, `tests/unit/test_manifest.py` |
 | 11 | El SPA sólo habla con el contrato publicado (tipos generados + analizadores propios donde el contrato no declara esquema) | `frontend/tests/status-shape.test.ts`, `frontend/tests/integration/*.test.tsx` (API real), `npm run typecheck`, `npm run check:api` |
 | 12 | Los anclajes del DOM (`data-tour-id`) son contrato público: añadir o borrar uno rompe | `frontend/tests/anchors.test.tsx` (con `frontend/src/features/tours`) |
 
@@ -172,7 +172,7 @@ Fronteras del cliente en `frontend/tests/`:
 | `make up` | `bash linux-launcher.sh` | `.venv`, dependencias, estado de demo, verificación del artefacto y arranque del servidor único en `http://127.0.0.1:8501`. Opciones: `--port N`, `--no-demo`, `--force-demo`. Sin sudo y sin reglas de red |
 | `make dashboard` | `python -m aigate.api [--port N]` | API `/api/v1` + SPA compilado en un proceso. Exige `frontend/dist` |
 | `make bundle` | `cd frontend && npm run build` | Compila el SPA y escribe `dist/aigate-build.json` (hashes por fichero + huella de fuentes). Node sólo aquí |
-| `make bundle-check` | `python -m aigate.api --check-bundle` | Integridad y vigencia sin Node: `0` íntegro · `3` ausente · `4` incoherente · `5` obsoleto |
+| `make bundle-check` | `.venv/bin/python -m aigate.api --check-bundle` | Integridad y vigencia sin Node: `0` íntegro · `3` ausente · `4` incoherente · `5` obsoleto |
 | `make dashboard-lab` | `scripts/e8_userns_lab.py serve --port 8599` | Servidor único dentro del laboratorio userns sin sudo (kernel y nftables reales) |
 | `make check` | `ruff check` + `ruff format --check` + `pytest` | Gate de calidad Python |
 | `pwsh -File windows-launcher.ps1` | delega en `scripts/windows/` | Equivalente Windows, acreditado **sólo** por CI (`-WhatIf`); el arranque real es un gap declarado |

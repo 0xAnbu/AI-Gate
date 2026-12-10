@@ -91,7 +91,8 @@ el demo y arranca). El servidor solo, ya con el artefacto construido: `make dash
 
 `python -m aigate.api` inspecciona el artefacto **antes** de escuchar (`inspect_bundle`):
 recalcula hashes y compara con `frontend/dist/aigate-build.json`. Los mismos códigos valen para el
-diagnóstico sin arrancar nada (`--check-bundle`, que solo lee ficheros y no depende de la elevación).
+diagnóstico sin arrancar nada (`make bundle-check`, o `.venv/bin/python -m aigate.api --check-bundle`;
+solo lee ficheros y no depende de la elevación).
 
 | Código | Significado |
 |---|---|

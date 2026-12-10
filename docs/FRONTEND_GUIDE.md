@@ -111,7 +111,7 @@ Si cambia el contrato: se regenera la instantánea en el backend (`python -m aig
 |---|---|
 | `npm run build` | `tsc --noEmit` + `vite build` + `node scripts/build-manifest.mjs`: compila a `frontend/dist` y escribe `frontend/dist/aigate-build.json`. |
 | `make bundle` | Lo mismo desde la raíz del repositorio (`cd frontend && npm run build`). Es el único paso que necesita Node. |
-| `make bundle-check` | `python -m aigate.api --check-bundle`: comprueba integridad y vigencia del artefacto sin Node. Códigos: 0 íntegro, 3 ausente, 4 incoherente, 5 obsoleto. |
+| `make bundle-check` | `.venv/bin/python -m aigate.api --check-bundle` (con el `.venv` del proyecto): comprueba integridad y vigencia del artefacto sin Node. Códigos: 0 íntegro, 3 ausente, 4 incoherente, 5 obsoleto. |
 
 El manifiesto (`frontend/scripts/build-manifest.mjs`) declara todos los ficheros del bundle con su
 hash y la huella de las fuentes (`sources_sha256`, con el mismo contrato que `SOURCE_FILES`/

@@ -288,7 +288,7 @@ Comprobado el 2026-12-09 (cierre de la migración de la consola):
   `GET /api/v1/system/health` (devuelve `instance_id`); no hay endpoint de salud fuera de `/api/v1`.
 - El artefacto se compila con `make bundle` (`npm run build`, escribe
   `frontend/dist/aigate-build.json`) y se valida con `make bundle-check`
-  (`python -m aigate.api --check-bundle`: 0 íntegro, 3 ausente, 4 incoherente, 5 obsoleto),
+  (`make bundle-check`, o `.venv/bin/python -m aigate.api --check-bundle`: 0 íntegro, 3 ausente, 4 incoherente, 5 obsoleto),
   sin Node.
 - Matriz de paridad: 68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED sobre 76 filas
   (`docs/refactor/MIGRATION_MATRIX.md`). BLOCKED: F40 (launcher Windows real), Q08
