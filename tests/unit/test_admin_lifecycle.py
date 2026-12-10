@@ -11,12 +11,17 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from aigate.admin import components, gitops, paths, proc, report, runtime
+# El orquestador administrativo es Linux (POSIX): `windows-aigate.ps1` todavía no existe. En otras
+# plataformas el módulo no es importable y estas comprobaciones no aplican; no se silencian.
+pytest.importorskip("fcntl", reason="el orquestador administrativo es Linux/POSIX")
+
+from aigate.admin import components, gitops, paths, proc, report, runtime  # noqa: E402
 from aigate.admin.cli import Options, UsageError, parse
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -246,6 +251,8 @@ def test_namespace_identifiers_are_normalized_for_comparison(tmp_path: Path) -> 
 def test_listener_pid_finds_the_process_that_listens() -> None:
     import socket
 
+    if shutil.which("ss") is None:  # el runner sin iproute2 no puede comprobar la sonda
+        pytest.skip("sin 'ss' (iproute2) no hay nada que comprobar")
     server = socket.socket()
     server.bind(("127.0.0.1", 0))
     server.listen()

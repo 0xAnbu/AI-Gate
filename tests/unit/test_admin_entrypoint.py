@@ -16,6 +16,10 @@ from pathlib import Path
 
 import pytest
 
+# El orquestador administrativo es Linux (POSIX): `windows-aigate.ps1` todavía no existe. En otras
+# plataformas el módulo no es importable y estas comprobaciones no aplican; no se silencian.
+pytest.importorskip("fcntl", reason="el orquestador administrativo es Linux/POSIX")
+
 ROOT = Path(__file__).resolve().parents[2]
 SHIM = ROOT / "linux-aigate.sh"
 LAUNCHER = ROOT / "scripts" / "linux-launcher.sh"
@@ -221,7 +225,7 @@ def test_blocked_expectation_requires_a_verified_timeout() -> None:
 
 def test_lab_demo_verify_fails_loudly_without_lab(tmp_path: Path) -> None:
     result = _run(
-        str(ROOT / ".venv" / "bin" / "python"),
+        sys.executable,
         str(ROOT / "scripts" / "lab_demo.py"),
         "verify",
         "--run-dir",
