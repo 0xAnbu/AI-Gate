@@ -175,8 +175,10 @@ describe('F20 · la vista pinta el resultado del motor', () => {
   it('la probabilidad la publica el servidor en cada fila, sin conmutador en la vista', async () => {
     const sources = await raw<SourceJson[]>('/sources');
     const engine = await engineResult(sources[0]!.id);
-    // La clave del cálculo publica el bundle fijo del servidor: la consola ya no declara el modelo.
-    expect(engine.key.model).not.toBeNull();
+    // La clave del cálculo describe lo que el motor consultó: sin modelo declarado, ninguno. La
+    // identidad del bundle informativo viaja en el resumen de la columna, no en la clave.
+    expect(engine.key.model).toBeNull();
+    expect(engine.ml_probability?.model).not.toBeNull();
     // Y el motor adjunta una probabilidad a cada fila del impacto, sea número o `N/D` con motivo.
     const changes = engine.impact?.changes ?? [];
     for (const change of changes) {
@@ -198,7 +200,9 @@ describe('F20 · la vista pinta el resultado del motor', () => {
 
     await simulateThroughUi(sources[0]!.id);
 
-    expect(rowsOf(screen.getByTestId('sim-summary'))['Modelo ML']).toBe(String(engine.key.model));
+    // La fila declara «desactivado» cuando el motor no consultó modelo, y su ruta cuando sí.
+    const modelRow = rowsOf(screen.getByTestId('sim-summary'))['Modelo ML'];
+    expect(modelRow).toBe(engine.key.model === null ? 'desactivado' : engine.key.model);
     // El conmutador manual desapareció, y con él su aviso de modelo ausente.
     expect(screen.queryByTestId('sim-model')).toBeNull();
     expect(screen.queryByTestId('sim-model-absent')).toBeNull();
