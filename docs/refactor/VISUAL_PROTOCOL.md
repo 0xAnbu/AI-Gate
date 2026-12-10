@@ -147,15 +147,18 @@ abrigo (derechos sin confirmar, D-059) no se distribuyen.
 
 ## 9. Huecos conocidos
 
-- **Paginador**: no alcanzable con datos del repo (`PAGE_SIZE = 25`; la fuente mayor tiene 6
-  eventos y la demo E9 aporta 4).
+- **Paginador**: la captura por defecto sigue con una sola página (`PAGE_SIZE = 25` y la fuente
+  por defecto tiene 6 eventos). El fixture `fixtures/policy/events-lab-wide.json` (30 eventos,
+  cinco rondas de las mismas sondas) sí publica más de una página: lo usa el tutorial de Tráfico
+  antes de señalar el paginador y es el estado que hay que capturar para verlo.
 - **Estados con helper real** (`VERIFIED`, `MISMATCH`, `STALE`, aplicación, rollback, rebind,
   verificación de conectividad): exigen helper privilegiado o laboratorio userns
   (`make dashboard-lab`); quedan fuera de la captura sin privilegios.
 - **Fuente cargada y replay privado** (`FICHERO CARGADO`, `REPLAY HISTÓRICO`, chip `LAB_DEMO`): la
   captura arranca sin ficheros cargados para no escribir estado mutable.
-- **Evidencia ML**: sin bundle E5 en `models/flow-classifier/`, la tarjeta aparece en su estado
-  «sin modelo», que es el del baseline.
+- **Evidencia ML**: el bundle del clasificador se versiona en `models/flow-classifier/`, así que la
+  captura puede mostrar el estado con modelo; sin él (instalación sin el artefacto) la tarjeta
+  aparece en su estado «sin modelo», que es el del baseline.
 - **Bajo el pliegue**: la captura recorta el viewport (dimensiones exactas); los estados cuyo
   objetivo está más abajo se capturan desplazando el contenedor hasta el panel correspondiente.
 - Esto fija el baseline ejecutable; la paridad con el diseño aprobado se mide en tickets
