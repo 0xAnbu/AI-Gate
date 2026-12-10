@@ -44,6 +44,19 @@ No hay variantes operativas: ni `up --lab`, ni `lab up`, ni `agent -- opencode`,
 preparan juntos; lo que el operador hace dentro del perímetro lo decide él (no hay integraciones
 por programa).
 
+### La terminal del perímetro (`shell`)
+
+`shell` abre la shell configurada de la cuenta autorizada dentro de `aigate-e7`, con su entorno
+interactivo (aliases, funciones, herramientas propias). El prompt se marca con `(aigate-e7)` mediante
+un fichero de arranque propio del producto —`var/console/shell/aigate-bashrc` con `--init-file` en
+bash y `var/console/shell/.zshrc` con `ZDOTDIR` en zsh— que **lee** la configuración del usuario y le
+antepone el marcador: no se modifica ni se copia su configuración, y la marca se recoloca en cada
+prompt aunque el tema la redefina. En shells sin ese mecanismo el marcador queda en las líneas de
+cabecera y se avisa.
+
+Dentro no hay privilegios ni capacidades: `ping` y los sockets raw fallan por diseño (`Operation not
+permitted`), y no hay DNS ni egreso — ver §9.
+
 ### Códigos de salida
 
 | Código | Significado |
@@ -77,6 +90,12 @@ que root ejecuta código que acaba de llegar de la red, y la frontera es explíc
    de root, sin enlaces simbólicos y sin permisos de escritura para grupo u otros.
 4. La copia se activa escribiendo un puntero (`/opt/aigate/state/active`) y el punto de entrada
    pasa a ejecutar **solo** `/opt/aigate/releases/<revisión>/linux-aigate.sh`.
+
+La revisión de `main` tiene que **publicar el orquestador** (`linux-aigate.sh` y
+`src/aigate/admin/`). Si no lo hace, el bootstrap se niega con ese motivo: una rama publicada no es
+origen de instalación, y la primera instalación se hace desde `main`. Fusionado el cambio, `up`
+funciona; mientras tanto, la consola de desarrollo sigue disponible con
+`bash scripts/linux-launcher.sh`.
 
 Desde la segunda invocación, `sudo ./linux-aigate.sh <orden>` desde el checkout del operador
 **delega** en la copia protegida: root nunca ejecuta el fichero del checkout, aunque sea el que se
@@ -222,9 +241,12 @@ commits, tags ni URLs.
 
 1. Resuelve `origin/main` **una vez** (un solo `git ls-remote`).
 2. Si ya está en esa revisión: informa y no hace nada más.
-3. Comprueba que la actualización sea segura: checkout ordinario **sin cambios locales** y **sin
-   política efectiva** ni operación de enforcement sin resolver (su continuidad no se puede
-   garantizar a través de una reinstalación del helper).
+3. Comprueba que la actualización sea segura: checkout ordinario **sin cambios locales**, sin
+   operación de enforcement sin resolver y, si hay una política aplicada, que su continuidad esté
+   garantizada: se permite cuando el enforcer **no cambia** y la tabla está vinculada al namespace
+   vivo (la tabla vive en el kernel y reiniciar la consola no la toca), y se verifica al final que
+   la revisión efectiva sigue siendo la misma; se **aborta** si el enforcer cambia, si hay
+   recuperación pendiente o si el vínculo apunta a otro namespace.
 4. *Staging*: clona la revisión en `/opt/aigate/releases/.staging.<pid>`, verifica `HEAD`, árbol
    limpio, propiedad y permisos, y valida la sintaxis de todos los `*.sh` y `*.py` antes de activarla.
 5. Calcula qué componentes cambian (dependencias, frontend, enforcer, orquestador, scripts) por
@@ -303,11 +325,14 @@ esté aplicada. Para eso están `verify` (regla instalada, bloqueo y contadores 
 
 El laboratorio E7 **no tiene NAT ni forwarding** (D-051). Dentro del namespace solo hay `lo` y
 `veth-n-e7` (10.203.7.2/30); el host tiene `veth-h-e7` (10.203.7.1/30) y sirve el fixture en 18080 y
-18443. Consecuencia directa: los procesos del perímetro **no tienen egreso a Internet**, así que
-ejecutar un cliente de IA dentro de `shell` no demuestra que pueda hablar con su proveedor. Un
-cliente real exige una decisión de egreso explícita que reabra la acreditación
-(`docs/VALIDATION.md` §6). `status` informa `LAB_ONLY` y, si apareciera una ruta por defecto,
-`WARNING`.
+18443. Consecuencia directa: los procesos del perímetro **no tienen egreso a Internet ni resolución DNS**
+(dentro del namespace solo hay `lo` y el enlace al host, sin `resolv.conf` propio), así que
+`curl https://accounts.google.com` falla con `Could not resolve host` y ejecutar un cliente de IA
+dentro de `shell` **no demuestra** que pueda hablar con su proveedor. Tampoco hay capacidades: la
+terminal corre como el usuario ordinario y sin privilegios heredados, así que `ping` responde
+`Operation not permitted` (sockets raw). Un cliente real exige una decisión de egreso explícita que
+reabra la acreditación (`docs/VALIDATION.md` §6). `status` informa `LAB_ONLY` y, si apareciera una
+ruta por defecto, `WARNING`.
 
 ## 10. Limitaciones reales
 

@@ -9,6 +9,7 @@ del laboratorio con la expectativa de la política efectiva. La acreditación co
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -86,6 +87,53 @@ def test_orchestrator_rejects_operational_variants() -> None:
         )
         assert result.returncode in (1, 2), arguments
         assert "no admitid" in result.stderr or "uso:" in result.stderr
+
+
+def test_shell_arguments_pick_the_configuration_that_carries_the_marker() -> None:
+    from aigate.admin.commands.shell import _shell_arguments
+
+    wrapper = Path("/tmp/rc")
+    assert _shell_arguments("bash", wrapper) == ["--init-file", "/tmp/rc", "-i"]
+    assert _shell_arguments("zsh", wrapper) == ["-i"]
+    assert _shell_arguments("fish", None) == ["-l", "-i"]  # shell de inicio conocida
+    assert _shell_arguments("nu", None) == ["-i"]  # shell sin `-l`: interactiva y punto
+
+
+@pytest.mark.parametrize(
+    ("shell", "rc_name", "template_name", "prompt_variable"),
+    [("bash", ".bashrc", "BASH_RC", "PS1"), ("zsh", ".zshrc", "ZSH_RC", "PROMPT")],
+)
+def test_prompt_marker_survives_the_user_configuration(
+    tmp_path: Path,
+    shell: str,
+    rc_name: str,
+    template_name: str,
+    prompt_variable: str,
+) -> None:
+    """El marcador se antepone *después* de cargar la configuración del usuario, sin editarla."""
+    executable = shutil.which(shell)
+    if executable is None:
+        pytest.skip(f"{shell} no está instalado")
+    from aigate.admin.commands import shell as shell_module
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / rc_name).write_text(f'{prompt_variable}="propio> "\n', encoding="utf-8")
+    template = getattr(shell_module, template_name)
+    assert rc_name in template and "(aigate-e7)" in template
+    wrapper = tmp_path / ("aigate-bashrc" if shell == "bash" else ".zshrc")
+    wrapper.write_text(template, encoding="utf-8")
+    environment = {"HOME": str(home), "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    if shell == "bash":
+        command = [executable, "--init-file", str(wrapper), "-i", "-c", 'printf %s "$PS1"']
+    else:
+        environment["ZDOTDIR"] = str(wrapper.parent)
+        command = [executable, "-i", "-c", 'print -r -- "$PROMPT"']
+    result = subprocess.run(
+        command, capture_output=True, text=True, timeout=60, check=False, env=environment
+    )
+    assert result.stdout.startswith("(aigate-e7)"), result.stdout + result.stderr
+    assert "propio> " in result.stdout  # la configuración del usuario se cargó y se conserva
 
 
 def test_entrypoint_constants_match_the_orchestrator() -> None:
