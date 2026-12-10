@@ -118,6 +118,7 @@ EOF
     "lab-agent": {
       "netns_path": "/run/netns/aigate-e7",
       "perimeter_iface": "veth-n-e7",
+      "perimeter_resolver": "10.203.7.1",
       "uid": $TARGET_UID
     }
   }

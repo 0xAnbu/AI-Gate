@@ -139,3 +139,97 @@ def test_plan_digest_binds_the_exact_entries() -> None:
     changed = nft.parse_entries([SAMPLE["plan"][0], entry("bl-lab-host", exceptions=[])], AGENT)
     assert nft.plan_digest(entries) == SAMPLE["header"]["plan"]
     assert nft.plan_digest(changed) != nft.plan_digest(entries)
+
+
+# --- Resolutor del perímetro: guardas de DNS y nombres bloqueados ----------------------------
+
+RESOLVER = "10.203.7.1"
+
+
+def test_dns_guards_go_last_so_an_explicit_allow_still_wins() -> None:
+    entries = nft.parse_entries([entry()], AGENT)
+    header = nft.Header(AGENT, "r0001", "a" * 16, "b" * 16, "op-1")
+    script = nft.render(entries, "veth-n-e7", header, RESOLVER)
+    body = [line for line in script.splitlines() if "aigate:rule=" in line]
+    assert "aigate:rule=bl#0" in body[0]
+    assert "aigate:rule=aigate-dns-resolver#0" in body[-2]
+    assert "ip daddr { 10.203.7.1/32 }" in body[-2] and "th dport { 53 }" in body[-2]
+    assert "accept" in body[-2]
+    assert "aigate:rule=aigate-dns-guard#0" in body[-1]
+    assert "th dport { 53, 853 }" in body[-1] and "drop" in body[-1]
+
+
+def test_dns_guards_are_only_rendered_with_a_perimeter_resolver() -> None:
+    entries = nft.parse_entries([entry()], AGENT)
+    header = nft.Header(AGENT, "r0001", "a" * 16, "b" * 16, "op-1")
+    assert "aigate-dns-guard" not in nft.render(entries, "veth-n-e7", header)
+    assert "aigate-dns-guard" in nft.render(entries, "veth-n-e7", header, RESOLVER)
+
+
+def test_dns_guard_rejects_a_resolver_that_is_not_ipv4() -> None:
+    with pytest.raises(nft.PlanError) as error:
+        nft.dns_guards(AGENT, "::1")
+    assert error.value.code == "invalid_resolver"
+
+
+def test_verification_requires_the_dns_guards_when_the_resolver_is_configured() -> None:
+    """La tabla real del laboratorio las lleva: sin ellas, la verificación no puede decir «ok»."""
+    entries, header, state = sample()
+    assert nft.verify(state, entries, "veth-n-e7", header) == []
+    problems = nft.verify(state, entries, "veth-n-e7", header, RESOLVER)
+    assert any("reglas instaladas" in problem for problem in problems)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (["Google.COM.", "*.ejemplo.org"], ("*.ejemplo.org", "google.com")),
+        (["google.com", "google.com"], ("google.com",)),
+        (None, ()),
+        ([], ()),
+        (["*." + "a" * 60 + ".org"], ("*." + "a" * 60 + ".org",)),
+    ],
+)
+def test_blocked_names_are_normalized(raw, expected) -> None:
+    assert nft.parse_domains(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        ["google..com"],
+        ["-google.com"],
+        ["google.com-"],
+        [""],
+        ["*."],
+        ["*.com"],
+        [42],
+        "google.com",
+    ],
+)
+def test_blocked_names_are_rejected(raw) -> None:
+    with pytest.raises(nft.PlanError) as error:
+        nft.parse_domains(raw)
+    assert error.value.code == "invalid_domain"
+
+
+def test_blocked_names_accept_and_reject_the_same_names_as_the_console() -> None:
+    """Dos validadores (consola y lado privilegiado) con la misma semántica, clavada aquí."""
+    from aigate.policy.rules import normalize_domain
+
+    accepted = ["google.com", "*.google.com", "a.b.c", "xn--80ak6aa92e.com", "1.2.3.4"]
+    rejected = ["google..com", "-google.com", "", "*.", "*.com", "a" * 64 + ".com"]
+    for name in accepted:
+        assert nft.parse_domains([name]) == (normalize_domain(name, allow_wildcard=True),)
+    for name in rejected:
+        with pytest.raises((nft.PlanError, ValueError)):
+            nft.parse_domains([name])
+        with pytest.raises(ValueError):
+            normalize_domain(name, allow_wildcard=True)
+
+
+def test_plan_digest_binds_the_blocked_names() -> None:
+    entries = nft.parse_entries(SAMPLE["plan"], AGENT)
+    assert nft.plan_digest(entries) == nft.plan_digest(entries, [])
+    assert nft.plan_digest(entries, ["google.com"]) != nft.plan_digest(entries)
+    assert nft.plan_digest(entries, ["google.com"]) != nft.plan_digest(entries, ["example.org"])

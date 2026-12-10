@@ -374,13 +374,13 @@ export function SimulationTab({
                       })}
                     />
                   )}
-                  <SectionTitle>Excluidas y motivos</SectionTitle>
+                  <SectionTitle>Fuera del filtro del kernel</SectionTitle>
                   {simulation.plan.rules.every((rule) => rule.status === 'translatable') &&
                   simulation.plan.excluded.length === 0 ? (
                     <p className={styles.muted}>Ninguna</p>
                   ) : (
                     <DataTable
-                      label="Excluidas y motivos"
+                      label="Fuera del filtro del kernel"
                       columns={['Regla', 'Estado', 'Motivo']}
                       rows={[
                         ...simulation.plan.rules

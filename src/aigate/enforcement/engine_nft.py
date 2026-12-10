@@ -104,12 +104,23 @@ class NftEngine:
     ) -> list[str]:
         if header is None:
             return [] if not state.exists else ["tabla presente sin revisión efectiva"]
-        return nft.verify(state, list(entries), agent_cfg["perimeter_iface"], header)
+        return nft.verify(
+            state,
+            list(entries),
+            agent_cfg["perimeter_iface"],
+            header,
+            agent_cfg.get("perimeter_resolver") or None,
+        )
 
     def check(
         self, pin: Pin, entries: Sequence[Entry], agent_cfg: dict[str, Any], header: Header
     ) -> None:
-        script = nft.render(list(entries), agent_cfg["perimeter_iface"], header)
+        script = nft.render(
+            list(entries),
+            agent_cfg["perimeter_iface"],
+            header,
+            agent_cfg.get("perimeter_resolver") or None,
+        )
         self.run(pin, ["-c", "-f", "-"], script)  # solo comprobación: no aplica nada
 
     def install(
@@ -122,7 +133,12 @@ class NftEngine:
         script = (
             nft.render_delete()
             if entries is None or header is None
-            else nft.render(list(entries), agent_cfg["perimeter_iface"], header)
+            else nft.render(
+                list(entries),
+                agent_cfg["perimeter_iface"],
+                header,
+                agent_cfg.get("perimeter_resolver") or None,
+            )
         )
         self.run(pin, ["-c", "-f", "-"], script)
         self.run(pin, ["-f", "-"], script)

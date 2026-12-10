@@ -195,14 +195,20 @@ def _in_net(address: str, network: Any) -> bool:
 # --- Aplicabilidad de la revisión ------------------------------------------------------------
 
 
-def _selector_limits(rule: Rule) -> list[str]:
+def _selector_limits(rule: Rule, *, dns: bool = False) -> list[str]:
     m = rule.match
     limits = []
-    if m.domain:
+    if m.domain and not dns:
         limits.append(
             "domain: nftables no ve el SNI y traducirlo a IP ampliaría el efecto a una IP "
             "compartida"
         )
+        if m.dst_net or m.dst_port or m.protocol:
+            limits.append(
+                "domain: el resolutor bloquea el nombre en todos los puertos; una regla con "
+                "destino, puerto o protocolo no se reduce a un nombre (usa una regla solo de "
+                "nombre)"
+            )
     if m.category:
         limits.append("category: derivada de dominio/IP observados, sin traducción fiel")
     if m.ml_score_min is not None or rule.kind == "ml":
@@ -247,10 +253,31 @@ def _exception_obstacles(higher: Rule, block: Rule, limits: list[str]) -> list[s
     return obstacles + limits
 
 
+def _dns_only(rule: Rule) -> bool:
+    """¿Este BLOCK se hace cumplir por nombre en el resolutor del perímetro?
+
+    Solo cuando el nombre es el **único** selector: el resolutor bloquea el nombre entero, así que
+    un destino, un puerto o un protocolo en la misma regla no se pueden respetar (bloquearían el
+    nombre en todo, que es ampliar el efecto). Categoría, ML, ámbito ``any`` y direcciones que no
+    son la salida tampoco son representables. El resto sigue siendo monitorización.
+    """
+    m = rule.match
+    if rule.action != "BLOCK" or not m.domain:
+        return False
+    if m.dst_net or m.dst_port or m.protocol:
+        return False
+    if rule.kind == "ml" or m.category or m.ml_score_min is not None:
+        return False
+    if rule.scope == SCOPE_ANY:
+        return False
+    return all(direction == OUTBOUND for direction in m.direction)
+
+
 def assess_revision(rules: Sequence[Rule], revision_id: str | None) -> dict[str, Any]:
     """Applicability of the **whole** revision in the lab, with precedence and exceptions."""
     enabled = sorted((r for r in rules if r.enabled), key=Rule.sort_key)
-    limits = {r.id: _selector_limits(r) for r in enabled}
+    by_name = {r.id: _dns_only(r) for r in enabled}
+    limits = {r.id: _selector_limits(r, dns=by_name[r.id]) for r in enabled}
     entries: dict[str, dict[str, Any]] = {}
     exception_for: dict[str, list[str]] = {}
     for rule in enabled:
@@ -271,6 +298,40 @@ def assess_revision(rules: Sequence[Rule], revision_id: str | None) -> dict[str,
         if rule.action == "BLOCK":
             if entry["limitations"]:
                 entry["status"] = "monitor_only"
+            elif by_name[rule.id]:
+                blockers = [
+                    higher
+                    for higher in enabled
+                    if higher.sort_key() < rule.sort_key()
+                    and higher.action != "BLOCK"
+                    and rules_overlap(higher, rule)
+                ]
+                if blockers:
+                    entry["status"] = "monitor_only"
+                    entry["conflicts"] = [
+                        {
+                            "rule_id": higher.id,
+                            "action": higher.action,
+                            "obstacles": [
+                                "precedencia por nombre: el resolutor no puede exceptuar un nombre"
+                            ],
+                            "reason": f"{higher.id} ({higher.action}, {higher.scope}) precede a "
+                            f"{rule.id} en tráfico común y el resolutor del perímetro no puede "
+                            f"exceptuar por nombre; bloquear {rule.id} contradeciría la política",
+                        }
+                        for higher in blockers
+                    ]
+                    entry["limitations"].append(
+                        "conflicto por precedencia: una regla previa permite ese nombre y el "
+                        "resolutor no puede desbloquearlo; detalle en conflicts"
+                    )
+                else:
+                    entry["status"] = "translatable_dns"
+                    entry["mechanism"] = "resolutor del perímetro: el nombre no resuelve (NXDOMAIN)"
+                    entry["conditions"] = {
+                        "agent": rule.agent,
+                        "domains": list(rule.match.domain),
+                    }
             else:
                 for higher in enabled:
                     if higher.sort_key() >= rule.sort_key():
@@ -340,6 +401,9 @@ def assess_revision(rules: Sequence[Rule], revision_id: str | None) -> dict[str,
         "rules": [entries[r.id] for r in enabled],
         "summary": {
             "translatable": install,
+            "translatable_dns": [
+                r.id for r in enabled if entries[r.id]["status"] == "translatable_dns"
+            ],
             "monitor_only": [
                 {"rule_id": r.id, "why": entries[r.id]["limitations"] or ["registro"]}
                 for r in enabled
@@ -375,8 +439,17 @@ def _check_plan(plan: Mapping[str, Any]) -> None:
             )
         if any(by_id[x]["conditions"]["agent"] != conditions["agent"] for x in entry["exceptions"]):
             raise RuntimeError(f"plan incoherente: excepción de otro agente en {rule_id}")
+    for rule_id in plan["summary"]["translatable_dns"]:
+        entry = by_id[rule_id]
+        conditions = entry["conditions"]
+        if entry["status"] != "translatable_dns" or not conditions or not conditions.get("domains"):
+            raise RuntimeError(f"plan incoherente: {rule_id} sin nombres bloqueados")
+        if rule_id in order:
+            raise RuntimeError(f"plan incoherente: {rule_id} es DNS y entrada del kernel a la vez")
     for entry in plan["rules"]:
-        if entry["status"] != "translatable" and entry["conditions"] is not None:
+        if entry["status"] not in ("translatable", "translatable_dns") and (
+            entry["conditions"] is not None
+        ):
             raise RuntimeError(
                 f"plan incoherente: {entry['rule_id']} no instalable con condiciones"
             )

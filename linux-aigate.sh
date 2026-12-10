@@ -138,10 +138,17 @@ die_bootstrap() {
     die "$@"
 }
 
+#: Git sobre la copia que se va a ejecutar como root. El umask se fija aquí porque Git reescribe
+#: `.git/index` al refrescar el estado y el índice no puede quedar escribible por grupo u otros: el
+#: umask del puesto puede ser 002 y el clon, hecho con umask 022, acabaría con un índice 0664 que
+#: esta misma verificación rechaza. Sin bloqueos opcionales, para que comprobar no modifique el
+#: árbol que se está verificando.
+git_verified() { (umask 022; GIT_OPTIONAL_LOCKS=0 git "$@"); }
+
 # ¿La copia es la revisión esperada, está limpia y es de root sin permisos para terceros?
 verify_release() {
     local dir="$1" expected="$2" head dirty unsafe
-    head="$(git -C "$dir" rev-parse HEAD 2>/dev/null)" || {
+    head="$(git_verified -C "$dir" rev-parse HEAD 2>/dev/null)" || {
         say "no se puede leer la revisión de $dir"
         return 1
     }
@@ -149,7 +156,7 @@ verify_release() {
         say "$dir está en $head y se esperaba $expected"
         return 1
     }
-    dirty="$(git -C "$dir" status --porcelain --untracked-files=all 2>/dev/null)" || {
+    dirty="$(git_verified -C "$dir" status --porcelain --untracked-files=all 2>/dev/null)" || {
         say "no se puede comprobar el estado de $dir"
         return 1
     }

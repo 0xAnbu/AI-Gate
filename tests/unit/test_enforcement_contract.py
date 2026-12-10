@@ -430,3 +430,75 @@ def test_the_installed_copy_fingerprints_like_the_checkout_without_the_other_pla
     for name in helper.platform_modules():
         (installed / name).write_bytes((checkout / name).read_bytes())
     assert helper.code_version(installed) == helper.HELPER_VERSION
+
+
+def test_blocked_names_travel_in_the_plan_and_are_published_for_the_resolver(tmp_path) -> None:
+    """El bloqueo por nombre sale del plan del kernel y llega al fichero que lee el resolutor."""
+    policy = PolicyStore(tmp_path / "policy2")
+    policy.init()
+    policy.save_rules(
+        [
+            {
+                "id": "bl-google",
+                "kind": "blacklist",
+                "action": "BLOCK",
+                "scope": f"agent:{AGENT}",
+                "priority": 100,
+                "reason": "prueba: el nombre no debe resolver",
+                "match": {"domain": ["google.com"]},
+            }
+        ],
+        "dominio",
+        expected_head=None,
+    )
+    enforcer = helper.Enforcer(config(tmp_path), NftEngine("/nonexistent/nft"))
+    revision = EnforcementClient(policy, AGENT, LocalTransport(enforcer, os.getuid()))
+    payload = revision.revision_payload("r0001")
+    assert payload["domains"] == ["google.com"]
+    assert payload["entries"] == []
+    assert payload["excluded"] == []
+
+    # El lado privilegiado revalida el plan (huella incluida) y publica los nombres.
+    installed, entries = enforcer._target({"revision": payload}, AGENT)
+    assert entries == []
+    assert installed["domains"] == ["google.com"]
+    state = helper.new_state()
+    state["effective"] = installed
+    (tmp_path / "state").mkdir()
+    enforcer._save(AGENT, state)
+    published = json.loads((tmp_path / "state" / f"{AGENT}.dns").read_text(encoding="utf-8"))
+    assert published["domains"] == ["google.com"]
+
+    # Sin revisión efectiva el fichero queda vacío: un rollback no deja bloqueos residuales.
+    state["effective"] = None
+    enforcer._save(AGENT, state)
+    published = json.loads((tmp_path / "state" / f"{AGENT}.dns").read_text(encoding="utf-8"))
+    assert published["domains"] == []
+
+
+def test_a_tampered_blocked_name_is_refused_before_publication(tmp_path) -> None:
+    policy = PolicyStore(tmp_path / "policy3")
+    policy.init()
+    policy.save_rules(
+        [
+            {
+                "id": "bl-google",
+                "kind": "blacklist",
+                "action": "BLOCK",
+                "scope": f"agent:{AGENT}",
+                "priority": 100,
+                "reason": "prueba",
+                "match": {"domain": ["google.com"]},
+            }
+        ],
+        "dominio",
+        expected_head=None,
+    )
+    enforcer = helper.Enforcer(config(tmp_path), NftEngine("/nonexistent/nft"))
+    transport = LocalTransport(enforcer, os.getuid())
+    payload = EnforcementClient(policy, AGENT, transport).revision_payload("r0001")
+    tampered = payload | {"domains": ["otro.example"]}
+    with pytest.raises(helper.Rejected) as error:
+        enforcer._target({"revision": tampered}, AGENT)
+    assert error.value.code == "plan_digest_mismatch"
+    assert not (tmp_path / "state" / f"{AGENT}.dns").exists()

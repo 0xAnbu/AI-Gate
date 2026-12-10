@@ -236,10 +236,10 @@ make up                                # exactamente el mismo script (no duplica
 ```
 
 Opciones de desarrollo: `--port N`, `--no-demo`, `--force-demo`, `--prepare`. El launcher detecta la
-distribución y el kernel, reutiliza `.venv` sin reinstalar si las dependencias no cambiaron, comprueba
-el artefacto del frontend (integridad y vigencia), inicializa `var/policy` y `var/console`, prepara
-`var/demo/` desde una captura local real y arranca el servidor único. Node no participa en el
-arranque: el artefacto se sirve ya compilado.
+distribución y el kernel, reutiliza `.venv` sin reinstalar si las dependencias no cambiaron, asegura
+el artefacto del frontend —lo construye con Node ≥ 22 si falta o no está vigente, como el usuario
+ordinario—, inicializa `var/policy` y `var/console`, prepara `var/demo/` desde una captura local real
+y arranca el servidor único. Node no participa en el arranque: el artefacto se sirve ya compilado.
 
 ## Windows
 
