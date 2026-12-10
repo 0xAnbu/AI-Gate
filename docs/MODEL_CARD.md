@@ -32,6 +32,14 @@ a los flujos de las sesiones de agente de este experimento. Sirve como señal es
 el proveedor o el autor de un flujo, garantizar exclusividad de «mi agente», ni justificar por sí
 solo un bloqueo. El modelo no tiene efectos de red.
 
+**Uso informativo en la consola (D-086).** Además del camino explícito del motor (`kind: ml` con
+umbral, ALERT/REVIEW), la consola publica la probabilidad de la clase `agent-like` en las tablas de
+Tráfico y Simulación («Prob. IA (ML)») para todo flujo que traiga las once features del artefacto.
+Ese número se calcula con el mismo cargador y las mismas validaciones, se muestra con dos decimales
+y **no participa en ninguna decisión**: las reglas solo ven el clasificador si el operador lo declara
+en la petición. Sin bundle, con un bundle incompatible o sin features, la columna muestra `N/D` y el
+tooltip explica el motivo; la monitorización, la simulación y la aplicación siguen funcionando.
+
 ## 3. Datos, unidad y etiqueta
 
 - **Población:** 88 sesiones aceptadas del laboratorio propio (60 de agente, 28 controles), 1.341

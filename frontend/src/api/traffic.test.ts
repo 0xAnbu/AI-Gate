@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { fetchEvidence, monitorResultOf, type MonitorResult } from './traffic';
+import { fetchEvidence, monitorResultOf, runMonitor, type MonitorResult } from './traffic';
 
 /** Respuesta mínima del contrato para una lectura sin sesión (GET). */
 function stubJson(body: unknown, status = 200): void {
@@ -135,6 +135,61 @@ describe('tipos de una decisión', () => {
   });
 });
 
+describe('probabilidad informativa del clasificador', () => {
+  it('lee el número y el motivo de cada fila, y el resumen de la respuesta', () => {
+    const result = monitorResultOf({
+      decisions: [
+        {
+          ...DECISION,
+          ml_probability: { probability: 0.8712, state: 'ok', reason: '' },
+        },
+      ],
+      ml_probability: {
+        model: 'models/flow-classifier',
+        states: { ok: 1 },
+        reasons: [],
+        model_versions: ['flow-classifier-5'],
+      },
+    } as never);
+    expect(result.decisions[0]?.mlProbability).toEqual({
+      probability: 0.8712,
+      state: 'ok',
+      reason: '',
+    });
+    expect(result.mlProbability).toEqual({
+      model: 'models/flow-classifier',
+      states: { ok: 1 },
+      reasons: [],
+      modelVersions: ['flow-classifier-5'],
+    });
+  });
+
+  it('una fila sin probabilidad publicada se declara sin puntuación, no en cero', () => {
+    const result = monitorResultOf({ decisions: [DECISION] } as never);
+    expect(result.decisions[0]?.mlProbability).toEqual({
+      probability: null,
+      state: 'no_features',
+      reason: 'sin puntuación para este evento',
+    });
+    // Sin resumen en la respuesta no se inventa: la vista mantiene su respaldo.
+    expect(result.mlProbability).toBeNull();
+  });
+
+  it('MONITOR ya no pide el conmutador del modelo: la probabilidad la pone el servidor', async () => {
+    stubJson({ decisions: [] });
+    await runMonitor({ sourceId: 'fixture:events-lab-e7.json', ref: 'head', manifestAgent: true });
+    // La última petición es la de MONITOR: la primera puede ser la sesión con su testigo CSRF.
+    const call = vi.mocked(fetch).mock.calls.at(-1);
+    expect(String(call?.[0])).toContain('/traffic/monitor');
+    const body = JSON.parse(String((call?.[1] as RequestInit | undefined)?.body)) as unknown;
+    expect(body).toEqual({
+      source_id: 'fixture:events-lab-e7.json',
+      ref: 'head',
+      manifest_agent: true,
+    });
+  });
+});
+
 describe('agregados que publica el motor', () => {
   it('lee los recuentos por categoría con el orden del servidor, sin recalcularlos', () => {
     const result = monitorResultOf({
@@ -201,7 +256,7 @@ describe('evidencia de un evento', () => {
       provenance: null,
     });
     const evidence = await fetchEvidence(
-      { sourceId: 'fixture:events-lab-e7.json', ref: 'head', manifestAgent: true, useModel: false },
+      { sourceId: 'fixture:events-lab-e7.json', ref: 'head', manifestAgent: true },
       'lab-agent-18080-a',
       { sourceFingerprint: '41224daff84051db', refDigest: 'd61cd88c652bd1a4' },
     );
@@ -229,7 +284,6 @@ describe('evidencia de un evento', () => {
           sourceId: 'fixture:events-lab-e7.json',
           ref: 'head',
           manifestAgent: true,
-          useModel: false,
         },
         'lab-agent-18080-a',
       ),

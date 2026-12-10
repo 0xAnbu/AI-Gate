@@ -9,13 +9,12 @@ import { rowCells } from '../../components/ui/DataTable/rowCells';
 import { Dropzone } from '../../components/ui/Dropzone/Dropzone';
 import { Expander } from '../../components/ui/Expander/Expander';
 import { Select } from '../../components/ui/Form/Select';
-import { Toggle } from '../../components/ui/Form/Toggle';
 import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
 import { Panel } from '../../components/ui/Panel/Panel';
 import { SectionTitle } from '../../components/ui/SectionTitle/SectionTitle';
 import { EmptyState } from '../../components/ui/States/States';
 import type { UploadNotice } from '../../hooks/useSourceUpload';
-import { actionTone } from '../../presentation/traffic';
+import { actionTone, mlProbability } from '../../presentation/traffic';
 import { baseLabel, shortDigest } from '../../presentation/rules';
 import styles from './ReglasPage.module.css';
 
@@ -39,9 +38,6 @@ export interface SimulationTabProps {
   readonly simulation: Simulation | null;
   /** Motivos por los que el resultado ya no describe el estado actual (vacío = vigente). */
   readonly stale: readonly string[];
-  /** Estado declarado del modelo de clasificación: viaja en la petición y cambia la identidad del cálculo. */
-  readonly useModel: boolean;
-  readonly onUseModel: (useModel: boolean) => void;
   /** Qué produjo el resultado que se está viendo; `null` mientras no hay ninguno. */
   readonly recomputed: RecomputeCause | null;
   /** Refresco explícito de un resultado obsoleto: nunca ocurre solo. */
@@ -55,16 +51,17 @@ export interface SimulationTabProps {
  * Pestaña «Simulación» (`rules._simulation_tab`).
  *
  * SIMULATE usa las mismas funciones que la CLI y no tiene efecto de red. El resultado se marca
- * OBSOLETO cuando cambió la fuente, la revisión base, el borrador o la configuración ML: un
- * impacto medido sobre otros datos no se presenta como vigente. Sin datos, el plan sigue siendo
- * válido y se dice que no hay impacto empírico.
+ * OBSOLETO cuando cambió la fuente, la revisión base o el borrador: un impacto medido sobre otros
+ * datos no se presenta como vigente. Sin datos, el plan sigue siendo válido y se dice que no hay
+ * impacto empírico.
  *
  * Nada se recalcula solo: cuando el resultado caduca se dice qué cambió, se sigue mostrando el que
  * hay —con su instante y sus huellas— y se ofrece «Recalcular» como refresco explícito. La fila
  * «Origen» publica si el resultado vino de la acción del operador o de ese refresco.
  *
- * El modelo es un estado declarado, no un supuesto: sin `use_model` el motor no consulta el bundle
- * ML y la vista lo dice; no hay ceros que se puedan confundir con una medición.
+ * La probabilidad del clasificador la calcula siempre el servidor con su bundle fijo: cada fila
+ * del impacto publica la suya (`Prob. IA (ML)`), la misma que Tráfico para el mismo flujo, y no
+ * interviene en la decisión.
  */
 export function SimulationTab({
   sources,
@@ -82,8 +79,6 @@ export function SimulationTab({
   effectiveRevision,
   simulation,
   stale,
-  useModel,
-  onUseModel,
   recomputed,
   onRefresh,
   running,
@@ -164,18 +159,6 @@ export function SimulationTab({
             </Callout>
           )}
         </div>
-        {/*
-          El modelo es un conmutador declarado (`use_model` del baseline): cambiar de estado cambia
-          la identidad del cálculo, así que el resultado anterior queda obsoleto en vez de heredar
-          el estado nuevo sin decirlo.
-        */}
-        <Toggle
-          label="Usar el modelo de clasificación en la simulación"
-          checked={useModel}
-          onChange={onUseModel}
-          testId="sim-model"
-          help="Viaja como `use_model`. Sin él, el motor no consulta el bundle ML y la simulación no publica scores: es un estado declarado, no un cero."
-        />
         {correlation.state === 'reconciled' && effectiveRevision !== null ? (
           <p className={styles.muted}>{`Revisión efectiva reconciliada: ${effectiveRevision}`}</p>
         ) : null}
@@ -253,15 +236,6 @@ export function SimulationTab({
               className={styles.muted}
               data-testid="sim-origin"
             >{`Origen del resultado: ${causeLabel(recomputed)}`}</p>
-            {simulation.key.model === null ? (
-              <div data-testid="sim-model-absent">
-                <Callout tone="info">
-                  Estado del modelo: sin modelo declarado. Esta simulación no ha usado el modelo de
-                  clasificación, así que no publica scores ni ceros que puedan leerse como una
-                  medición.
-                </Callout>
-              </div>
-            ) : null}
           </>
         )}
       </Panel>
@@ -317,9 +291,10 @@ export function SimulationTab({
                   {simulation.impact.examples.length === 0 ? null : (
                     <DataTable
                       label="Ejemplos"
-                      columns={['Evento', 'Destino', 'Antes', 'Después', 'Cambio']}
-                      rows={simulation.impact.examples.map((example) =>
-                        rowCells(
+                      columns={['Evento', 'Destino', 'Antes', 'Después', 'Cambio', 'Prob. IA (ML)']}
+                      rows={simulation.impact.examples.map((example) => {
+                        const probability = mlProbability(example);
+                        return rowCells(
                           example.eventId,
                           example.destination,
                           <>
@@ -335,8 +310,15 @@ export function SimulationTab({
                             {example.after.ruleId ?? 'defecto'}
                           </>,
                           example.change,
-                        ),
-                      )}
+                          <span title={probability.title}>
+                            {probability.absent ? (
+                              <Absent text={probability.text} />
+                            ) : (
+                              probability.text
+                            )}
+                          </span>,
+                        );
+                      })}
                       wrap
                     />
                   )}

@@ -55,7 +55,10 @@ def test_simulating_over_a_source_measures_impact_with_its_identity(
     assert body["key"]["source"], "la clave identifica la fuente concreta que se usó"
     assert body["key"]["base"]["ref"] == "r0001"
     assert body["key"]["candidate"]["ref"] == "draft"
-    assert body["key"]["model"] is None, "sin modelo pedido no se evalúa el clasificador"
+    # La clave describe lo que el motor consultó: sin modelo declarado, ninguno. El bundle de la
+    # columna «Prob. IA (ML)» no altera el impacto, así que su identidad va en `ml_probability`.
+    assert body["key"]["model"] is None, "el motor no consultó ningún modelo"
+    assert body["ml_probability"]["model"].endswith("flow-classifier")
 
 
 def test_the_key_changes_when_the_draft_changes(

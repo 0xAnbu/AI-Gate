@@ -24,7 +24,6 @@ import {
   type RuleInput,
 } from '../../api/rules';
 import {
-  modelBasis,
   runSimulation,
   staleReasons,
   type RecomputeCause,
@@ -146,7 +145,6 @@ export function ReglasPage() {
 
   const [simSourceId, setSimSourceId] = useState<string | null>(null);
   const [simBase, setSimBase] = useState('head');
-  const [simUseModel, setSimUseModel] = useState(false);
   const [simulation, setSimulation] = useState<Simulation | null>(null);
   const [simCause, setSimCause] = useState<RecomputeCause | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
@@ -167,9 +165,7 @@ export function ReglasPage() {
   // MONITOR solo aporta la huella de la fuente: sin ella no se puede decir si un resultado de
   // SIMULATE sigue describiendo los datos que el operador tiene delante.
   const monitor = useMonitor(
-    source === null
-      ? null
-      : { sourceId: source.id, ref: 'head', manifestAgent: true, useModel: false },
+    source === null ? null : { sourceId: source.id, ref: 'head', manifestAgent: true },
   );
 
   const headDigest = revisions.find((revision) => revision.id === draft?.head)?.digest ?? null;
@@ -189,7 +185,6 @@ export function ReglasPage() {
           ? headDigest
           : (revisions.find((revision) => revision.id === simBase)?.digest ?? null),
     draftVersion: draft?.version ?? 0,
-    model: modelBasis(simUseModel, simulation),
   };
   const stale = simulation === null ? [] : staleReasons(simulation, currentBasis);
   const counts = draft === null ? null : enabledCounts(draft.rules);
@@ -197,11 +192,11 @@ export function ReglasPage() {
   /**
    * Recalcula la simulación. `cause` distingue la acción del operador del refresco explícito de un
    * resultado obsoleto, y la vista lo publica en «Origen del resultado». Ninguna de las dos ocurre
-   * sola: no hay efecto que relance SIMULATE al cambiar fuente, base, borrador o modelo.
+   * sola: no hay efecto que relance SIMULATE al cambiar fuente, base o borrador.
    */
   function runSim(cause: RecomputeCause): void {
     setSimError(null);
-    void runSimulation(source?.id ?? null, simBase, simUseModel)
+    void runSimulation(source?.id ?? null, simBase)
       .then((result) => {
         setSimulation(result);
         setSimCause(cause);
@@ -420,8 +415,6 @@ export function ReglasPage() {
           effectiveRevision={correlation.effectiveRevision}
           simulation={simulation}
           stale={stale}
-          useModel={simUseModel}
-          onUseModel={setSimUseModel}
           recomputed={simCause}
           onRefresh={() => runSim('refresh')}
           running={false}

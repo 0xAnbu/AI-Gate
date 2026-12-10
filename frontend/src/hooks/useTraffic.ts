@@ -33,7 +33,6 @@ export const trafficKeys = {
       selection?.sourceId ?? '',
       selection?.ref ?? '',
       selection?.manifestAgent ?? false,
-      selection?.useModel ?? false,
     ] as const,
   /** Evidencia de clasificación de un evento, por selección, evento e identidad del cálculo. */
   evidence: (
@@ -47,7 +46,6 @@ export const trafficKeys = {
       selection?.sourceId ?? '',
       selection?.ref ?? '',
       selection?.manifestAgent ?? false,
-      selection?.useModel ?? false,
       seen?.sourceFingerprint ?? '',
       seen?.refDigest ?? '',
       eventId ?? '',

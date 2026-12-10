@@ -1,4 +1,4 @@
-import type { Decision } from '../api/decisions';
+import type { Decision, MlProbability } from '../api/decisions';
 import type { Facets } from '../api/traffic';
 import type { ExecutionState } from '../api/system';
 import type { BadgeTone } from '../components/ui/Badge/Badge';
@@ -50,7 +50,7 @@ export const COLUMNS = [
   'Agente / ámbito',
   'Nombre observado',
   'Categoría',
-  'Score ML',
+  'Prob. IA (ML)',
   'Dirección',
   'Revisión',
 ] as const;
@@ -264,10 +264,32 @@ export function observedName(decision: Decision): { text: string | null; conflic
   return { text: decision.observed.domain, conflict: false };
 }
 
-/** Score ML formateado, o el estado publicado cuando no hay puntuación (`traffic._score`). */
-export function mlScore(decision: Decision): { text: string; absent: boolean } {
-  if (decision.ml.status !== 'ok' || decision.ml.score === null) {
-    return { text: decision.ml.status, absent: true };
+/**
+ * Qué mide la columna «Prob. IA (ML)», sin prometer calibración: es una estimación estadística,
+ * no una acreditación de identidad ni un criterio de decisión.
+ */
+export const ML_PROBABILITY_MEANING =
+  'Estimación estadística no calibrada de que el flujo presenta características propias de un agente de IA. Random Forest';
+
+/**
+ * Celda «Prob. IA (ML)»: la probabilidad informativa de la fila, o `N/D` con su motivo.
+ *
+ * Dos decimales cuando el motor publicó número (`state === 'ok'`); cualquier otro estado —modelo
+ * ausente, incompatible, features insuficientes, entrada inválida o deshabilitado— se declara
+ * como `N/D` con el motivo que publicó el motor, nunca como un cero que parezca una medición.
+ */
+export function mlProbability(row: { readonly mlProbability: MlProbability }): {
+  text: string;
+  title: string;
+  absent: boolean;
+} {
+  const { probability, state, reason } = row.mlProbability;
+  if (state !== 'ok' || probability === null) {
+    return {
+      text: 'N/D',
+      title: reason === '' ? 'Sin puntuación' : `Sin puntuación: ${reason}`,
+      absent: true,
+    };
   }
-  return { text: decision.ml.score.toFixed(3), absent: false };
+  return { text: probability.toFixed(2), title: ML_PROBABILITY_MEANING, absent: false };
 }

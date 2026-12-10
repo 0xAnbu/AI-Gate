@@ -32,7 +32,6 @@ const ROUTES: readonly RouteContract[] = [
       'tour-help',
       'metrics-strip',
       'source-panel',
-      'source-use-model',
       'summary-panel',
       'events-panel',
       'events-filters',

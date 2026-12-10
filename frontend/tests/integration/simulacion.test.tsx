@@ -67,6 +67,13 @@ interface SimulationJson {
     readonly totals: Record<string, number>;
     readonly limitations: readonly string[];
     readonly examples: Record<string, readonly unknown[]>;
+    readonly changes: readonly ProbabilityRow[];
+  } | null;
+  readonly ml_probability: {
+    readonly model: string | null;
+    readonly states: Record<string, number>;
+    readonly reasons: readonly string[];
+    readonly model_versions: readonly string[];
   } | null;
   readonly plan: {
     readonly install_order: readonly string[];
@@ -74,6 +81,16 @@ interface SimulationJson {
     readonly rules: readonly { rule_id: string; status: string; limitations: string[] }[];
     readonly summary: { meaning: string };
   } | null;
+}
+
+/** Una fila de `impact.changes` con la probabilidad informativa que publica el motor. */
+interface ProbabilityRow {
+  readonly event_id: string;
+  readonly ml_probability: {
+    readonly probability: number | null;
+    readonly state: string;
+    readonly reason: string;
+  };
 }
 
 interface SourceJson {
@@ -155,16 +172,63 @@ describe('F20 · la vista pinta el resultado del motor', () => {
     }
   }, 120_000);
 
-  it('el modelo no declarado se publica como ausente: SIMULATE no devuelve scores en cero', async () => {
+  it('la probabilidad la publica el servidor en cada fila, sin conmutador en la vista', async () => {
     const sources = await raw<SourceJson[]>('/sources');
     const engine = await engineResult(sources[0]!.id);
+    // La clave del cálculo describe lo que el motor consultó: sin modelo declarado, ninguno. La
+    // identidad del bundle informativo viaja en el resumen de la columna, no en la clave.
     expect(engine.key.model).toBeNull();
+    expect(engine.ml_probability?.model).not.toBeNull();
+    // Y el motor adjunta una probabilidad a cada fila del impacto, sea número o `N/D` con motivo.
+    const changes = engine.impact?.changes ?? [];
+    for (const change of changes) {
+      expect(change.ml_probability.state.length).toBeGreaterThan(0);
+      if (change.ml_probability.state === 'ok') {
+        expect(change.ml_probability.probability).toBeGreaterThanOrEqual(0);
+      } else {
+        expect(change.ml_probability.probability).toBeNull();
+        expect(change.ml_probability.reason.length).toBeGreaterThan(0);
+      }
+    }
+    // El resumen cuenta los estados de todos los eventos evaluados: no se recalcula en el cliente.
+    expect(
+      Object.values(engine.ml_probability?.states ?? {}).reduce(
+        (total, amount) => total + amount,
+        0,
+      ),
+    ).toBe(engine.impact?.totals.events);
 
     await simulateThroughUi(sources[0]!.id);
 
-    // Como el baseline: el estado ausente se declara, no se rellena con ceros.
-    expect(rowsOf(screen.getByTestId('sim-summary'))['Modelo ML']).toBe('desactivado');
-    expect(screen.getByTestId('sim-model-absent')).toBeInTheDocument();
+    // La fila declara «desactivado» cuando el motor no consultó modelo, y su ruta cuando sí.
+    const modelRow = rowsOf(screen.getByTestId('sim-summary'))['Modelo ML'];
+    expect(modelRow).toBe(engine.key.model === null ? 'desactivado' : engine.key.model);
+    // El conmutador manual desapareció, y con él su aviso de modelo ausente.
+    expect(screen.queryByTestId('sim-model')).toBeNull();
+    expect(screen.queryByTestId('sim-model-absent')).toBeNull();
+    // La tabla de cambios publica la columna cuando hay ejemplos que comparar, y cada celda es el
+    // número del motor (dos decimales) o el `N/D` de la fila.
+    const hasExamples =
+      (engine.impact?.examples.action?.length ?? 0) +
+        (engine.impact?.examples.explanation?.length ?? 0) >
+      0;
+    const table = screen.queryByRole('table', { name: 'Ejemplos' });
+    if (!hasExamples) {
+      expect(table).toBeNull();
+      return;
+    }
+    if (table === null) throw new Error('la simulación tiene ejemplos pero la tabla no se pintó');
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toContain('Prob. IA (ML)');
+    const cells = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[5]?.textContent ?? '');
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell).toMatch(/^(\d\.\d{2}|N\/D)$/);
   }, 120_000);
 });
 

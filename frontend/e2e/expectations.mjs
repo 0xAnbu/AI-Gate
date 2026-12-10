@@ -38,7 +38,7 @@ export const EVENT_COLUMNS = [
   'Agente / ámbito',
   'Nombre observado',
   'Categoría',
-  'Score ML',
+  'Prob. IA (ML)',
   'Dirección',
   'Revisión',
 ];

@@ -27,9 +27,9 @@ def monitor_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, object]]:
     calls: list[tuple[str, object]] = []
     real = routes.monitor
 
-    def counted(store, ref, loaded, model):
+    def counted(store, ref, loaded, model, **kwargs):
         calls.append((ref, model))
-        return real(store, ref, loaded, model)
+        return real(store, ref, loaded, model, **kwargs)
 
     monkeypatch.setattr(routes, "monitor", counted)
     return calls

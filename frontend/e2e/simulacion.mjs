@@ -346,8 +346,7 @@ function scenarios(api) {
     },
     {
       id: 'sin-modelo',
-      label:
-        'Estado del modelo: ausente declarado y, al declararlo, resultado obsoleto y refresco explícito',
+      label: 'Estado del modelo: la vista declara el motor sin modelo y no pinta avisos ni ceros',
       allowed: [],
       async run(page, base, checks) {
         const engine = await api.simulate(SOURCE);
@@ -367,10 +366,12 @@ function scenarios(api) {
           'la vista declara el modelo ausente en vez de un cero',
           summary['Modelo ML'],
         );
+        // La probabilidad la calcula siempre el servidor; la fila del resumen lo declara y el
+        // aviso emergente ya no se pinta: la vista no añade superficies que nadie pidió.
         check(
           checks,
-          (await page.locator('[data-testid="sim-model-absent"]').count()) === 1,
-          'el aviso de modelo ausente está a la vista',
+          (await page.locator('[data-testid="sim-model-absent"]').count()) === 0,
+          'sin aviso emergente: el estado del modelo lo declara el resumen',
         );
         const impactBody = squash(
           await page.locator('[data-panel="panel-sim-impact"]').innerText(),
@@ -380,56 +381,6 @@ function scenarios(api) {
           !/\bml[_ ]score\b/i.test(impactBody),
           'sin modelo no se publica ningún score que interpretar',
         );
-
-        // Declarar el modelo cambia la identidad del cálculo: el resultado deja de ser vigente.
-        await page.getByTestId('sim-model').click();
-        await page
-          .locator('[data-testid="sim-stale"]')
-          .waitFor({ state: 'visible', timeout: 20000 });
-        const stale = await staleText(page);
-        check(
-          checks,
-          (stale ?? '').includes('la configuración ML'),
-          'declarar el modelo marca el resultado como obsoleto',
-          stale,
-        );
-        check(
-          checks,
-          (stale ?? '').includes('No se recalcula solo'),
-          'la vista dice que no se ha recalculado sola',
-          stale,
-        );
-
-        // El refresco es explícito y la vista dice que fue eso.
-        await page.getByTestId('sim-refresh').click();
-        await page
-          .locator('[data-testid="sim-stale"]')
-          .waitFor({ state: 'detached', timeout: 30000 })
-          .catch(() => undefined);
-        await settle(page);
-        const refreshed = await summaryRows(page);
-        const origin = squash(await page.locator('[data-testid="sim-origin"]').innerText());
-        check(
-          checks,
-          origin.includes('Refresco explícito («Recalcular»)'),
-          'la vista publica que el resultado viene de un refresco explícito',
-          origin,
-        );
-        check(
-          checks,
-          (refreshed['Modelo ML'] ?? '').includes('models'),
-          'con el modelo declarado la huella publica su ruta',
-          refreshed['Modelo ML'],
-        );
-        check(
-          checks,
-          (await staleText(page)) === null,
-          'tras el refresco el resultado vuelve a ser vigente',
-        );
-        facts.modelo = {
-          declared: refreshed['Modelo ML'],
-          cause: refreshed['Origen del resultado'],
-        };
       },
     },
     {
@@ -574,7 +525,26 @@ function scenarios(api) {
           (await page.locator('[data-testid="sim-refresh"]').count()) === 1,
           'se ofrece el refresco explícito',
         );
-        facts.obsoletoFuente = { stale };
+        // El refresco es explícito y la vista dice que fue eso.
+        await page.getByTestId('sim-refresh').click();
+        await page
+          .locator('[data-testid="sim-stale"]')
+          .waitFor({ state: 'detached', timeout: 30000 })
+          .catch(() => undefined);
+        await settle(page);
+        const origin = squash(await page.locator('[data-testid="sim-origin"]').innerText());
+        check(
+          checks,
+          origin.includes('Refresco explícito («Recalcular»)'),
+          'la vista publica que el resultado viene de un refresco explícito',
+          origin,
+        );
+        check(
+          checks,
+          (await staleText(page)) === null,
+          'tras el refresco el resultado vuelve a ser vigente',
+        );
+        facts.obsoletoFuente = { stale, origin };
       },
     },
     {

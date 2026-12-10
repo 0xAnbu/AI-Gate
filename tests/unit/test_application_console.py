@@ -130,7 +130,23 @@ def test_web_simulation_equals_cli_and_goes_stale(cfg, console) -> None:
         cwd=ROOT,
         check=True,
     )
-    assert sim["impact"] == json.loads(cli.stdout)
+
+    # La consola añade la probabilidad informativa por fila (también en los ejemplos); la CLI no la
+    # conoce, así que el resto del impacto tiene que ser idéntico.
+    def without_probability(node):
+        if isinstance(node, dict):
+            return {
+                key: without_probability(value)
+                for key, value in node.items()
+                if key != "ml_probability"
+            }
+        if isinstance(node, list):
+            return [without_probability(item) for item in node]
+        return node
+
+    assert sim["impact"]["changes"]
+    assert all("ml_probability" in row for row in sim["impact"]["changes"])
+    assert without_probability(sim["impact"]) == json.loads(cli.stdout)
     assert sim["impact"]["transitions"] == {"ALLOW→BLOCK": 3}
     assert services.stale_reasons(sim, services.simulation_key(store, "head", loaded, None)) == []
     store.set_enabled("bl-lab-host", False, expected_version=store.draft()["version"])

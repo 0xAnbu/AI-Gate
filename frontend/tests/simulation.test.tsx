@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { causeLabel, modelBasis, staleReasons, type Simulation } from '../src/api/simulation';
+import { causeLabel, staleReasons, type Simulation } from '../src/api/simulation';
 import { SimulationTab, type SimulationTabProps } from '../src/pages/reglas/SimulationTab';
 import { pickOption } from './select';
 
@@ -10,10 +10,11 @@ import { pickOption } from './select';
  * La pestaña «Simulación» de F20–F22, sin red.
  *
  * Lo que se afirma es lo que la vista hace con lo que el motor publica: el impacto y el plan se
- * pintan tal cual llegan (nada se recalcula en TS), el modelo ausente se declara en vez de
- * rellenarse con ceros, y un resultado viejo se marca OBSOLETO —con sus huellas y su instante— en
- * lugar de presentarse como actual. Ninguna de esas invalidaciones relanza SIMULATE sola: la
- * petición solo sale si el operador pulsa «Simular borrador» o «Recalcular».
+ * pintan tal cual llegan (nada se recalcula en TS), la probabilidad de cada fila es la que publicó
+ * el motor —con `N/D` y su motivo cuando no hay número— y un resultado viejo se marca OBSOLETO
+ * —con sus huellas y su instante— en lugar de presentarse como actual. Ninguna de esas
+ * invalidaciones relanza SIMULATE sola: la petición solo sale si el operador pulsa «Simular
+ * borrador» o «Recalcular».
  */
 
 /** Resultado de `POST /simulation` con impacto real y un plan con una regla no traducible. */
@@ -37,6 +38,7 @@ const SIMULATION: Simulation = {
         before: { action: 'ALLOW', ruleId: null },
         after: { action: 'BLOCK', ruleId: 'blk-endpoint' },
         change: 'action',
+        mlProbability: { probability: 0.8712, state: 'ok', reason: '' },
       },
     ],
     limitations: [
@@ -82,13 +84,17 @@ const SIMULATION: Simulation = {
       meaning: 'revisión traducida salvo las reglas con motivo: no autoriza a aplicar',
     },
   },
+  mlProbability: {
+    model: 'models/flow-classifier',
+    states: { ok: 10 },
+    reasons: [],
+    modelVersions: ['flow-classifier-5'],
+  },
 };
 
 const CONTROLS = {
   correlation: { state: 'none', label: 'Sin helper' },
   effectiveRevision: null,
-  useModel: false,
-  onUseModel: () => undefined,
   running: false,
   error: null,
 };
@@ -123,7 +129,6 @@ const BASIS = {
   source: '41224daff84051db',
   baseDigest: 'd61cd88c652bd1a4',
   draftVersion: 4,
-  model: null,
 };
 
 describe('F20 · impacto, huellas y estado del modelo', () => {
@@ -157,26 +162,60 @@ describe('F20 · impacto, huellas y estado del modelo', () => {
     ).toBeInTheDocument();
   });
 
-  it('declara el modelo ausente en vez de rellenarlo con ceros', () => {
+  it('cada ejemplo publica su probabilidad con el mismo significado que la tabla de Tráfico', () => {
     render(<SimulationTab {...props()} />);
 
-    // Como el baseline: el estado ausente se declara («desactivado»), no se sustituye por un cero.
-    expect(screen.getByText('desactivado')).toBeInTheDocument();
-    const absent = screen.getByTestId('sim-model-absent');
-    expect(within(absent).getByText(/no publica scores ni ceros/)).toBeInTheDocument();
-    // El resultado no inventa un score que el motor no publicó.
-    expect(screen.queryByText('0')).not.toBeInTheDocument();
+    const table = screen.getByRole('table', { name: 'Ejemplos' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Evento', 'Destino', 'Antes', 'Después', 'Cambio', 'Prob. IA (ML)']);
+    const row = within(table).getAllByRole('row')[1] as HTMLElement;
+    const cell = within(row).getAllByRole('cell')[5] as HTMLElement;
+    expect(cell).toHaveTextContent('0.87');
+    expect(cell.querySelector('[title]')?.getAttribute('title')).toBe(
+      'Estimación estadística no calibrada de que el flujo presenta características propias de un agente de IA. Random Forest',
+    );
   });
 
-  it('con el modelo declarado la huella publica su ruta', () => {
+  it('un ejemplo sin puntuación declara N/D con el motivo del motor', () => {
+    const withoutProbability: Simulation = {
+      ...SIMULATION,
+      impact: {
+        ...SIMULATION.impact!,
+        examples: [
+          {
+            ...SIMULATION.impact!.examples[0]!,
+            mlProbability: {
+              probability: null,
+              state: 'no_features',
+              reason: 'faltan features del flujo: sin duración observada',
+            },
+          },
+        ],
+      },
+    };
+    render(<SimulationTab {...props({ simulation: withoutProbability })} />);
+
+    const table = screen.getByRole('table', { name: 'Ejemplos' });
+    const cell = within(within(table).getAllByRole('row')[1] as HTMLElement).getAllByRole(
+      'cell',
+    )[5] as HTMLElement;
+    expect(cell).toHaveTextContent('N/D');
+    expect(cell.querySelector('[title]')?.getAttribute('title')).toBe(
+      'Sin puntuación: faltan features del flujo: sin duración observada',
+    );
+  });
+
+  it('la huella del modelo la publica el motor, no la vista', () => {
     const withModel: Simulation = {
       ...SIMULATION,
       key: { ...SIMULATION.key, model: '/opt/aigate/models/e5' },
     };
-    render(<SimulationTab {...props({ simulation: withModel, useModel: true })} />);
+    render(<SimulationTab {...props({ simulation: withModel })} />);
 
     expect(screen.getByText('/opt/aigate/models/e5')).toBeInTheDocument();
-    expect(screen.queryByTestId('sim-model-absent')).not.toBeInTheDocument();
   });
 
   it('sin resultado no hay impacto ni plan que enseñar: lo dice en vez de inventarlo', () => {
@@ -209,17 +248,6 @@ describe('F21 · obsolescencia e invalidación', () => {
 
     expect(reasons).toEqual(['la revisión base']);
     expect(within(screen.getByTestId('sim-stale')).getByText(/la revisión base/)).toBeVisible();
-  });
-
-  it('cambiar el modelo declarado invalida el resultado', () => {
-    const reasons = staleReasons(SIMULATION, {
-      ...BASIS,
-      model: modelBasis(true, SIMULATION),
-    });
-    render(<SimulationTab {...props({ stale: reasons })} />);
-
-    expect(reasons).toEqual(['la configuración ML']);
-    expect(within(screen.getByTestId('sim-stale')).getByText(/la configuración ML/)).toBeVisible();
   });
 
   it('cambiar el borrador (su versión) invalida el resultado', () => {
@@ -289,7 +317,6 @@ describe('F21 · obsolescencia e invalidación', () => {
     // Cambiar un control de la vista no relanza nada: se sigue viendo el resultado viejo.
     await pickOption(user, screen.getByLabelText('Fuente de datos'), 'otra');
     await pickOption(user, screen.getByLabelText('Revisión base'), 'empty');
-    await user.click(screen.getByRole('switch', { name: /modelo de clasificación/ }));
     expect(onRun).not.toHaveBeenCalled();
     expect(onRefresh).not.toHaveBeenCalled();
 
