@@ -8,7 +8,7 @@ privado, navegador, kernel real, helper instalado, checkout limpio, CI.
 
 | Capacidad | Evidencia | Resultado |
 |---|---|---|
-| La consola instala y arranca con un único comando, como usuario ordinario y en loopback | `bash linux-launcher.sh` en un `git clone` local sin `.venv` ni `var/`; `curl` a `/` y `/api/v1/system/health` | `200`/`200`; segunda ejecución reutiliza `.venv` y no duplica procesos (1 `aigate.api`) |
+| La consola instala y arranca con un único comando, como usuario ordinario y en loopback | `bash scripts/linux-launcher.sh` en un `git clone` local sin `.venv` ni `var/`; `curl` a `/` y `/api/v1/system/health` | `200`/`200`; segunda ejecución reutiliza `.venv` y no duplica procesos (1 `aigate.api`) |
 | La demo pública parte de una captura real y llega a la consola | `python scripts/demo_walkthrough.py prepare`: `tcpdump` sobre veth en `unshare -rnm` (52–54 paquetes) → `zeek -C` → manifiesto v2 + inventario → 11 features → eventos E6 → carga en la consola | `{"ok": true, "events": 4, "sessions": 1, "flows": 4, "features": true, "ml": "ok"}`; segunda ejecución «demo reutilizada» sin recapturar (`docs/DEMO.md`) |
 | PCAPNG | `editcap -F pcapng` sobre la captura y reproceso con Zeek | 4 conexiones idénticas al PCAP (`docs/DEMO.md` §5) |
 | La procedencia de laboratorio es visible en la consola | chip `LAB_DEMO · LABORATORIO` y campo «Procedencia» en «Fuente y modo»; documento `provenance.kind=LAB_DEMO` | `tests/unit/test_dashboard_execution.py::test_demo_source_renders_with_lab_chip`; captura `docs/evidence/e9/traffic.webp` |
@@ -30,7 +30,7 @@ privado, navegador, kernel real, helper instalado, checkout limpio, CI.
 | `python scripts/demo_walkthrough.py prepare` (×2) y `clean` | captura real de laboratorio | JSON contractual, idempotencia y borrado solo de lo propio |
 | `unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh` | kernel real, sin sudo | CG01–CG05, CG09, CG10 en `PASS` |
 | `unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough` | kernel real, nft real | `PASS 20/20` |
-| `bash linux-launcher.sh` en clon limpio | checkout limpio (host con dependencias de sistema) | consola `200` en loopback; segunda pasada idempotente |
+| `bash scripts/linux-launcher.sh` en clon limpio | checkout limpio (host con dependencias de sistema) | consola `200` en loopback; segunda pasada idempotente |
 | Chromium headless vía CDP contra la consola arrancada | navegador real | vista Tráfico renderizada, chip `CONTEXTO VERIFIED`, bloque de contexto abierto (`docs/evidence/e9/*.webp`) |
 | `.venv/bin/python scripts/sanitize_dataset.py verify` | corpus privado (agregado) | 98 manifiestos, 0 fallos |
 
@@ -137,7 +137,7 @@ MCP o DLP; multiagente concurrente; administración remota o multiusuario; publi
 ## 9. Instalación comprobada (E9.1)
 
 ```bash
-bash linux-launcher.sh      # equivale a: make up
+bash scripts/linux-launcher.sh      # equivale a: make up
 ```
 
 Desde un `git clone` local sin `.venv` ni `var/`: crea el entorno con las versiones fijadas,

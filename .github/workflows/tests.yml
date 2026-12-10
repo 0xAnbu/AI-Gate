@@ -137,7 +137,7 @@ jobs:
             echo "::error::falta el artefacto de la consola (frontend/dist); lo construye el job bundle y este job lo descarga"
             exit 1
           fi
-          bash linux-launcher.sh --port 8611 --no-demo > launcher.log 2>&1 &
+          bash scripts/linux-launcher.sh --port 8611 --no-demo > launcher.log 2>&1 &
           launcher_pid=$!
           trap 'kill "$launcher_pid" 2>/dev/null || true' EXIT
           for _ in $(seq 1 60); do
@@ -398,7 +398,7 @@ jobs:
           PY
           )"
           export PATH="$node_free_path"
-          bash linux-launcher.sh --port 8612 --no-demo > launcher.log 2>&1 &
+          bash scripts/linux-launcher.sh --port 8612 --no-demo > launcher.log 2>&1 &
           echo $! > launcher.pid
 
       - name: Health check (/api/v1/system/health)

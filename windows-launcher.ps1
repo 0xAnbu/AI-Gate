@@ -4,7 +4,7 @@
     Instala lo que falte y arranca AIGate con un solo comando, como usuario ordinario.
 
 .DESCRIPTION
-    Equivalente Windows de ``linux-launcher.sh``. Hace solo lo que falta, en orden:
+    Equivalente Windows de ``scripts/linux-launcher.sh``. Hace solo lo que falta, en orden:
 
     1. comprueba que no se ejecuta con privilegios (la consola es del usuario);
     2. comprueba el puerto de la consola: si ya responde la de este checkout, no duplica;
@@ -48,7 +48,7 @@
 
 .NOTES
     No requiere Administrador ni credenciales de IA. Con ``-WhatIf`` se muestra lo que se haría
-    sin crear ni modificar nada. El equivalente en Linux es ``bash linux-launcher.sh``.
+    sin crear ni modificar nada. El equivalente en Linux es ``bash scripts/linux-launcher.sh``.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
@@ -403,7 +403,7 @@ if ($Port -lt 1024 -or $Port -gt 65535) {
 $isWindowsHost = $true
 if (Test-Path Variable:\IsWindows) { $isWindowsHost = $IsWindows }
 if (-not $isWindowsHost) {
-    Stop-Launcher 'este launcher es para Windows; en Linux o macOS usa bash linux-launcher.sh'
+    Stop-Launcher 'este launcher es para Windows; en Linux o macOS usa bash scripts/linux-launcher.sh'
 }
 
 if (Test-Elevated) {

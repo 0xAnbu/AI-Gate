@@ -126,8 +126,10 @@ aigate/
 ├── fixtures/               # agent_probe.py, fixture_server.py, prompts/, workspace/, policy/, enforcement/
 ├── frontend/               # cliente React/TypeScript: src/, e2e/ (montajes), tests/, dist/ (artefacto)
 ├── models/                 # bundles de modelo serializados (privados, ignorados por Git)
-├── scripts/                # operativos: launcher, laboratorios userns, demo, captura y windows/
+├── scripts/                # mecanismo interno: launcher, laboratorios userns, demo, captura y windows/
+│   └── linux-launcher.sh   # preparación y arranque de la consola como usuario (lo usa linux-aigate.sh)
 ├── src/aigate/
+│   ├── admin/              # orquestador administrativo del ciclo de vida (solo root, stdlib)
 │   ├── api/                # servidor único: app, routes/, schemas/, security, frontend, contract, errors
 │   ├── application/        # casos de uso: facade (Console), services/, config, capabilities, ports
 │   ├── capture/            # manifiestos v1/v2, inventario, integridad, procedencia, captura Windows
@@ -144,8 +146,8 @@ aigate/
 ├── .github/workflows/tests.yml
 ├── .pre-commit-config.yaml
 ├── AGENTS.md               # reglas operativas para agentes
-├── linux-launcher.sh       # comando único en Linux: instala lo que falte y arranca la consola
-├── windows-launcher.ps1    # el mismo comando en Windows (delega en scripts/windows/)
+├── linux-aigate.sh         # ÚNICO script de Linux que lanza el operador: up, down, update, shell, status, verify
+├── windows-launcher.ps1    # comando del operador en Windows (delega en scripts/windows/)
 ├── Makefile
 ├── pyproject.toml
 ├── requirements.txt
@@ -154,62 +156,93 @@ aigate/
 └── LICENSE
 ```
 
+En la raíz solo viven los scripts que el operador lanza directamente: `linux-aigate.sh` en Linux y
+`windows-launcher.ps1` en Windows (mientras no exista `windows-aigate.ps1`). Todo lo demás es
+mecanismo interno y vive en `scripts/`.
 
-## Instalación y arranque en un comando
 
-Desde un clon del repositorio y como usuario ordinario —nunca con `sudo`— el comando público de
-la demo de extremo a extremo es uno solo:
 
-```bash
-bash linux-launcher.sh
-```
+## Operación: un único punto de entrada
 
-`make up` ejecuta exactamente ese mismo script (no duplica lógica). El comando hace, en orden, solo
-lo que falte:
-
-1. detecta la distribución, el kernel y un intérprete Python ≥ 3.14;
-2. comprueba el puerto de la consola: si la consola de este checkout ya responde, informa del PID y
-   termina sin arrancar una segunda instancia;
-3. crea `.venv` si no existe y reutiliza el existente, con las versiones fijadas de
-   `requirements-dev.txt` y el paquete en modo editable (`pip install -e .`); solo reinstala si
-   cambian esas dependencias o el entorno está incompleto;
-4. comprueba `zeek`, `tcpdump` e `ip` (y avisa de `nft`) con instrucciones de instalación por
-   familia de distribución, sin instalar nada ni pedir contraseña;
-5. inicializa los almacenes locales con el código existente: `var/policy` (revisiones del motor de
-   políticas) y `var/console` (registro de la consola web), de forma idempotente;
-6. prepara los datos públicos de demo con `python scripts/demo_walkthrough.py prepare` en `var/demo/`
-   (captura local real → Zeek → manifiesto e inventario → features → eventos);
-7. arranca la consola en bucle local y anuncia la URL: <http://127.0.0.1:8501>
-   (salud: <http://127.0.0.1:8501/api/v1/system/health>).
-
-Requisitos: Python 3.14 con el módulo `venv`, red hacia PyPI la primera vez (solo para las
-dependencias fijadas), y `zeek` 9.x, `tcpdump` e `iproute2` para preparar el demo desde tráfico real.
-`nftables` solo hace falta en el laboratorio con enforcement.
-
-Segunda ejecución: no duplica procesos ni datos. Reutiliza `.venv` sin reinstalar, no reescribe
-`var/policy`, `var/console` ni `var/demo/`, y si la consola ya está escuchando no arranca otra.
-Puerto ocupado por otro proceso → se informa del PID y de la alternativa:
+Todo el ciclo de vida de AI-Gate —instalación, arranque, laboratorio con enforcement, terminal bajo
+el perímetro, diagnóstico, verificación, actualización y parada— se gobierna con
+`linux-aigate.sh`. El operador no necesita conocer ni ejecutar los scripts internos.
 
 ```bash
-bash linux-launcher.sh --port 8502     # otro puerto
-bash linux-launcher.sh --no-demo       # solo consola, sin preparar el demo
-bash linux-launcher.sh --force-demo    # regenerar la captura pública de demo
+# Arrancar AI-Gate
+sudo ./linux-aigate.sh up --user kali
+
+# Abrir una terminal bajo el perímetro de AI-Gate
+sudo ./linux-aigate.sh shell
+
+# Consultar el estado
+sudo ./linux-aigate.sh status
+
+# Verificar el funcionamiento
+sudo ./linux-aigate.sh verify
+
+# Actualizar AI-Gate
+sudo ./linux-aigate.sh update
+
+# Detener AI-Gate
+sudo ./linux-aigate.sh down
 ```
 
-Si faltan dependencias de sistema, la interrupción deja el estado recuperable: el launcher solo
-publica `.venv` tras una instalación verificada (`pip check` y las importaciones), no borra un
-`.venv` incompleto por su cuenta y no escribe nada a medias en `var/`. Para reiniciar el entorno
-Python: `rm -rf .venv` y repetir el comando.
+`kali` es un ejemplo: `--user` solo es obligatorio la primera vez y después el usuario autorizado
+queda registrado de forma persistente (0600, de root). Funciona igual **desde una terminal con sudo
+y desde una shell de root**: con sudo, la cuenta autorizada es la que invoca sudo; desde una shell de
+root hay que indicarla con `up --user NOMBRE`, porque no hay cuenta implícita que autorizar. La consola, los agentes y las herramientas de
+desarrollo se ejecutan siempre como ese usuario ordinario, **nunca como root**; `root` solo prepara
+lo que exige privilegios (copia protegida en `/opt`, helper de enforcement, namespace del
+laboratorio). `down` no desinstala: conserva código, dependencias, revisiones, políticas,
+historiales, evidencias, datos y modelos.
 
-**Demo ordinaria frente a laboratorio con enforcement.** Este comando no aplica ninguna regla de
-red: no usa `nftables`, ni `sysctl`, ni interfaces, ni `/sys/fs/cgroup`, y nunca descarga e
-interpreta un script remoto. La política se recorre en `MONITOR`/`SIMULATE` sobre los eventos y la
-aplicación real queda en un paso administrativo **separado**: el helper del laboratorio de red se
-instala desde un clon revisado propiedad de `root` (`scripts/enforcer_install.sh`) y el namespace se
-levanta con `scripts/lab_setup.sh`, según la sección D-047 de [`docs/HANDOFF.md`](docs/HANDOFF.md). El launcher no
-duplica ni ejecuta ese procedimiento.
+| Orden | Qué hace |
+|---|---|
+| `up --user NOMBRE` | Valida el sistema y la cuenta, instala o reutiliza la copia protegida y el checkout, sincroniza ambos en la misma revisión, prepara el entorno Python, compila el artefacto si no está vigente, instala y comprueba el helper, crea o reutiliza el laboratorio, arranca la API y la consola en segundo plano y comprueba su salud. Solo hace lo que falta |
+| `down` | Corta la consola, retira la tabla propia del helper, desmonta el laboratorio, retira el helper y su regla de sudoers con el instalador existente, limpia lo volátil y verifica que no queda nada operativo. Idempotente; si hay una operación de enforcement sin resolver, aborta y explica |
+| `update` | Actualiza desde `origin/main` de forma transaccional (staging, validación, autorización administrativa en la misma invocación, activación, verificación y vuelta atrás). No acepta ramas, commits, tags ni URLs |
+| `shell` | Terminal interactiva dentro del namespace `aigate-e7` con la identidad del usuario: entra en el namespace *antes* de abandonar los privilegios, carga su shell de inicio con su `HOME` y su `PATH`, y no implementa integraciones por programa |
+| `status` | Diagnóstico de 19 componentes con evidencia observada, solo lectura |
+| `verify` | Verificación funcional de los seis flujos del laboratorio contra la política efectiva, sin aplicar, restaurar ni eliminar nada |
+
+Detalle completo —requisitos, establecimiento inicial de confianza, arquitectura interna,
+responsabilidades, privilegios, estados y recuperación, actualizaciones, diagnóstico avanzado,
+conectividad del namespace, limitaciones y operaciones internas de desarrollo— en
+[`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+
+**Primera ejecución.** `sudo ./linux-aigate.sh up --user kali` desde un checkout del operador es el
+único momento en que root instala código llegado de la red: el origen es una constante del producto,
+la revisión de `main` se resuelve una sola vez y el clon se verifica (mismo `HEAD`, árbol limpio, de
+root, sin enlaces ni permisos de escritura para terceros) antes de ejecutarse. A partir de ahí, root
+ejecuta **solo** la copia protegida de `/opt/aigate/releases/<revisión>`, aunque el comando se teclee
+desde el checkout.
+
+**Conectividad.** El laboratorio E7 no tiene NAT ni forwarding (D-051): dentro del perímetro solo se
+alcanza el fixture del host en `10.203.7.1`. Ejecutar un cliente de IA dentro de `shell` no demuestra
+que pueda hablar con su proveedor; `status` lo informa como `LAB_ONLY`.
+
+### Desarrollo: la consola sin privilegios
+
+El mecanismo interno sigue disponible para desarrollar y depurar, sin sudo y sin reglas de red:
+
+```bash
+bash scripts/linux-launcher.sh                 # .venv, demo pública y consola en http://127.0.0.1:8501
+bash scripts/linux-launcher.sh --prepare       # todo lo anterior sin arrancar (lo usa linux-aigate.sh)
+make up                                # exactamente el mismo script (no duplica lógica)
+```
+
+Opciones de desarrollo: `--port N`, `--no-demo`, `--force-demo`, `--prepare`. El launcher detecta la
+distribución y el kernel, reutiliza `.venv` sin reinstalar si las dependencias no cambiaron, comprueba
+el artefacto del frontend (integridad y vigencia), inicializa `var/policy` y `var/console`, prepara
+`var/demo/` desde una captura local real y arranca el servidor único. Node no participa en el
+arranque: el artefacto se sirve ya compilado.
 
 ## Windows
+
+> La interfaz administrativa de esta entrega es solo Linux (`linux-aigate.sh`). Su equivalente
+> `windows-aigate.ps1` queda como nombre reservado: no se ha implementado ni se ha tocado nada de lo
+> existente en Windows.
 
 La portabilidad nativa a Windows 11 x86-64 está implementada sobre el mismo núcleo: Job Objects
 para agrupar procesos, identidad de seguridad dedicada para el ámbito, WFP para el enforcement,
@@ -258,7 +291,7 @@ disponible.
 | Captura y procesamiento | tcpdump/tshark + Zeek | Pktmon → PCAP → Zeek (`pcap2conn` si no hay Zeek) |
 | Enforcement | nftables | WFP |
 | Helper | `sudo` + JSON por stdin/stdout | Named Pipe con ACL explícita |
-| Instalación | `linux-launcher.sh` | `windows-launcher.ps1` |
+| Instalación | `scripts/linux-launcher.sh` | `windows-launcher.ps1` |
 
 ## Tutoriales interactivos
 
@@ -373,8 +406,9 @@ unshare -rnm --fork .venv/bin/python scripts/lab_userns.py     # kernel real, si
 zeek --version                      # zeek version 9.0.1
 ```
 
-Instala o actualiza el helper solo desde el [clon revisado bajo custodia de root](docs/HANDOFF.md#instalación-y-actualización-bajo-custodia-del-administrador-d-047).
-No ejecutes scripts privilegiados del checkout modificable por el operador o el agente.
+El helper se instala y se actualiza **solo** desde la [copia revisada bajo custodia de root](docs/HANDOFF.md#instalación-y-actualización-bajo-custodia-del-administrador-d-047):
+lo hace `sudo ./linux-aigate.sh up` y `update` desde `/opt/aigate/releases/<revisión>`, nunca desde
+el checkout modificable por el operador o el agente.
 
 Los tests de infraestructura validan, entre otras cosas, que `pyproject.toml` usa dependencias estáticas, que runtime y desarrollo están separados, que los subpaquetes se importan, que existen los directorios esperados, que `.gitignore` protege datos sensibles y que Makefile, pre-commit y CI contienen los controles requeridos. La comprobación de Zeek se omite automáticamente si Zeek no está instalado, para que la CI pueda ejecutarse en un runner sin Zeek.
 
@@ -409,6 +443,7 @@ Empieza por aquí:
 
 | Documento | Para qué |
 |---|---|
+| [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | **operación del producto**: interfaz, confianza inicial, arquitectura interna, privilegios, estados, actualizaciones, diagnóstico, conectividad y limitaciones |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | capas, dependencias permitidas y flujo de una operación |
 | [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) | contrato `/api/v1`: rutas, esquemas, errores y códigos |
 | [`docs/FRONTEND_GUIDE.md`](docs/FRONTEND_GUIDE.md) | cliente React/TypeScript: estructura, contrato generado y pruebas |

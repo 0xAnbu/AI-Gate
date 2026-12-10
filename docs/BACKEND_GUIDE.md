@@ -77,7 +77,7 @@ el cambio rompe el comportamiento.
 | los errores y su vocabulario | `src/aigate/api/errors.py` (código estable, `fields`) y `src/aigate/api/domain_errors.py` (traducción por tipo y `code`) | `tests/unit/test_api_errors.py`, `tests/unit/test_api_contract.py` |
 | la redacción de secretos y rutas en mensajes | `src/aigate/api/redaction.py` (filtro de fuga) + las tablas curadas de `domain_errors.py` | `tests/unit/test_api_errors.py` |
 | el servido del artefacto y la salud | `src/aigate/api/frontend.py`, `src/aigate/api/app.py`, `src/aigate/api/__main__.py` | `tests/unit/test_api_frontend.py`, `tests/unit/test_distribution_bundle.py` |
-| los arranques y las CLI | `src/aigate/api/__main__.py`, `src/aigate/policy/__main__.py`, `src/aigate/execution/__main__.py`, `linux-launcher.sh`, `windows-launcher.ps1` | `tests/unit/test_distribution_bundle.py`, `tests/unit/test_platform_windows.py`, `tests/integration/test_demo_walkthrough.py` |
+| los arranques y las CLI | `src/aigate/api/__main__.py`, `src/aigate/policy/__main__.py`, `src/aigate/execution/__main__.py`, `scripts/linux-launcher.sh`, `windows-launcher.ps1` | `tests/unit/test_distribution_bundle.py`, `tests/unit/test_platform_windows.py`, `tests/integration/test_demo_walkthrough.py` |
 | la frontera entre capas | ninguna: la regla es de arquitectura | `tests/unit/test_application_boundaries.py`, `tests/unit/test_architecture_dependencies.py` |
 
 Verificación global: `make check` (`ruff check` + `ruff format --check` + `pytest`). El arnés de la
@@ -85,8 +85,10 @@ consola con kernel real, sin sudo: `make dashboard-lab` / `tests/unit/test_dashb
 
 ## 4. Arranque y códigos de salida
 
-Un solo comando de producto: `make up` = `bash linux-launcher.sh` (crea `.venv`, instala, siembra
-el demo y arranca). El servidor solo, ya con el artefacto construido: `make dashboard`
+Un solo comando de producto: `sudo ./linux-aigate.sh up --user NOMBRE`, que coordina copia
+protegida, dependencias, artefacto, helper, laboratorio y consola (`docs/OPERATIONS.md`). Para
+desarrollo, `make up` = `bash scripts/linux-launcher.sh` (crea `.venv`, instala, siembra el demo y arranca).
+El servidor solo, ya con el artefacto construido: `make dashboard`
 (`python -m aigate.api [--port N] [--address …] [--frontend-dist …]`).
 
 `python -m aigate.api` inspecciona el artefacto **antes** de escuchar (`inspect_bundle`):

@@ -29,7 +29,8 @@ from aigate.application import config as services
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts" / "windows"
-#: El launcher de un solo comando vive en la raíz del repositorio, como ``linux-launcher.sh``.
+#: En la raíz solo vive lo que el usuario lanza: aquí ``windows-launcher.ps1``; en Linux,
+#: ``linux-aigate.sh`` (el launcher interno está en ``scripts/linux-launcher.sh``).
 LAUNCHER = ROOT / "windows-launcher.ps1"
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 

@@ -12,7 +12,8 @@ Un artefacto **incoherente** (hashes, formato o `api_version` que no cuadran) no
 proceso sale con código 4 y un mensaje accionable. Uno **ausente** conserva el contrato heredado
 de la API —sigue siendo útil sin interfaz— así que arranca sólo la API, avisa por ``stderr`` y
 las rutas de la consola contestan ``503 frontend_missing`` con el motivo para quien administra el
-despliegue; es el launcher (``bash linux-launcher.sh``) el que se niega a arrancar sin consola.
+despliegue; es el launcher (``bash scripts/linux-launcher.sh``) el que se niega a arrancar sin
+consola.
 Un artefacto **obsoleto** se anuncia por ``stderr`` y se sirve igual — la consola funciona con lo
 compilado, pero nadie publica una interfaz desfasada en silencio.
 

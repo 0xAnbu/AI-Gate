@@ -24,7 +24,8 @@ del helper del laboratorio de red.
 
 | Comando | Para qué |
 |---|---|
-| `make up` (`bash linux-launcher.sh`) | Instalación y arranque en un comando: `.venv`, dependencias, estado de demo, verificación del artefacto y servidor único en `http://127.0.0.1:8501`. Opciones `--port N`, `--no-demo`, `--force-demo`; sin sudo y sin reglas de red |
+| `sudo ./linux-aigate.sh up --user NOMBRE` | Operación del producto: deja la consola en `http://127.0.0.1:8501` con helper y laboratorio preparados (`docs/OPERATIONS.md`) |
+| `make up` (`bash scripts/linux-launcher.sh`) | Desarrollo: `.venv`, dependencias, estado de demo, verificación del artefacto y servidor único en `http://127.0.0.1:8501`. Opciones `--port N`, `--no-demo`, `--force-demo`; sin sudo y sin reglas de red |
 | `make dashboard` (`python -m aigate.api [--port N]`) | Consola real en `http://127.0.0.1:8501`. Sin helper ni corpus privado: MONITOR y SIMULATE funcionan (el clasificador ML versionado sí está disponible); APPLY muestra por qué no está disponible |
 | `curl -s http://127.0.0.1:8501/api/v1/system/health` | Salud del servidor único: `instance_id`, `version`, `api_version` y estado del artefacto. No hay endpoint de salud fuera de `/api/v1` |
 | `make dashboard-lab` (`scripts/userns_lab.py serve --port 8599`) | Consola **dentro** del laboratorio en namespace de usuario (kernel y nftables reales, sin sudo) accesible en `http://127.0.0.1:8599` por un puente local. Prueba del recorrido completo sin privilegios; no sustituye a la validación con sudo |

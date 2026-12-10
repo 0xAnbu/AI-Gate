@@ -1,0 +1,189 @@
+"""Punto de entrada administrativo: superficie de las seis órdenes y verificación de los flujos.
+
+Se comprueba lo que no necesita privilegios: la ayuda, el rechazo de una ejecución sin sudo, el
+rechazo de variantes operativas que el producto no admite, y la lógica que compara los seis flujos
+del laboratorio con la expectativa de la política efectiva. La acreditación con kernel real
+(helper, namespace, nftables) se hace en el laboratorio autorizado, no aquí.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SHIM = ROOT / "linux-aigate.sh"
+LAUNCHER = ROOT / "scripts" / "linux-launcher.sh"
+NON_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="estas comprobaciones exigen no ser root")
+
+
+def _run(*arguments: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    environment = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", "/tmp"),
+        "LANG": "C.UTF-8",
+        **(env or {}),
+    }
+    return subprocess.run(
+        list(arguments),
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+        env=environment,
+    )
+
+
+def test_help_is_the_only_thing_that_does_not_need_privileges() -> None:
+    result = _run("bash", str(SHIM), "--help")
+    assert result.returncode == 0
+    for command in ("up --user", "down", "update", "shell", "status", "verify"):
+        assert command in result.stdout
+    assert "LAB_ONLY" in result.stdout
+    assert "nunca como root" in result.stdout
+
+
+@NON_ROOT
+def test_shim_refuses_privileged_commands_without_root() -> None:
+    for command in ("up", "down", "update", "shell", "status", "verify"):
+        result = _run("bash", str(SHIM), command)
+        assert result.returncode == 1, command
+        assert "necesita sudo" in result.stderr
+    missing = _run("bash", str(SHIM))
+    assert missing.returncode == 1 and "falta el comando" in missing.stderr
+
+
+@NON_ROOT
+def test_orchestrator_refuses_to_run_without_real_root() -> None:
+    result = _run(
+        sys.executable,
+        "-c",
+        "from aigate.admin.cli import main; raise SystemExit(main(['status']))",
+        env={"PYTHONPATH": str(ROOT / "src")},
+    )
+    assert result.returncode == 1
+    assert "root del sistema" in result.stderr
+
+
+def test_orchestrator_rejects_operational_variants() -> None:
+    for arguments in (
+        ["up", "--lab"],
+        ["lab", "up"],
+        ["agent", "--", "opencode"],
+        ["update", "--ref", "main"],
+    ):
+        result = _run(
+            sys.executable,
+            "-c",
+            "import sys; from aigate.admin.cli import main; raise SystemExit(main(sys.argv[1:]))",
+            *arguments,
+            env={"PYTHONPATH": str(ROOT / "src")},
+        )
+        assert result.returncode in (1, 2), arguments
+        assert "no admitid" in result.stderr or "uso:" in result.stderr
+
+
+def test_entrypoint_constants_match_the_orchestrator() -> None:
+    """La puerta repite la raíz, el origen y el intérprete a propósito: antes de ejecutar el
+    orquestador tiene que poder comprobarlos. Esta prueba impide que las dos copias se separen."""
+    from aigate.admin import paths
+
+    script = SHIM.read_text(encoding="utf-8")
+    assert f'readonly ADMIN_ROOT="{paths.ADMIN_ROOT}"' in script
+    assert f'readonly ORIGIN="{paths.ORIGIN}"' in script
+    assert f'readonly SYSTEM_PYTHON="{paths.SYSTEM_PYTHON}"' in script
+    assert '"$ADMIN_ROOT/state/active"' in script
+    assert '"$ADMIN_ROOT/releases/$revision/linux-aigate.sh"' in script
+
+
+def test_launcher_offers_the_internal_prepare_mode() -> None:
+    result = _run("bash", str(LAUNCHER), "--help")
+    assert result.returncode == 0
+    assert "--prepare" in result.stdout
+    # El arranque ordinario sigue siendo el mismo: el orquestador no añade otra forma de servir.
+    script = LAUNCHER.read_text(encoding="utf-8")
+    assert 'exec "$PY" -m aigate.api' in script
+
+
+def _lab_demo():
+    """``scripts/lab_demo.py`` por ruta: no es un paquete importable desde las pruebas."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "lab_demo_under_test", ROOT / "scripts" / "lab_demo.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _evidence(agent_ok: bool, child_ok: bool, external_ok: bool) -> dict:
+    probes = {
+        "agent_allowed": {"ok": agent_ok, "http_status": 200 if agent_ok else None},
+        "child_allowed": {"ok": child_ok, "http_status": 200 if child_ok else None},
+        "external_allowed": {"ok": external_ok, "http_status": 200 if external_ok else None},
+        "agent_blocked": {"ok": agent_ok, "http_status": 200 if agent_ok else None},
+        "child_blocked": {"ok": child_ok, "http_status": 200 if child_ok else None},
+        "external_blocked": {"ok": external_ok, "http_status": 200 if external_ok else None},
+    }
+    expected = {
+        "allowed": {"action": "ALLOW", "rule_id": None, "installed": False},
+        "blocked": {"action": "ALLOW", "rule_id": None, "installed": False},
+    }
+    return {
+        "probes": probes,
+        "expected": expected,
+        "counter_delta": {},
+        "stable": True,
+        "kernel_consistent": False,
+        "correlation": {"state": "none"},
+    }
+
+
+def test_flow_check_accepts_the_six_flows_without_policy() -> None:
+    assert _lab_demo().print_flows(_evidence(True, True, True)) == 0
+
+
+def test_flow_check_flags_any_flow_that_does_not_match(capsys: pytest.CaptureFixture[str]) -> None:
+    assert _lab_demo().print_flows(_evidence(True, False, True)) == 2
+    assert "[FALLO]" in capsys.readouterr().out
+
+
+def test_flow_check_flags_an_external_control_without_connectivity() -> None:
+    assert _lab_demo().print_flows(_evidence(True, True, False)) == 2
+
+
+def test_blocked_expectation_requires_a_verified_timeout() -> None:
+    print_flows = _lab_demo().print_flows
+    evidence = _evidence(True, True, True)
+    evidence["expected"]["blocked"] = {"action": "BLOCK", "rule_id": "bl-lab", "installed": True}
+    # Con la política aplicada, agente e hijo deben fallar por timeout: aquí conectan, así que el
+    # flujo no se da por bueno aunque la conexión «funcione».
+    assert print_flows(evidence) == 2
+    evidence["probes"]["agent_blocked"] = {"ok": False, "outcome": "timeout"}
+    evidence["probes"]["child_blocked"] = {"ok": False, "outcome": "timeout"}
+    assert print_flows(evidence) == 0
+
+
+def test_lab_demo_verify_fails_loudly_without_lab(tmp_path: Path) -> None:
+    result = _run(
+        str(ROOT / ".venv" / "bin" / "python"),
+        str(ROOT / "scripts" / "lab_demo.py"),
+        "verify",
+        "--run-dir",
+        str(tmp_path / "sin-laboratorio"),
+        env={
+            "PYTHONPATH": str(ROOT / "src"),
+            "AIGATE_CONSOLE_DIR": str(tmp_path / "console"),
+            "AIGATE_POLICY_STORE": str(tmp_path / "policy"),
+        },
+    )
+    assert result.returncode == 1
+    assert "VERIFY FALLA" in result.stderr
+    assert "lab_setup.sh up" in result.stderr

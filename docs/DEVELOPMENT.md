@@ -10,7 +10,7 @@
 | Herramienta | Versión / condición | Para qué |
 |---|---|---|
 | Python | ≥ 3.14 (`pyproject.toml` → `requires-python = ">=3.14"`, `target-version = "py314"`) | Todo el producto |
-| venv | `.venv` en la raíz, creado por `python -m venv .venv` o por `linux-launcher.sh` | Aísla dependencias; `make` lo espera en `.venv/bin` |
+| venv | `.venv` en la raíz, creado por `python -m venv .venv` o por `scripts/linux-launcher.sh` | Aísla dependencias; `make` lo espera en `.venv/bin` |
 | Node + npm | Sólo para **construir** el SPA y para las suites del cliente; nunca en ejecución ordinaria | `frontend/` |
 | Chromium (Playwright) | `npx playwright install --with-deps chromium` | Arnés E2E |
 | nftables / Zeek / tcpdump / ip | Opcionales; el launcher los comprueba y avisa con instrucciones | Laboratorio |
@@ -23,7 +23,8 @@ Node no participa en el arranque: `frontend/dist` se sirve ya compilado.
 |---|---|
 | `make install-dev` | `pip install -r requirements-dev.txt` + `pip install -e .` (con `.venv/bin/python`) |
 | `make install` | Sólo el paquete en modo editable (sin dependencias de desarrollo) |
-| `bash linux-launcher.sh` (= `make up`) | Crea `.venv`, instala lo que falte, siembra la demo y arranca; opciones `--port N`, `--no-demo`, `--force-demo` |
+| `sudo ./linux-aigate.sh up --user NOMBRE` | Ciclo de vida completo del producto (incluye helper y laboratorio); `docs/OPERATIONS.md` |
+| `bash scripts/linux-launcher.sh` (= `make up`) | Crea `.venv`, instala lo que falte, siembra la demo y arranca; opciones `--port N`, `--no-demo`, `--force-demo`, `--prepare` |
 | `cd frontend && npm ci` | Dependencias del cliente (reproducibles; es lo que usa CI) |
 
 ## 3. Calidad y pruebas

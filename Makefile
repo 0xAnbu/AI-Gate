@@ -36,7 +36,7 @@ train:
 # Instalación y arranque en un comando: .venv, datos públicos de demo y consola.
 # Sin sudo y sin reglas de red; toda la lógica vive en el script publicado.
 up:
-	bash linux-launcher.sh $(UP_ARGS)
+	bash scripts/linux-launcher.sh $(UP_ARGS)
 
 # Consola única (API + SPA compilada, mismo origen y puerto) en 127.0.0.1:8501, como usuario
 # ordinario (sin helper, modelo ni corpus: MONITOR/SIMULATE). El artefacto tiene que estar

@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Instalación y arranque en un comando: consola única de AIGate, como usuario ordinario.
 #
-#   bash linux-launcher.sh [--port N] [--no-demo] [--force-demo]
+#   bash scripts/linux-launcher.sh [--port N] [--no-demo] [--force-demo] [--prepare]
+#
+# `--prepare` es el modo interno que usa `linux-aigate.sh` (el punto de entrada administrativo):
+# hace todo lo anterior y termina sin arrancar el servidor, para que el orquestador instale el
+# helper, prepare el laboratorio y solo entonces levante la consola en segundo plano.
 #
 # Hace solo lo que falta, en este orden:
 #   1. detecta distribución y kernel, y busca un Python >= 3.14 (pyproject.toml);
@@ -36,7 +40,8 @@
 # de este checkout ya responde en el puerto, no arranca una segunda instancia.
 set -euo pipefail
 
-REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# El script vive en scripts/: la raíz del checkout es su directorio padre.
+REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO
 readonly VENV="$REPO/.venv"
 readonly PY="$VENV/bin/python"
@@ -53,6 +58,7 @@ readonly BUNDLE_STALE=5
 PORT=8501
 NO_DEMO=0
 FORCE_DEMO=0
+PREPARE_ONLY=0
 
 die() { printf 'linux-launcher: %s\n' "$*" >&2; exit 1; }
 log() { printf 'linux-launcher: %s\n' "$*"; }
@@ -64,17 +70,18 @@ Instalación y arranque en un comando: .venv, datos públicos de demo y consola 
 usuario ordinario y sin reglas de red.
 
 Uso:
-  bash linux-launcher.sh [--port N] [--no-demo] [--force-demo]
+  bash scripts/linux-launcher.sh [--port N] [--no-demo] [--force-demo]
 
 Opciones:
   --port N        puerto de la consola en 127.0.0.1 (1024-65535, por defecto 8501)
   --no-demo       solo consola: no prepara los datos públicos de demo
   --force-demo    regenera la captura pública de demo (pasa --force a demo_walkthrough.py)
+  --prepare       prepara y termina sin arrancar la consola (uso interno de linux-aigate.sh)
   -h, --help      esta ayuda
 
 Ejemplos:
-  bash linux-launcher.sh                  # instalación + demo + consola
-  bash linux-launcher.sh --port 8502      # si 8501 está ocupado
+  bash scripts/linux-launcher.sh                  # instalación + demo + consola
+  bash scripts/linux-launcher.sh --port 8502      # si 8501 está ocupado
 EOF
 }
 
@@ -218,7 +225,7 @@ check_system_tools() {
        $(system_hint)
        Zeek 9.x procede del repositorio oficial de Zeek, no del paquete de Kali
        (docs/DECISIONS.md). Si solo quieres abrir la consola sin demo:
-       bash linux-launcher.sh --no-demo"
+       bash scripts/linux-launcher.sh --no-demo"
     fi
 }
 
@@ -247,7 +254,7 @@ prepare_demo() {
     fi
     [[ -f $DEMO_SCRIPT ]] || die "no encuentro scripts/demo_walkthrough.py en esta revisión: la
        demo de extremo a extremo aún no está disponible aquí. Para abrir solo la consola:
-       bash linux-launcher.sh --no-demo"
+       bash scripts/linux-launcher.sh --no-demo"
     local args=(prepare)
     if ((FORCE_DEMO)); then args+=(--force); fi
     log "preparando datos públicos de demo en var/demo/ (scripts/demo_walkthrough.py ${args[*]})"
@@ -317,7 +324,7 @@ check_port() {
         if command -v curl >/dev/null 2>&1 &&
             curl -sS -m 2 -o /dev/null "http://127.0.0.1:$PORT$HEALTH_PATH" 2>/dev/null; then
             die "el puerto $PORT responde por HTTP pero no puedo identificar el proceso que
-       escucha. Elige otro puerto: bash linux-launcher.sh --port 8502"
+       escucha. Elige otro puerto: bash scripts/linux-launcher.sh --port 8502"
         fi
         return 0
     fi
@@ -331,7 +338,7 @@ check_port() {
     name="$(cat "/proc/$pid/comm" 2>/dev/null || printf 'desconocido')"
     die "el puerto $PORT ya está ocupado por el proceso $pid ($name).
        Opciones:
-         · otro puerto:  bash linux-launcher.sh --port 8502
+         · otro puerto:  bash scripts/linux-launcher.sh --port 8502
          · ver quién escucha:  ss -ltnp 'sport = :$PORT'"
 }
 
@@ -366,6 +373,10 @@ while (($#)); do
             FORCE_DEMO=1
             shift
             ;;
+        --prepare)
+            PREPARE_ONLY=1
+            shift
+            ;;
         -h | --help)
             usage
             exit 0
@@ -396,4 +407,8 @@ check_bundle
 check_system_tools
 init_stores
 prepare_demo
+if ((PREPARE_ONLY)); then
+    log "preparación completa: no arranco la consola (--prepare)"
+    exit 0
+fi
 start_console

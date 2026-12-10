@@ -140,7 +140,7 @@ Diseño y límites: `docs/PROCESS_IDENTITY.md` (D-062, D-063).
 `scripts/demo_walkthrough.py` (`prepare`/`clean`) captura tráfico local real en un namespace de usuario con
 veth y servidores propios, lo procesa con Zeek y reutiliza los contratos de manifiesto, inventario,
 features, eventos E6 y consola; procedencia `LAB_DEMO`, sin ML obligatorio y separada del corpus
-(`var/demo/`, ignorado por Git). `linux-launcher.sh` (`make up`) instala y arranca la
+(`var/demo/`, ignorado por Git). `scripts/linux-launcher.sh` (`make up`) instala y arranca la
 consola como usuario ordinario en loopback. `scripts/model_error_report.py` resume los errores del
 modelo por condición con denominadores. Documentos: `docs/DEMO.md`, `docs/VALIDATION.md` (D-064,
 D-065).
