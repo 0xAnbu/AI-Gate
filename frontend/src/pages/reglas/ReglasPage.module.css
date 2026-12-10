@@ -110,8 +110,9 @@
 }
 
 .block + .block {
-  margin-top: var(--spacing-md);
-  padding-top: var(--spacing-md);
+  /* El panel ya separa a sus hijos con su propio ritmo y la pestaña no puede crecer por encima
+   * del viewport (el tutorial de Aplicación mide el panel entero): la separación es la línea, sin
+   * sumar margen ni relleno. */
   border-top: 1px solid var(--color-line);
 }
 

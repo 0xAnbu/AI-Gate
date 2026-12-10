@@ -47,13 +47,18 @@ const VIEWPORT = { width: 1440, height: 900 };
 const NARROW = { width: 1280, height: 720 };
 const DOUBLE = ['frontend/e2e/support/double_api.py'];
 
-/** Los trece anclajes que T10 publica, con la pestaña donde existen. */
+/**
+ * Los doce anclajes de T10 que la pestaña publica siempre, con la pestaña donde existen.
+ *
+ * El reconocimiento de retirada total (`apply-ack-remove`) no está en la lista: solo existe
+ * mientras hay una confirmación preparada que retira todas las reglas, así que se comprueba
+ * aparte, en el estado que lo crea (`acknowledgement` más abajo).
+ */
 const ANCHORS = [
   ['apply-status-panel', 'Aplicación'],
   ['apply-status-button', 'Aplicación'],
   ['apply-pending-ops', 'Aplicación'],
   ['apply-confirm', 'Aplicación'],
-  ['apply-ack-remove', 'Aplicación'],
   ['apply-rebind', 'Aplicación'],
   ['history-compare-from', 'Historial'],
   ['history-compare-to', 'Historial'],
@@ -444,12 +449,28 @@ async function main() {
     );
 
     // --- anclajes de T10 -------------------------------------------------------------------
-    const anclajes = scenario('anclajes', 'Los trece anclajes de T10 existen una sola vez');
+    const anclajes = scenario(
+      'anclajes',
+      'Los doce anclajes permanentes de T10 existen una sola vez',
+    );
     for (const [anchor, tab] of ANCHORS) {
       await openTab(page, base, tab);
       const found = await count(page, `[data-tour-id="${anchor}"]`);
       anclajes.ok(anchor, found === 1, `${found} elementos en la pestaña ${tab}`);
     }
+
+    /*
+     * El reconocimiento de retirada total es estado, no adorno: solo existe mientras hay una
+     * confirmación preparada que retira todas las reglas. Sin ninguna preparada —como en este
+     * punto del recorrido— la consola no ofrece el control, y eso es lo que se comprueba.
+     */
+    await openTab(page, base, 'Aplicación');
+    const ack = await count(page, '[data-tour-id="apply-ack-remove"]');
+    anclajes.ok(
+      'sin confirmación preparada no se ofrece el reconocimiento de retirada total',
+      ack === 0,
+      `${ack} elementos`,
+    );
 
     // --- controles negativos ---------------------------------------------------------------
     if (args.negative === 'invented-success') {

@@ -163,7 +163,6 @@ export function ApplyTab({
             <EmptyState title="No hay revisiones guardadas: guarda el borrador antes de aplicar." />
           ) : (
             <div className={styles.block}>
-              <SectionTitle>Revisión a aplicar</SectionTitle>
               <div className={styles.row}>
                 <Select
                   label="Revisión guardada a aplicar"
@@ -193,7 +192,6 @@ export function ApplyTab({
             </div>
           )}
           <div className={styles.block}>
-            <SectionTitle>Operaciones sobre el namespace</SectionTitle>
             <div className={styles.rowNamespace}>
               <Button
                 icon="undo"
@@ -296,7 +294,6 @@ export function ApplyTab({
             </Button>
           </div>
           <div className={styles.block}>
-            <SectionTitle>Efecto de cada operación</SectionTitle>
             <DataTable
               label="Operaciones y su efecto"
               columns={['Operación', 'Efecto']}

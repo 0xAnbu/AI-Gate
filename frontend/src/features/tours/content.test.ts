@@ -62,9 +62,13 @@ describe('inventario del baseline', () => {
     // selector «hasta» y el botón de restauración. Los explica el paso de su bloque —`h-restore`
     // los cubre y ancla el selector desde el que se llega a ellos—, y nombrarlos aquí mantiene el
     // fallo ante un anclaje huérfano nuevo.
+    // `ack-rm` es el reconocimiento de retirada total: solo existe mientras hay una confirmación
+    // preparada que retira todas las reglas, y prepararla es una acción privilegiada que el motor
+    // de tutoriales no puede ejecutar. Su paso (`a-ack`) explica el caso y ancla el botón que la
+    // marca habilita (`apply-confirm`).
     expect(
       anchored.filter((target) => !used.has(target.anchor)).map((target) => target.id),
-    ).toEqual(['brand', 'sidebar-lab', 'rs-confirm', 'compare-new', 'restore-open']);
+    ).toEqual(['brand', 'sidebar-lab', 'rs-confirm', 'ack-rm', 'compare-new', 'restore-open']);
     // Un objetivo pendiente tiene ticket, y el anclaje que pide no existe todavía (si existiera,
     // el paso podría publicarse hoy en vez de esperar).
     for (const target of pending) {

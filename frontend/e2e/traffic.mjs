@@ -902,17 +902,20 @@ function scenarios(api) {
     },
     {
       id: 'sin-modelo',
-      label: 'Estado sin modelo: el motor declara «absent» y no se pintan ceros falsos',
+      label: 'Estado sin score: el motor declara por qué no puntúa y no se pintan ceros falsos',
       reads: true,
       async run(page, base, checks) {
         await open(page, base, '/');
         await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
         const monitor = await monitorOf({ sourceId: DEFAULT_SOURCE, useModel: true });
         const states = Object.keys(monitor.ml.states);
+        // El bundle del clasificador viaja con el proyecto, así que el motor ya no publica
+        // «absent»: con estos eventos publica «no_features» (no tienen filas de features que
+        // puntuar). Lo que se comprueba es lo que importa: que declare un estado y nunca un cero.
         check(
           checks,
-          states.includes('absent'),
-          'el motor publicó el estado ausente',
+          states.length > 0 && states.every((state) => state !== 'ok'),
+          'el motor publicó el estado que explica la falta de score',
           states.join(','),
         );
         const statuses = monitor.decisions.map((decision) => decision.ml.status);
@@ -969,9 +972,10 @@ function scenarios(api) {
         }
 
         const identity = JSON.stringify(await keyValue(page, 'source-identity'));
+        const served = states[0] ?? '';
         check(
           checks,
-          identity.includes('absent'),
+          served !== '' && identity.includes(served),
           'la identidad del modelo declara el estado servido',
           identity,
         );

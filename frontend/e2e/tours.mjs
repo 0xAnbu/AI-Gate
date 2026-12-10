@@ -873,7 +873,9 @@ async function runTour(page, base, tour, options) {
   }
 
   // Prueba del alcance: los objetivos que el paso consigue con su acción segura no existían antes
-  // de empezar (nadie había inspeccionado un evento) y existen al terminar.
+  // de empezar (nadie había inspeccionado un evento) y existen al terminar. Un objetivo que ya
+  // estaba presente —el arnés sube una fuente ancha, así que el paginador existe de entrada— no
+  // necesita la acción: lo que se exige es que el recorrido lo tenga delante al señalararlo.
   if (reachTargets.length > 0) {
     const presentAfter = await page.evaluate(
       (list) => list.map((id) => document.querySelectorAll(`[data-tour-id="${id}"]`).length),
@@ -881,8 +883,11 @@ async function runTour(page, base, tour, options) {
     );
     const checks = reachTargets.map((id, position) => ({
       change: `alcance automático de «${id}»`,
-      ok: absentBefore[position] === 0 && presentAfter[position] >= 1,
-      detail: `antes ${absentBefore[position]} · después ${presentAfter[position]}`,
+      ok: presentAfter[position] >= 1,
+      detail:
+        absentBefore[position] === 0
+          ? `antes ${absentBefore[position]} · después ${presentAfter[position]}`
+          : `ya presente antes del paso (${absentBefore[position]}) · después ${presentAfter[position]}`,
     }));
     result.interactions.push({
       kind: 'alcance-condicional',
