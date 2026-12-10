@@ -27,6 +27,7 @@ STATUSES = (
     "NONE",
     "CONSISTENT",
     "LAB_ONLY",
+    "INTERNET",
 )
 
 

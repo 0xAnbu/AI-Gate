@@ -54,8 +54,9 @@ antepone el marcador: no se modifica ni se copia su configuración, y la marca s
 prompt aunque el tema la redefina. En shells sin ese mecanismo el marcador queda en las líneas de
 cabecera y se avisa.
 
-Dentro no hay privilegios ni capacidades: `ping` y los sockets raw fallan por diseño (`Operation not
-permitted`), y no hay DNS ni egreso — ver §9.
+Dentro no hay privilegios ni capacidades, y no hacen falta: `ping` funciona porque el namespace
+habilita ICMP para el gid del agente (`net.ipv4.ping_group_range`) y hay DNS y egreso (D-085). Los
+sockets raw (`tcpdump`, `nmap -sS`) siguen sin estar disponibles — ver §9.
 
 ### Códigos de salida
 
@@ -323,16 +324,24 @@ esté aplicada. Para eso están `verify` (regla instalada, bloqueo y contadores 
 
 ## 9. Conectividad del namespace
 
-El laboratorio E7 **no tiene NAT ni forwarding** (D-051). Dentro del namespace solo hay `lo` y
-`veth-n-e7` (10.203.7.2/30); el host tiene `veth-h-e7` (10.203.7.1/30) y sirve el fixture en 18080 y
-18443. Consecuencia directa: los procesos del perímetro **no tienen egreso a Internet ni resolución DNS**
-(dentro del namespace solo hay `lo` y el enlace al host, sin `resolv.conf` propio), así que
-`curl https://accounts.google.com` falla con `Could not resolve host` y ejecutar un cliente de IA
-dentro de `shell` **no demuestra** que pueda hablar con su proveedor. Tampoco hay capacidades: la
-terminal corre como el usuario ordinario y sin privilegios heredados, así que `ping` responde
-`Operation not permitted` (sockets raw). Un cliente real exige una decisión de egreso explícita que
-reabra la acreditación (`docs/VALIDATION.md` §6). `status` informa `LAB_ONLY` y, si apareciera una
-ruta por defecto, `WARNING`.
+El laboratorio tiene **salida a Internet** (D-085). Dentro del namespace hay `lo`, `veth-n-e7`
+(10.203.7.2/30), ruta por defecto por `10.203.7.1`, `resolv.conf` propio e ICMP sin privilegios para
+el gid del agente; en el host, `veth-h-e7` (10.203.7.1/30), `ip_forward=1` y la tabla propia
+`inet aigate_e7` (NAT en `postrouting` para `10.203.7.2`, y `forward` que rechaza destinos privados).
+
+| Qué | Cómo queda |
+|---|---|
+| DNS | `1.1.1.1`/`9.9.9.9` de reserva, o los resolutores del host que no sean loopback; el namespace no comparte `/etc/resolv.conf` del host |
+| `ping` | Funciona como el usuario del agente, sin privilegios: `net.ipv4.ping_group_range` del namespace cubre su gid |
+| `curl`/`pip`/clientes de IA | Salen a Internet con NAT; un cliente real **ya puede** intentar hablar con su proveedor |
+| LAN del host y servicios internos | **No** se reenvían: 10/8, 172.16/12, 192.168/16, 127/8 y 169.254/16 se rechazan en `forward` |
+| Sockets raw (`tcpdump`, `nmap -sS`) | No: el agente no recibe capacidades. Se usan desde el host, no dentro del perímetro |
+| Filtrado | El tráfico nuevo que sale por `veth-n-e7` (Internet incluido) cruza `inet aigate_policy`: se bloquea lo que dice la política, no «todo» |
+
+`status`, `shell` y `verify` informan el estado real del egreso (`INTERNET`, o `WARNING` con la
+pieza que falta: ruta, forwarding, NAT o DNS). `down` revierte tabla, `ip_forward`,
+`/etc/netns/aigate-e7` y el estado host-side; el valor previo de `ip_forward` se guarda en
+`/run/aigate-e7/ip_forward.prev` y se restaura.
 
 ## 10. Limitaciones reales
 
@@ -341,6 +350,9 @@ ruta por defecto, `WARNING`.
   que él.
 - El perímetro es del **namespace**, no del proceso: cualquier proceso del namespace (agente,
   descendientes, o un `bash` de mantenimiento) queda sujeto al mismo filtro.
+- Con egreso (D-085), el agente **puede** alcanzar Internet: la única barrera es la política. Si no
+  hay regla que bloquee un destino, ese destino es alcanzable. La LAN del host queda fuera de
+  alcance por la regla de `forward`, no por aislamiento del namespace.
 - cgroups v2 da **identidad** del grupo de procesos; no atribuye conexiones ni permite reglas por
   proceso (D-063).
 - El helper verifica **reglas**, no conexiones (`connection_verified` siempre `false`): «bloqueo

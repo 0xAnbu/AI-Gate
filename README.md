@@ -202,7 +202,7 @@ historiales, evidencias, datos y modelos.
 | `up --user NOMBRE` | Valida el sistema y la cuenta, instala o reutiliza la copia protegida y el checkout, sincroniza ambos en la misma revisión, prepara el entorno Python, compila el artefacto si no está vigente, instala y comprueba el helper, crea o reutiliza el laboratorio, arranca la API y la consola en segundo plano y comprueba su salud. Solo hace lo que falta |
 | `down` | Corta la consola, retira la tabla propia del helper, desmonta el laboratorio, retira el helper y su regla de sudoers con el instalador existente, limpia lo volátil y verifica que no queda nada operativo. Idempotente; si hay una operación de enforcement sin resolver, aborta y explica |
 | `update` | Actualiza desde `origin/main` de forma transaccional (staging, validación, autorización administrativa en la misma invocación, activación, verificación y vuelta atrás). No acepta ramas, commits, tags ni URLs |
-| `shell` | Terminal interactiva dentro del namespace `aigate-e7` con la identidad del usuario: entra en el namespace *antes* de abandonar los privilegios, carga su shell con su `HOME`, su `PATH` y sus aliases, marca el prompt con `(aigate-e7)` sin tocar tu configuración y no implementa integraciones por programa. Sin NAT ni DNS: `LAB_ONLY` |
+| `shell` | Terminal interactiva dentro del namespace `aigate-e7` con la identidad del usuario: entra en el namespace *antes* de abandonar los privilegios, carga su shell con su `HOME`, su `PATH` y sus aliases, marca el prompt con `(aigate-e7)` sin tocar tu configuración y no implementa integraciones por programa. Con egreso: DNS, `ping` y clientes de IA funcionan |
 | `status` | Diagnóstico de 19 componentes con evidencia observada, solo lectura |
 | `verify` | Verificación funcional de los seis flujos del laboratorio contra la política efectiva, sin aplicar, restaurar ni eliminar nada |
 
@@ -218,9 +218,12 @@ root, sin enlaces ni permisos de escritura para terceros) antes de ejecutarse. A
 ejecuta **solo** la copia protegida de `/opt/aigate/releases/<revisión>`, aunque el comando se teclee
 desde el checkout.
 
-**Conectividad.** El laboratorio E7 no tiene NAT ni forwarding (D-051): dentro del perímetro solo se
-alcanza el fixture del host en `10.203.7.1`. Ejecutar un cliente de IA dentro de `shell` no demuestra
-que pueda hablar con su proveedor; `status` lo informa como `LAB_ONLY`.
+**Conectividad.** El laboratorio tiene **salida a Internet** (D-085): ruta por defecto, DNS propio del
+namespace, `ping` sin privilegios e NAT acotado en el host (`inet aigate_e7`). El tráfico nuevo que
+sale por `veth-n-e7` —Internet incluido— cruza el filtro, así que lo que se bloquea es lo que dice la
+política. No se reenvía a direcciones privadas: el agente sale a Internet, no a la LAN del host. Los
+sockets raw (`tcpdump`, `nmap -sS`) siguen sin estar disponibles dentro. `status` informa el estado
+real del egreso (`INTERNET`, o `WARNING` con la pieza que falte).
 
 ### Desarrollo: la consola sin privilegios
 
@@ -479,7 +482,8 @@ Histórico y referencia:
 - Un PCAP analizado offline no permite bloquear retroactivamente una conexión ya terminada. La demostración de bloqueo requiere repetir una conexión equivalente en el laboratorio.
 - El modo `APPLY` solo debe operar en un namespace de laboratorio autorizado, nunca sobre las reglas globales del host.
 - El clasificador ML puntúa flujos ya terminados de este laboratorio: confunde a menudo clientes de IA en reposo con agentes trabajando y pierde recall ante proveedores no vistos. Su score no es una probabilidad calibrada ni identifica al proceso; ver `docs/MODEL_CARD.md` y el análisis por condición de `docs/VALIDATION.md` §5.
-- La demo pública es **laboratorio**: captura real de un servicio local, no tráfico de un agente LLM. La validación con un cliente de IA real dentro del perímetro sigue pendiente de una decisión de egreso (`docs/VALIDATION.md` §6).
+- La demo pública es **laboratorio**: captura real de un servicio local, no tráfico de un agente LLM. El perímetro ya tiene egreso (D-085), así que probar un cliente de IA real es posible; su validación sigue pendiente de medirse (`docs/VALIDATION.md` §6).
+- Con egreso, un agente alcanza cualquier destino para el que no haya regla: la política es la única barrera. La LAN del host queda fuera por la regla de `forward` del laboratorio, no por aislamiento.
 - La portabilidad a Windows está implementada y su suite pasa en el runner de Windows del CI, pero **no está acreditada funcionalmente**: instalar filtros WFP, crear Job Objects, servir el Named Pipe, capturar con Pktmon/ETW y los scripts de instalación se escribieron desde Linux y allí solo se ejercitan con dobles. Ver `docs/WINDOWS_HANDOFF.md`.
 - cgroups v2 identifica el grupo de procesos; **no** atribuye conexiones individuales a un proceso ni permite reglas nftables por proceso.
 

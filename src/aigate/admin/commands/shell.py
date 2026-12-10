@@ -73,11 +73,16 @@ def run(context: ctx.Context, options) -> int:
     _check_binding(reporter, instance, identity)
     reporter.ok("Perímetro", f"{paths.NETNS} {proc.display_netns(identity)}")
     reporter.ok("Usuario", f"{instance.authorized_user} (sin privilegios administrativos)")
-    reporter.ok("Privilegios", "sin root ni capacidades: ping y sockets raw no están disponibles")
+    egress = lab.egress()
+    reporter.ok("Conectividad", f"{egress.state}: {egress.detail}")
+    works, icmp = lab.icmp_probe(instance)
+    if works:
+        reporter.ok("ICMP", icmp)
+    else:
+        reporter.warn("ICMP", icmp)
     reporter.ok(
-        "Conectividad",
-        "LAB_ONLY: sin NAT, sin DNS y sin egreso (D-051); "
-        "un cliente de IA no alcanzará su proveedor",
+        "Privilegios",
+        "sin root ni capacidades; los sockets raw (tcpdump, nmap -sS) siguen sin estar disponibles",
     )
     reporter.ok("Consola", console.url)
 

@@ -190,6 +190,22 @@ def _verify_absent(reporter) -> None:
         reporter.fail("Interfaces", f"{paths.VETH_HOST} sigue en el host")
     else:
         reporter.ok("Interfaces", "sin interfaces propias")
+    table = subprocess.run(
+        ["nft", "list", "table", "inet", paths.EGRESS_TABLE],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+        stdin=subprocess.DEVNULL,
+    )
+    if table.returncode == 0:
+        reporter.fail("Egreso", f"la tabla inet {paths.EGRESS_TABLE} sigue en el host")
+    else:
+        reporter.ok("Egreso", "sin tabla de NAT propia en el host")
+    if (paths.NETNS_CONF / paths.NETNS).exists():
+        reporter.fail("DNS", f"{paths.NETNS_CONF / paths.NETNS} sigue existiendo")
+    else:
+        reporter.ok("DNS", "sin configuración de resolv.conf del namespace")
     listeners = proc.subscriber_pids(paths.CONSOLE_PORT)
     if listeners:
         reporter.warn(

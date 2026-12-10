@@ -232,6 +232,11 @@ def _report_lab(reporter, uid: int, *, created: bool) -> None:
         if created
         else f"{paths.NETNS} {identity} ({len(current.members)} procesos, reutilizado)",
     )
+    egress = lab.egress()
+    if egress.state == "INTERNET":
+        reporter.ok("Egreso", f"{egress.state}: {egress.detail}")
+    else:
+        reporter.warn("Egreso", f"{egress.state}: {egress.detail}")
     info = lab.agent_info(uid)
     if lab.agent_alive(info) and lab.membership_matches(uid, info):
         reporter.ok("Laboratorio", f"fixture del agente pid {info['pid']} dentro de {identity}")

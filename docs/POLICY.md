@@ -341,7 +341,7 @@ y fijado. El helper delimita la autoridad de red; no reevalúa toda la semántic
 | `helper.py` (`Enforcer`, `main`, `HELPER_VERSION`) | root (stdlib) | Valida cliente y petición, serializa por agente, vincula el namespace, reconcilia, aplica, verifica y registra |
 | `demo.py` | usuario | Recorrido del laboratorio de red completo sobre la fachada (lo usan `scripts/lab_demo.py` y el laboratorio sin sudo) |
 | `scripts/enforcer_install.sh` | root desde clon revisado y protegido | Copia de root, configuración, sudoers sin argumentos, huellas y `enforcer.version`; `check` compara la instalada con la revisada y prueba la regla como la cuenta autorizada. Véase D-047 en `docs/HANDOFF.md`. |
-| `scripts/lab_setup.sh` | root desde el mismo clon | Namespace `aigate-e7`, veth local, tabla testigo `inet lab_foreign` y fixture ejecutado como usuario ordinario (`--user`). Root no escribe en `/run/user/<uid>`. |
+| `scripts/lab_setup.sh` | root desde el mismo clon | Namespace `aigate-e7`, veth local, tabla testigo `inet lab_foreign`, egreso acotado (ruta por defecto, DNS del namespace, ICMP sin privilegios, NAT propio `inet aigate_e7` y `ip_forward`, D-085) y fixture ejecutado como usuario ordinario (`--user`). Root no escribe en `/run/user/<uid>`; `down` revierte también el egreso y el valor previo de `ip_forward`. |
 
 ### 10.2. Protocolo (una petición JSON por stdin, una respuesta por stdout)
 

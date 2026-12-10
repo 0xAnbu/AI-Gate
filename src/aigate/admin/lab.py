@@ -120,6 +120,97 @@ def agent_alive(info: dict[str, Any] | None) -> bool:
     return proc.alive(pid, expected)
 
 
+@dataclass(frozen=True)
+class Egress:
+    """Alcance real de la salida del perímetro (D-085)."""
+
+    default_route: bool
+    forwarding: bool
+    nat: bool
+    dns: tuple[str, ...]
+    ping_group_range: str
+
+    @property
+    def state(self) -> str:
+        return egress_state(self.default_route, self.forwarding, self.nat, bool(self.dns))[0]
+
+    @property
+    def detail(self) -> str:
+        return egress_state(self.default_route, self.forwarding, self.nat, bool(self.dns))[1]
+
+
+def egress_state(default_route: bool, forwarding: bool, nat: bool, dns: bool) -> tuple[str, str]:
+    """Estado del egreso a partir de sus cuatro piezas, sin tocar el kernel (testeable).
+
+    ``INTERNET`` solo si están las cuatro: ruta, forwarding, NAT y DNS. Con la ruta pero sin
+    alguna pieza el diagnóstico es ``WARNING`` (hay perímetro, pero no sale nada); sin ruta,
+    ``LAB_ONLY``.
+    """
+    if not default_route:
+        return "LAB_ONLY", "solo el enlace local al host (sin ruta por defecto)"
+    missing = [
+        name
+        for name, present in (("forwarding", forwarding), ("NAT", nat), ("DNS", dns))
+        if not present
+    ]
+    if missing:
+        return "WARNING", "ruta por defecto sin " + ", ".join(missing) + ": el tráfico no sale"
+    return "INTERNET", f"salida a Internet con NAT y DNS (inet {paths.EGRESS_TABLE})"
+
+
+def egress() -> Egress:
+    """Foto del egreso: ruta del namespace, forwarding y NAT del host, DNS e ICMP."""
+    route = _run(["ip", "netns", "exec", paths.NETNS, "ip", "route"])
+    default_route = route.returncode == 0 and any(
+        line.startswith("default") for line in route.stdout.splitlines()
+    )
+    try:
+        forwarding = Path("/proc/sys/net/ipv4/ip_forward").read_text().strip() == "1"
+    except OSError:
+        forwarding = False
+    table = _run(["nft", "list", "table", "inet", paths.EGRESS_TABLE])
+    nat = table.returncode == 0 and paths.EGRESS_MARK in table.stdout
+    dns = _nameservers()
+    ping = _run(["ip", "netns", "exec", paths.NETNS, "sysctl", "-n", "net.ipv4.ping_group_range"])
+    return Egress(
+        default_route=default_route,
+        forwarding=forwarding,
+        nat=nat,
+        dns=dns,
+        ping_group_range=(ping.stdout.strip() if ping.returncode == 0 else ""),
+    )
+
+
+def _nameservers() -> tuple[str, ...]:
+    path = paths.NETNS_CONF / paths.NETNS / "resolv.conf"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ()
+    return tuple(
+        line.split()[1]
+        for line in lines
+        if line.startswith("nameserver ") and len(line.split()) > 1
+    )
+
+
+def icmp_probe(instance: Instance) -> tuple[bool, str]:
+    """¿Puede el usuario del agente hacer ping sin privilegios? Sonda real, corta y local."""
+    import shutil
+
+    ping = shutil.which("ping")
+    if ping is None:
+        return False, "no hay 'ping' en el sistema"
+    argv = ["ip", "netns", "exec", paths.NETNS]
+    argv += proc.drop_privileges(instance.authorized_uid, _gid(instance.authorized_user))
+    argv += [ping, "-c", "1", "-W", "1", paths.LAB_HOST_IP]
+    result = _run(argv, timeout=10)
+    if result.returncode == 0:
+        return True, "ICMP sin privilegios (ping_group_range del namespace)"
+    detail = ((result.stderr or "") + (result.stdout or "")).strip().splitlines()
+    return False, (detail[-1] if detail else "ping falló")
+
+
 def membership_matches(uid: int, info: dict[str, Any] | None) -> bool:
     """¿El proceso del fixture está realmente en el namespace del laboratorio?"""
     identity = proc.netns_identity(paths.NETNS)
