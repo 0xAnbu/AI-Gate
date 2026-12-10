@@ -17,7 +17,7 @@
  *     la lista blanca) hace fallar el arnés, igual que un cero falso donde toca un estado;
  *  4. guarda una captura por escenario en `<evidencia>/<escenario>.png` y escribe
  *     `traffic-report.json` / `traffic-report.md`; sale con 1 si algo falla;
- *  5. con `--negative` ejecuta un **control negativo** (ocultar el estado «sin modelo» o provocar
+ *  5. con `--negative` ejecuta un **control negativo** (falsificar una puntuación o provocar
  *     una mutación dentro de un escenario de lectura) y tiene que salir con 1.
  */
 
@@ -61,7 +61,7 @@ const COLUMNS = [
   'Agente / ámbito',
   'Nombre observado',
   'Categoría',
-  'Score ML',
+  'Prob. IA (ML)',
   'Dirección',
   'Revisión',
 ];
@@ -319,9 +319,17 @@ function endpointCell(host, port) {
   return port === null || port === undefined ? host : `${host}:${port}`;
 }
 
-function scoreCell(ml) {
-  if (ml.status !== 'ok' || ml.score === null) return ml.status;
-  return ml.score.toFixed(3);
+/** Celda «Prob. IA (ML)» tal como la pinta la consola (`presentation/traffic.mlProbability`). */
+function probabilityCell(row) {
+  const probability = row.ml_probability ?? {};
+  if (
+    probability.state !== 'ok' ||
+    probability.probability === null ||
+    probability.probability === undefined
+  ) {
+    return 'N/D';
+  }
+  return probability.probability.toFixed(2);
 }
 
 function revisionCell(revision) {
@@ -332,7 +340,7 @@ function revisionCell(revision) {
 
 /** Una fila de la tabla tal como la compone el baseline (`traffic._row`). */
 function expectedRow(decision) {
-  const { flow, observed, scope, ml } = decision;
+  const { flow, observed, scope } = decision;
   return [
     when(decision.ts),
     endpointCell(flow.orig_h, flow.orig_p),
@@ -348,7 +356,7 @@ function expectedRow(decision) {
     // que escribe «sin dato»; «sin evidencia» es el valor filtrable de la faceta de categoría,
     // que es otra superficie (`services.facets`).
     absent(observed.category, 'sin dato'),
-    scoreCell(ml),
+    probabilityCell(decision),
     absent(flow.direction, 'sin dato'),
     revisionCell(decision.revision),
   ];
@@ -367,14 +375,13 @@ function scenarios(api) {
       source_id: selection.sourceId,
       ref: selection.ref ?? 'head',
       manifest_agent: selection.manifestAgent ?? true,
-      use_model: selection.useModel ?? false,
     });
 
   const evidenceOf = (selection, eventId) =>
     api.get(
       `/traffic/evidence?source_id=${encodeURIComponent(selection.sourceId)}` +
         `&ref=${encodeURIComponent(selection.ref ?? 'head')}` +
-        `&manifest_agent=true&use_model=${selection.useModel === true}` +
+        '&manifest_agent=true' +
         `&event_id=${encodeURIComponent(eventId)}`,
     );
 
@@ -663,11 +670,11 @@ function scenarios(api) {
         check(
           checks,
           summaryText.includes(
-            Object.entries(monitor.ml.states)
+            Object.entries(monitor.ml_probability.states)
               .map(([state, amount]) => `${state}: ${amount}`)
               .join(', '),
           ),
-          'el estado ML del resumen es el publicado',
+          'el estado de la puntuación en el resumen es el publicado',
         );
 
         const actions = await rowsByLabel(page, 'Decisiones');
@@ -901,111 +908,98 @@ function scenarios(api) {
       },
     },
     {
-      id: 'sin-modelo',
-      label: 'Estado sin score: el motor declara por qué no puntúa y no se pintan ceros falsos',
+      id: 'sin-puntuacion',
+      label: 'Sin puntuación: la columna declara N/D con su motivo y no se pintan ceros falsos',
       reads: true,
       async run(page, base, checks) {
         await open(page, base, '/');
         await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
-        const monitor = await monitorOf({ sourceId: DEFAULT_SOURCE, useModel: true });
-        const states = Object.keys(monitor.ml.states);
-        // El bundle del clasificador viaja con el proyecto, así que el motor ya no publica
-        // «absent»: con estos eventos publica «no_features» (no tienen filas de features que
-        // puntuar). Lo que se comprueba es lo que importa: que declare un estado y nunca un cero.
+        // Los fixtures no traen features del artefacto, así que no hay nada que puntuar: el
+        // servidor publica el motivo y la consola pinta `N/D`, nunca un cero.
+        const monitor = await monitorOf({ sourceId: DEFAULT_SOURCE });
+        const states = Object.keys(monitor.ml_probability.states);
         check(
           checks,
           states.length > 0 && states.every((state) => state !== 'ok'),
-          'el motor publicó el estado que explica la falta de score',
+          'el servidor publicó el estado que explica la falta de puntuación',
           states.join(','),
         );
-        const statuses = monitor.decisions.map((decision) => decision.ml.status);
-
-        await page.click('[data-testid="use-model"]');
-        await page.waitForFunction(
-          () =>
-            document.querySelector('[data-testid="use-model"]')?.getAttribute('aria-checked') ===
-            'true',
-          null,
-          { timeout: 15000 },
+        const cells = monitor.decisions.map((decision) => probabilityCell(decision));
+        check(
+          checks,
+          cells.every((text) => text === 'N/D'),
+          'todas las filas se declaran sin puntuación',
+          cells.join(','),
         );
-        // La columna se espera a que declare el estado servido: no se mide el resultado anterior.
         await page.waitForFunction(
           (expected) => {
-            const cells = Array.from(
+            const painted = Array.from(
               document.querySelectorAll('[data-testid="events-table"] tbody tr td:nth-child(10)'),
             ).map((cell) => (cell.textContent ?? '').trim());
             return (
-              cells.length === expected.length &&
-              cells.every((cell, index) => cell === expected[index])
+              painted.length === expected.length && painted.every((cell, i) => cell === expected[i])
             );
           },
-          statuses,
+          cells,
           { timeout: 30000 },
         );
-        // Control negativo (a): si el estado «sin modelo» desapareciera de la vista —aquí, con un
-        // cero falso en la columna del score— la comprobación siguiente tiene que detectarlo.
+        const reason = (monitor.ml_probability.reasons[0] ?? '').slice(0, 40);
+        const title = await page.evaluate(
+          (needle) =>
+            Array.from(
+              document.querySelectorAll('[data-testid="events-table"] tbody tr td:nth-child(10)'),
+            )
+              .map(
+                (cell) =>
+                  cell.getAttribute('title') ??
+                  cell.querySelector('[title]')?.getAttribute('title') ??
+                  '',
+              )
+              .some((text) => text.includes(needle)),
+          reason,
+        );
+        check(
+          checks,
+          reason !== '' && title,
+          'el motivo se explica en el tooltip de la celda',
+          title,
+        );
+        // Control negativo (a): un cero falso en la columna tiene que detectarse.
         if (negative === 'hide-no-model') {
           await page.evaluate(() => {
             for (const cell of document.querySelectorAll(
               '[data-testid="events-table"] tbody tr td:nth-child(10)',
             )) {
-              cell.textContent = '0.000';
+              cell.textContent = '0.00';
             }
           });
         }
-
         const table = await tableRows(page, 'events-table');
         for (const [index, decision] of monitor.decisions.entries()) {
           const painted = table.rows[index] ?? [];
           check(
             checks,
             sameRow(painted, expectedRow(decision)),
-            `fila ${index} con el modelo ausente igual a la del motor`,
+            `fila ${index} sin puntuación igual a la del motor`,
             JSON.stringify(painted),
           );
-          check(
-            checks,
-            painted[9] === decision.ml.status,
-            `la columna Score ML declara el estado «${decision.ml.status}», no un cero`,
-            painted[9],
-          );
         }
-
-        const identity = JSON.stringify(await keyValue(page, 'source-identity'));
         const served = states[0] ?? '';
+        const identity = JSON.stringify(await keyValue(page, 'source-identity'));
         check(
           checks,
           served !== '' && identity.includes(served),
           'la identidad del modelo declara el estado servido',
           identity,
         );
-        const reason = monitor.ml.reasons[0];
-        check(
-          checks,
-          (await page.locator(`text=${reason.slice(0, 40)}`).count()) > 0,
-          'el motivo del modelo se publica como aviso',
-        );
 
         await pickOption(page, 'detail-event', monitor.decisions[0].event_id);
         await page.waitForSelector('[data-testid="detail-ml"]', { timeout: 30000 });
         const ml = await keyValue(page, 'detail-ml');
-        const threshold = ml.find((row) => row.label === 'Clase / umbral');
-        check(
-          checks,
-          threshold?.value === 'sin dato',
-          'sin clase ni umbral la fila se declara «sin dato»',
-          JSON.stringify(threshold),
-        );
         check(
           checks,
           !/0 \/ 0\.000/.test(JSON.stringify(ml)),
           'no se pinta el cero falso «0 / 0.000»',
-          JSON.stringify(ml),
-        );
-        check(
-          checks,
-          !/\b0\.0000\b/.test(JSON.stringify(ml)),
-          'no se pinta una puntuación inventada',
           JSON.stringify(ml),
         );
         await page.evaluate(() =>

@@ -67,7 +67,7 @@ const COLUMNS = [
   'Agente / ámbito',
   'Nombre observado',
   'Categoría',
-  'Score ML',
+  'Prob. IA (ML)',
   'Dirección',
   'Revisión',
 ];
@@ -324,9 +324,17 @@ function endpointCell(host, port) {
   return port === null || port === undefined ? host : `${host}:${port}`;
 }
 
-function scoreCell(ml) {
-  if (ml.status !== 'ok' || ml.score === null) return ml.status;
-  return ml.score.toFixed(3);
+/** Celda «Prob. IA (ML)» tal como la pinta la consola (`presentation/traffic.mlProbability`). */
+function probabilityCell(row) {
+  const probability = row.ml_probability ?? {};
+  if (
+    probability.state !== 'ok' ||
+    probability.probability === null ||
+    probability.probability === undefined
+  ) {
+    return 'N/D';
+  }
+  return probability.probability.toFixed(2);
 }
 
 const revisionCell = (revision) =>
@@ -336,7 +344,7 @@ const revisionCell = (revision) =>
 
 /** Una fila de la tabla tal como la compone el baseline (`traffic._row`). */
 function expectedRow(decision) {
-  const { flow, observed, scope, ml } = decision;
+  const { flow, observed, scope } = decision;
   return [
     when(decision.ts),
     endpointCell(flow.orig_h, flow.orig_p),
@@ -347,7 +355,7 @@ function expectedRow(decision) {
     `${absent(scope.agent, 'sin dato')} ${scope.provenance}`,
     observed.domain_conflict ? 'SNI≠Host' : absent(observed.domain, 'sin dato'),
     absent(observed.category, 'sin evidencia'),
-    scoreCell(ml),
+    probabilityCell(decision),
     absent(flow.direction, 'sin dato'),
     revisionCell(decision.revision),
   ];

@@ -32,7 +32,8 @@ def simulate(
     Sin fuente de datos se devuelve solo el plan: una revisión puede tener plan válido sin
     datos para estimar impacto empírico. La probabilidad informativa se adjunta por evento con el
     mismo cálculo que en Tráfico, así que un flujo obtiene la misma puntuación en las dos vistas;
-    el impacto (qué cambia y por qué) no la usa.
+    el impacto (qué cambia y por qué) no la usa. Por eso el bundle informativo no entra en la
+    ``key`` —que describe lo que el motor consultó— y su identidad viaja en ``ml_probability``.
     """
     impact = api.run_simulate(store, base, "draft", loaded.events, model) if loaded else None
     summary = None
@@ -41,7 +42,7 @@ def simulate(
             api.ml_probability(loaded.events, informative_model), impact["changes"]
         )
     return {
-        "key": simulation_key(store, base, loaded, informative_model or model),
+        "key": simulation_key(store, base, loaded, model),
         "at": now_iso(),
         "impact": impact,
         "plan": api.run_plan(store, "draft"),

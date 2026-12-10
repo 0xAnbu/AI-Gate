@@ -154,7 +154,9 @@ def test_monitor_and_simulation_publish_the_same_probability(bundle, tmp_path: P
     for change in result["impact"]["changes"]:
         assert change["ml_probability"] == monitor_by_event[change["event_id"]]
         assert change["ml_probability"]["probability"] is not None
-    assert result["key"]["model"].endswith("flow-classifier")
+    # La columna no cambia lo que el motor consulta: la identidad del bundle va en el resumen.
+    assert result["key"]["model"] is None
+    assert result["ml_probability"]["model"] == monitor["ml_probability"]["model"]
 
 
 def test_decisions_do_not_depend_on_the_informative_probability(bundle, tmp_path: Path) -> None:
