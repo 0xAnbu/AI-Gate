@@ -200,7 +200,11 @@ describe('F21 · obsolescencia por cambio de borrador, revisión o fuente', () =
   it('cambiar la revisión base invalida el resultado', async () => {
     const sources = await raw<SourceJson[]>('/sources');
     const { user } = await simulateThroughUi(sources[0]!.id);
-    expect(screen.queryByTestId('sim-stale')).toBeNull();
+    // El resultado arranca vigente: la obsolescencia se calcula con la huella de MONITOR, que
+    // llega en su propia lectura, así que se espera a que el cálculo quede asentado.
+    await waitFor(() => expect(screen.queryByTestId('sim-stale')).toBeNull(), {
+      timeout: 20_000,
+    });
 
     await pickOption(user, screen.getByLabelText('Revisión base'), 'empty');
 
@@ -214,7 +218,9 @@ describe('F21 · obsolescencia por cambio de borrador, revisión o fuente', () =
     const sources = await raw<SourceJson[]>('/sources');
     expect(sources.length).toBeGreaterThan(1);
     const { user } = await simulateThroughUi(sources[0]!.id);
-    expect(screen.queryByTestId('sim-stale')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('sim-stale')).toBeNull(), {
+      timeout: 20_000,
+    });
 
     await pickOption(user, screen.getByLabelText('Fuente de datos'), sources[1]!.id);
 
