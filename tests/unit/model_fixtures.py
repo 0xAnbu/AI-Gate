@@ -1,4 +1,5 @@
-"""Corpus sintético para E5: artefacto E4 real (``write_artifact``), conn.log y manifiestos.
+"""Corpus sintético para el clasificador ML: artefacto de features real (``write_artifact``),
+conn.log y manifiestos.
 
 SINTÉTICO. Ninguna fila procede del laboratorio. Los tamaños de sesión son muy
 desiguales a propósito y cada sesión tiene un «sello» numérico propio
@@ -113,7 +114,7 @@ DECOY_UDP_INBOUND = ("-", "udp", "10.203.1.1", 53, "10.203.1.2", 40000, "inbound
 
 
 def build_frame(spec: list[dict], seed: int = 7, links: dict | None = None) -> pd.DataFrame:
-    """One row per synthetic flow, E4 column layout. ``links``: session_id → extra rows."""
+    """One row per synthetic flow, features layout. ``links``: session_id → extra rows."""
     rng = np.random.default_rng(seed)
     rows = []
     for number, session in enumerate(spec):
@@ -184,7 +185,7 @@ def write_control_manifests(directory: Path, spec: list[dict]) -> None:
 
 
 def write_frame_artifact(root: Path, frame: pd.DataFrame, name: str = "features") -> Path:
-    """Publish ``frame`` as an E4 artefact with the real writer (huellas incluidas)."""
+    """Publish ``frame`` as a features-artefact with the real writer (huellas incluidas)."""
     processed, manifests = root / "processed", root / "manifests"
     processed.mkdir(parents=True, exist_ok=True)
     manifests.mkdir(parents=True, exist_ok=True)

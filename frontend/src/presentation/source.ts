@@ -8,6 +8,16 @@ import type { MonitorResult, SourceOut } from '../api/traffic';
 export const DEFAULT_SOURCE_ID = 'fixture:events-lab-e7.json';
 
 /**
+ * Fixture de demostración con más eventos que una página (`PAGE_SIZE = 25`).
+ *
+ * Existe para que la paginación de «Conexiones analizadas» sea alcanzable con los datos que el
+ * repositorio publica: son cinco rondas de las mismas sondas del laboratorio, con instante y
+ * puerto de origen distintos. El tutorial de Tráfico la selecciona —estado de vista, sin escribir
+ * nada— antes de señalar el paginador.
+ */
+export const WIDE_SOURCE_ID = 'fixture:events-lab-wide.json';
+
+/**
  * Parámetro de la URL que fija la fuente activa.
  *
  * El baseline guardaba la selección en `st.session_state["src_id"]`; aquí vive en la URL, que es
@@ -76,7 +86,7 @@ function modelStateLabel(monitor: MonitorResult, requested: boolean): string | n
  *
  * - la **fuente**, por la huella de sus eventos;
  * - la **revisión** de política, con el `digest` que el servidor resolvió para ella;
- * - el **modelo** E5, por su estado y versión de bundle;
+ * - el **modelo de clasificación**, por su estado y versión de bundle;
  *
  * más los dos conmutadores que cambian el cálculo (manifiesto y modelo). Un campo que el
  * resultado no publica queda en `null` y la vista escribe «sin dato».
@@ -92,7 +102,7 @@ export function identityRows(
     { label: 'Revisión evaluada', value: monitor?.ref?.ref ?? null },
     { label: 'Versión de política (digest)', value: monitor?.ref?.digest ?? null },
     {
-      label: 'Modelo E5',
+      label: 'Modelo de clasificación',
       value: monitor === null ? null : modelStateLabel(monitor, modelRequested),
     },
     { label: 'Manifiesto v2', value: null },

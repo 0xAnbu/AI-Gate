@@ -504,7 +504,7 @@ export interface paths {
         put?: never;
         /**
          * Upload Source
-         * @description Sube eventos E6. Límite y formato se comprueban en el servicio, no en el cliente.
+         * @description Sube eventos. Límite y formato se comprueban en el servicio, no en el cliente.
          */
         post: operations["upload_source_api_v1_sources_upload_post"];
         delete?: never;

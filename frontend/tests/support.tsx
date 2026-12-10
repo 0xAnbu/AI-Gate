@@ -173,7 +173,7 @@ function decision(index: number, overrides: Record<string, unknown> = {}) {
       meaning: 'sin traducción fiel al filtro de red',
       conditions: null,
       impediments: [
-        'E6 no aplica cambios de red: estado efectivo sin aplicar',
+        'el motor de políticas no aplica cambios de red: estado efectivo sin aplicar',
         'sin regla ganadora: nada que aplicar',
       ],
     },
@@ -330,7 +330,7 @@ export const MONITOR_MANY = {
   ml: { states: { disabled: 30 }, reasons: [], model_versions: [] },
 };
 
-/** MONITOR con el modelo E5 **solicitado** y sin bundle: el motor declara `absent` por evento. */
+/** MONITOR con el modelo de clasificación **solicitado** y sin bundle: el motor declara `absent` por evento. */
 export const MONITOR_NO_MODEL = {
   ...MONITOR,
   actions: { ALLOW: 6 },
@@ -440,7 +440,8 @@ export const RULES_SCHEMA = {
     {
       selector: 'scope agent:<nombre>',
       decision: 'condición previa de cualquier regla de agente',
-      mechanism: 'E7 verifica en vivo namespace/cgroup del agente y descendientes',
+      mechanism:
+        'el laboratorio de red verifica en vivo namespace/cgroup del agente y descendientes',
       limitation: 'historical/declared/external no acreditan pertenencia actual',
     },
   ],
@@ -451,7 +452,7 @@ export const REVISIONS = [
     id: 'r0002',
     parent: 'r0001',
     created_at: '2026-12-08T18:14:46Z',
-    message: 'E9: bloqueo del endpoint de prueba',
+    message: 'demo de extremo a extremo: bloqueo del endpoint de prueba',
     restored_from: null,
     rules: 2,
     enabled: 2,
@@ -500,7 +501,9 @@ export const SIMULATION = {
     transitions: {},
     responsible_rules: {},
     examples: { action: [], explanation: [] },
-    limitations: ['eventos históricos: la simulación no prueba conectividad; E7 lo demostrará'],
+    limitations: [
+      'eventos históricos: la simulación no prueba conectividad; el laboratorio de red lo demostrará',
+    ],
   },
   plan: {
     revision: 'draft',
@@ -526,7 +529,7 @@ export const SIMULATION = {
       {
         selector: 'scope agent:<nombre>',
         decision: 'condición previa de cualquier regla de agente',
-        mechanism: 'E7 verifica en vivo namespace/cgroup del agente',
+        mechanism: 'el laboratorio de red verifica en vivo namespace/cgroup del agente',
         limitation: 'historical/declared/external no acreditan pertenencia actual',
       },
     ],

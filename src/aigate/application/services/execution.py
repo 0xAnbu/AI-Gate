@@ -1,4 +1,4 @@
-"""Contexto de ejecución y precondiciones para mutar la red (E9, G.1).
+"""Contexto de ejecución y precondiciones para mutar la red (demo de extremo a extremo).
 
 Dos preguntas separadas, ninguna de las cuales muta nada:
 

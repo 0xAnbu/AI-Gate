@@ -47,7 +47,7 @@ export interface MonitorResult {
     readonly states: Readonly<Record<string, number>>;
     readonly reasons: readonly string[];
     /**
-     * Versiones del bundle E5 que el motor usó (`engine.monitor` → `ml.model_versions`). Es la
+     * Versiones del bundle ML que el motor usó (`engine.monitor` → `ml.model_versions`). Es la
      * identidad del modelo que entra en la clave de caché; vacía cuando no se pidió o cuando no
      * hay bundle, y en ese caso no se inventa ninguna.
      */

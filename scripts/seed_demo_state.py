@@ -3,9 +3,9 @@
 
 Los arneses de cliente arrancan la API real sobre una **copia del almacén demo** (`var/demo/policy`)
 y la consola publica sus cargas en `var/console/uploads`. Ese estado vive en `var/`, que no se
-versiona porque lo regenera `scripts/e9_demo.py prepare` con `tcpdump`, `zeek` y namespaces de
-usuario. En un checkout limpio (CI o un clon recién hecho) no existe, así que estas pruebas no
-podrían ejecutarse.
+versiona porque lo regenera `scripts/demo_walkthrough.py prepare` con `tcpdump`, `zeek` y
+namespaces de usuario. En un checkout limpio (CI o un clon recién hecho) no existe, así que
+estas pruebas no podrían ejecutarse.
 
 Este script copia el **fixture versionado** de `tests/fixtures/demo/` en `var/`:
 

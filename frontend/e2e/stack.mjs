@@ -149,7 +149,7 @@ export function prepareState(stateDir) {
   if (!existsSync(DEMO_STORE)) {
     throw new Error(
       `falta el almacén demo en ${DEMO_STORE}: ejecuta \`python scripts/seed_demo_state.py\` ` +
-        '(fixture versionado) o `python scripts/e9_demo.py prepare` (demo real con zeek)',
+        '(fixture versionado) o `python scripts/demo_walkthrough.py prepare` (demo real con zeek)',
     );
   }
   if (!existsSync(path.join(DIST, 'index.html'))) {

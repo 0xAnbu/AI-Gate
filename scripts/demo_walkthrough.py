@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Demo pública reproducible de AIGate (E9), desde una captura REAL y sin privilegios.
+"""Demo de extremo a extremo de AIGate, reproducible y desde una captura REAL sin privilegios.
 
 Cadena completa, sin datos privados ni servicios externos::
 
     tcpdump real (user+net namespace) -> Zeek -> manifiesto v2 + inventario ->
-    once features E4 -> inferencia ML opcional -> eventos E6 -> MONITOR/SIMULATE
+    once features del artefacto -> inferencia ML opcional -> eventos -> MONITOR/SIMULATE
 
 Uso::
 
-    python scripts/e9_demo.py prepare [--out DIR] [--force]
-    python scripts/e9_demo.py clean [--out DIR]
+    python scripts/demo_walkthrough.py prepare [--out DIR] [--force]
+    python scripts/demo_walkthrough.py clean [--out DIR]
 
 ``prepare`` imprime al final UNA línea JSON (la única de stdout; el resto del
-progreso va a stderr) con las claves fijas del contrato E9. ``prepare`` es
+progreso va a stderr) con las claves fijas del contrato de la demo. ``prepare`` es
 idempotente: si la demo ya está completa y su PCAP conserva el SHA-256
 registrado, la reutiliza sin volver a capturar.
 
@@ -44,7 +44,7 @@ from typing import Any, Final
 ROOT: Final = Path(__file__).resolve().parents[1]
 # El script importa `aigate` en tiempo de ejecución (los casos de uso de la consola): antepone su
 # propio árbol para que la demo publique en la consola de ESTE checkout y no en la que hubiera
-# instalada en el intérprete (misma convención que `e7_userns_lab.py`/`e8_userns_lab.py`).
+# instalada en el intérprete (misma convención que `lab_userns.py`/`userns_lab.py`).
 sys.path.insert(0, str(ROOT / "src"))
 DEFAULT_OUT: Final = ROOT / "var" / "demo"
 SCRIPT: Final = Path(__file__).resolve()
@@ -53,7 +53,7 @@ SCRIPT: Final = Path(__file__).resolve()
 PROVENANCE: Final = "LAB_DEMO"
 SESSION_ID: Final = "lab-demo-http-tls"
 POLICY_AGENT: Final = "lab-demo"
-STATE_FORMAT: Final = "aigate-e9-demo/1"
+STATE_FORMAT: Final = "aigate-demo-walkthrough/1"
 
 #: Etiqueta del inventario: automatización convencional, NUNCA un agente LLM.
 LABEL: Final = "AUTOMATION_NON_AI"
@@ -127,7 +127,7 @@ def relative_to(path: Path, base: Path) -> str:
 
 
 def log(message: str) -> None:
-    print(f"[e9] {message}", file=sys.stderr, flush=True)
+    print(f"[demo] {message}", file=sys.stderr, flush=True)
 
 
 def run(
@@ -256,7 +256,7 @@ def _start_servers(
     bind: str, cert: Path, key: Path, logfile: Any
 ) -> tuple[list[Any], list[threading.Thread]]:
     """Serve the deterministic fixture over HTTP and TLS with the packaged handler."""
-    spec = importlib.util.spec_from_file_location("e9_fixture_server", FIXTURE_SERVER)
+    spec = importlib.util.spec_from_file_location("demo_fixture_server", FIXTURE_SERVER)
     if spec is None or spec.loader is None:  # pragma: no cover - defensa
         raise DemoError(f"no se pudo cargar {FIXTURE_SERVER}")
     fixture = importlib.util.module_from_spec(spec)
@@ -295,7 +295,7 @@ def lab_main(config_path: str) -> int:
     servers: list[Any] = []
     exit_code = 0
     with (capture / "lab.log").open("w", encoding="utf-8") as logfile:
-        logfile.write(f"[e9-lab] inicio {started} en namespace de usuario\n")
+        logfile.write(f"[demo-lab] inicio {started} en namespace de usuario\n")
         logfile.flush()
         ip_cmd = tool("ip")
         nsenter = tool("nsenter")
@@ -390,7 +390,7 @@ def lab_main(config_path: str) -> int:
             time.sleep(0.6)
         except DemoError as error:
             exit_code = 1
-            logfile.write(f"[e9-lab] ERROR: {error}\n")
+            logfile.write(f"[demo-lab] ERROR: {error}\n")
             log(str(error))
         finally:
             if tcpdump is not None:
@@ -691,11 +691,11 @@ def _build_features(build: Path, rows: list[dict[str, str | int]]) -> tuple[dict
     return summary, int(len(features))
 
 
-# --- eventos E6 --------------------------------------------------------------------------
+# --- eventos -----------------------------------------------------------------------------
 
 
 def _event_payload(event: Any, origin_kind: str, origin_source: str) -> dict[str, Any]:
-    """Flat E6 event (el formato que valida :func:`aigate.policy.events.load_events`)."""
+    """Evento plano (el formato que valida :func:`aigate.policy.events.load_events`)."""
     return {
         "event_id": event.event_id,
         "origin": {"kind": origin_kind, "source": origin_source},
@@ -723,7 +723,7 @@ def _event_payload(event: Any, origin_kind: str, origin_source: str) -> dict[str
 
 
 def _build_events(build: Path, manifest: Path) -> tuple[Path, list[Any]]:
-    """Replay Zeek → eventos E6 → fichero E6 → recarga por el cargador de fichero."""
+    """Replay Zeek → eventos → fichero de eventos → recarga por el cargador de fichero."""
     from aigate.policy import api
 
     replayed = api.load_source(
@@ -740,7 +740,8 @@ def _build_events(build: Path, manifest: Path) -> tuple[Path, list[Any]]:
             "session_id": SESSION_ID,
             "generated_at_utc": utc_now(),
             "note": (
-                "Proyección E6 de una captura real de laboratorio; no es tráfico de agente LLM"
+                "Proyección de eventos de una captura real de laboratorio; "
+                "no es tráfico de agente LLM"
             ),
         },
         "events": [_event_payload(event, "file", EVENTS_NAME) for event in replayed],
@@ -753,7 +754,7 @@ def _build_events(build: Path, manifest: Path) -> tuple[Path, list[Any]]:
     if [event.event_id for event in loaded] != [event.event_id for event in replayed]:
         raise DemoError("el fichero de eventos no conserva los event_id del replay")
     if any(set(event.features or {}) == set() for event in loaded):
-        raise DemoError("el fichero de eventos perdió las features E4")
+        raise DemoError("el fichero de eventos perdió las features del artefacto")
     return path, loaded
 
 
@@ -821,9 +822,13 @@ def _build_policy(build: Path, events: list[Any]) -> dict[str, Any]:
     store = PolicyStore(build / POLICY_DIR)
     store.init()
     store.add_rule(allow_rule)
-    baseline = store.save_draft("E9: línea base de la demo pública").revision.id
+    baseline = store.save_draft(
+        "demo de extremo a extremo: línea base de la demo pública"
+    ).revision.id
     store.add_rule(block_rule)
-    candidate = store.save_draft("E9: bloqueo del endpoint de prueba").revision.id
+    candidate = store.save_draft(
+        "demo de extremo a extremo: bloqueo del endpoint de prueba"
+    ).revision.id
 
     head = store.head()
     if head != candidate:  # pragma: no cover - defensa
@@ -1153,8 +1158,8 @@ def clean(out: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="e9_demo.py",
-        description="Demo pública reproducible de AIGate (E9) desde una captura real",
+        prog="demo_walkthrough.py",
+        description="Demo de extremo a extremo reproducible de AIGate desde una captura real",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
     for name, description in (
@@ -1184,15 +1189,15 @@ def main(argv: list[str] | None = None) -> int:
             return clean(Path(args.out))
         return prepare(Path(args.out), args.force)
     except DemoError as error:
-        print(f"e9_demo: {error}", file=sys.stderr, flush=True)
+        print(f"demo_walkthrough: {error}", file=sys.stderr, flush=True)
         return 2
     except (OSError, ValueError, RuntimeError) as error:
         # Errores de contrato de los módulos existentes (DatasetError, EvidenceError,
         # StoreError, jsonschema…): mensaje accionable, no una traza críptica.
-        print(f"e9_demo: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+        print(f"demo_walkthrough: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
         return 2
     except KeyboardInterrupt:  # pragma: no cover - interactivo
-        print("e9_demo: interrumpido", file=sys.stderr, flush=True)
+        print("demo_walkthrough: interrumpido", file=sys.stderr, flush=True)
         return 130
 
 

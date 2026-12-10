@@ -22,6 +22,7 @@ import {
   stubApi,
 } from './support';
 import { forgetSession } from '../src/api/client';
+import { pickOption } from './select';
 
 describe('marco de la consola', () => {
   it('rinde en el menú lateral las dos vistas del baseline y marca la activa', async () => {
@@ -34,7 +35,7 @@ describe('marco de la consola', () => {
       'page',
     );
     expect(within(nav).getByRole('link', { name: 'Reglas' })).not.toHaveAttribute('aria-current');
-    expect(screen.getByText('AIGATE · E8 · LABORATORIO LOCAL')).toBeInTheDocument();
+    expect(screen.getByText('AIGATE · CONSOLA · LABORATORIO LOCAL')).toBeInTheDocument();
     expect(await screen.findByText('Tráfico observado')).toBeInTheDocument();
   });
 
@@ -227,7 +228,7 @@ describe('vista Tráfico · cabecera y tabla', () => {
 
     await screen.findByRole('table', { name: 'Eventos y decisiones' });
     const inspector = screen.getByLabelText('Inspeccionar evento');
-    await user.selectOptions(inspector, 'lab-agent-18080-1');
+    await pickOption(user, inspector, 'lab-agent-18080-1');
 
     expect(await screen.findByText('Detalle del evento')).toBeInTheDocument();
     expect(screen.getByText('Evidencia determinista')).toBeInTheDocument();
@@ -265,7 +266,7 @@ describe('vista Tráfico · cabecera y tabla', () => {
     expect(screen.getByRole('button', { name: 'Iniciar' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Pausar' })).toBeEnabled();
     // Cambiar la velocidad cambia el fotograma que se pide: la consulta va atada a la selección.
-    await user.selectOptions(screen.getByLabelText('Velocidad'), '20×');
+    await pickOption(user, screen.getByLabelText('Velocidad'), '20×');
     await waitFor(() =>
       expect(
         requestedPaths().filter(
@@ -312,7 +313,7 @@ describe('vista Tráfico · cabecera y tabla', () => {
     const zone = await screen.findByTestId('upload-dropzone');
     expect(zone.className).toMatch(/dropzone/);
     // La etiqueta del `st.file_uploader` y la acción, en castellano y visibles.
-    expect(zone).toHaveTextContent('Cargar eventos E6 (JSON, JSONL o YAML, máx. 5 MiB)');
+    expect(zone).toHaveTextContent('Cargar eventos (JSON, JSONL o YAML, máx. 5 MiB)');
     expect(zone).toHaveTextContent('Examinar');
     expect(
       within(zone).getByText('Arrastra el fichero aquí o pulsa «Examinar»'),
@@ -326,7 +327,7 @@ describe('vista Tráfico · cabecera y tabla', () => {
     expect(input).toBeEnabled();
     const labelledBy = input.getAttribute('aria-labelledby');
     expect(document.getElementById(labelledBy ?? '')).toHaveTextContent(
-      'Cargar eventos E6 (JSON, JSONL o YAML, máx. 5 MiB)',
+      'Cargar eventos (JSON, JSONL o YAML, máx. 5 MiB)',
     );
 
     // Y la zona responde al arrastre: soltar un fichero lo valida por el mismo camino de la API.
@@ -425,7 +426,7 @@ describe('detalle del evento · evidencia y explicaciones', () => {
   async function openFirstEvent(): Promise<HTMLElement> {
     const user = userEvent.setup();
     await screen.findByRole('table', { name: 'Eventos y decisiones' });
-    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'lab-agent-18080-1');
+    await pickOption(user, screen.getByLabelText('Inspeccionar evento'), 'lab-agent-18080-1');
     return screen.findByText('Detalle del evento');
   }
 
@@ -757,7 +758,7 @@ describe('filtros semánticos y facetas (F06/F07)', () => {
       })),
     };
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText('Fuente de tráfico'), SECOND_SOURCE.id);
+    await pickOption(user, screen.getByLabelText('Fuente de tráfico'), SECOND_SOURCE.id);
     await waitFor(() => expect(screen.getByText(FOOT(4, 4))).toBeInTheDocument());
     expect(screen.getByLabelText('Intervalo (segundos desde el primer flujo): inicio')).toHaveValue(
       '0',
@@ -765,7 +766,7 @@ describe('filtros semánticos y facetas (F06/F07)', () => {
 
     // Volver a la fuente anterior restituye **su** ventana: la clave del baseline es por huella.
     monitor = MONITOR_VARIED;
-    await user.selectOptions(screen.getByLabelText('Fuente de tráfico'), SOURCES[0]?.id ?? '');
+    await pickOption(user, screen.getByLabelText('Fuente de tráfico'), SOURCES[0]?.id ?? '');
     await waitFor(() => expect(screen.getByText(FOOT(2, 4))).toBeInTheDocument());
   });
 
@@ -835,7 +836,7 @@ describe('filtros semánticos y facetas (F06/F07)', () => {
       facets: { ...MONITOR_VARIED.facets, protocol: ['tcp'] },
     };
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText('Fuente de tráfico'), SECOND_SOURCE.id);
+    await pickOption(user, screen.getByLabelText('Fuente de tráfico'), SECOND_SOURCE.id);
 
     await waitFor(() => expect(screen.getByText(FOOT(4, 4))).toBeInTheDocument());
     expect(screen.queryByText('Ningún evento coincide con los filtros.')).toBeNull();
@@ -910,7 +911,7 @@ describe('detalle y procedencia (F09)', () => {
     await screen.findByRole('table', { name: 'Eventos y decisiones' });
 
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'varied-b');
+    await pickOption(user, screen.getByLabelText('Inspeccionar evento'), 'varied-b');
 
     expect(await screen.findByText('Detalle del evento')).toBeInTheDocument();
     // Las secciones del baseline, en su orden (incluida la tabla de impedimentos, que no lleva
@@ -941,7 +942,7 @@ describe('detalle y procedencia (F09)', () => {
     renderApp(['/']);
     await screen.findByRole('table', { name: 'Eventos y decisiones' });
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'varied-a');
+    await pickOption(user, screen.getByLabelText('Inspeccionar evento'), 'varied-a');
 
     expect(
       await screen.findByText(
@@ -967,7 +968,7 @@ describe('detalle y procedencia (F09)', () => {
     renderApp(['/']);
     await screen.findByRole('table', { name: 'Eventos y decisiones' });
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'varied-a');
+    await pickOption(user, screen.getByLabelText('Inspeccionar evento'), 'varied-a');
 
     expect(await screen.findByText('No se pudo leer la evidencia del evento')).toBeInTheDocument();
     expect(screen.getByText('engine_unavailable')).toBeInTheDocument();
@@ -998,7 +999,7 @@ describe('replay e invariantes (F10)', () => {
     await user.click(screen.getByTestId('rp-pause'));
     expect(within(summary).getByText('en pausa')).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText('Velocidad'), '20×');
+    await pickOption(user, screen.getByLabelText('Velocidad'), '20×');
     expect(within(summary).getByText(/\(velocidad 20×\)/)).toBeInTheDocument();
 
     await user.click(screen.getByTestId('rp-reset'));

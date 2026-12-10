@@ -3,7 +3,7 @@
  *
  * Lo que consumen el shell y el contenido: proveedor e hook, catálogo y registro, anclajes,
  * geometría y progreso. Las piezas internas (máquina, espera de objetivo) se exportan porque las
- * pruebas y la entrega de contenido las usan directamente; ninguna otra parte de la consola las
+ * pruebas y la definición de contenido las usan directamente; ninguna otra parte de la consola las
  * necesita.
  */
 

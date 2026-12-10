@@ -7,7 +7,7 @@
  * tema significa sustituir ese archivo, nunca tocar componentes.
  *
  * Fuente de los valores: `src/aigate/dashboard/aigate.css` y
- * `src/aigate/dashboard/theme.py` (consola E8), documentados en
+ * `src/aigate/dashboard/theme.py` (consola web), documentados en
  * `docs/DESIGN_SYSTEM.md`.
  *
  * Puntos de corte del layout (no pueden ser variables CSS porque se usan en

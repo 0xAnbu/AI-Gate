@@ -1,4 +1,4 @@
-"""Entrenamiento y evaluación de E5 desde el artefacto de features de E4.
+"""Entrenamiento y evaluación del clasificador ML desde el artefacto de features.
 
 Uso desde la raíz del repositorio::
 
@@ -135,7 +135,7 @@ def _audit_artifact(summary: dict[str, Any]) -> dict[str, Any]:
         or any(duplicates["sessions_sharing_capture"].values())
     )
     if blocking:
-        raise ev.ProtocolError(f"Duplicados bloqueantes en el artefacto E4: {duplicates}")
+        raise ev.ProtocolError(f"Duplicados bloqueantes en el artefacto de features: {duplicates}")
     return {
         "content_fingerprint": summary["content_fingerprint"],
         "features_sha256": summary["outputs"]["features.tsv"]["sha256"],
@@ -300,7 +300,8 @@ def train(
     Xt, yt, gt = X[test].reset_index(drop=True), y[test], groups[test]
     cd, ct = context[dev].reset_index(drop=True), context[test].reset_index(drop=True)
     log(
-        f"Datos E4 {data['content_fingerprint'][:16]}… | asignación {fingerprint[:16]}… ({source}) "
+        f"Datos de features {data['content_fingerprint'][:16]}… | "
+        f"asignación {fingerprint[:16]}… ({source}) "
         f"| dev {int(dev.sum())} filas/{len(set(gd))} sesiones, "
         f"test {int(test.sum())} filas/{len(set(gt))} sesiones"
     )
@@ -376,8 +377,9 @@ def train(
             "dev_rows": {k: int(m[dev].sum()) for k, m in masks_all.items()},
             "test_rows": {k: int(m[test].sum()) for k, m in masks_all.items()},
             "note": (
-                "retirar filas no recalcula las ventanas E4: mide la sensibilidad a incluir "
-                "esos flujos como ejemplos, no el efecto de quitar el tráfico antes de agregar"
+                "retirar filas no recalcula las ventanas del artefacto de features: mide la "
+                "sensibilidad a incluir esos flujos como ejemplos, no el efecto de quitar el "
+                "tráfico antes de agregar"
             ),
             "results": link_sensitivity(
                 Xd, yd, gd, fd, cd, a_all[dev], b_all[dev], specs, protocol
@@ -618,7 +620,7 @@ def publish_bundle(
 def main(argv: list[str] | None = None) -> int:
     enable_utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--features", default=str(FEATURES_DIR), help="Artefacto E4")
+    parser.add_argument("--features", default=str(FEATURES_DIR), help="Artefacto de features")
     parser.add_argument("--output", default=str(DEFAULT_BUNDLE), help="Directorio del bundle")
     parser.add_argument(
         "--processed", default=str(PROCESSED_ROOT), help="Raíz de logs Zeek (D-036)"

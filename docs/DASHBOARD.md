@@ -1,10 +1,10 @@
-# DASHBOARD — Consola web operativa de AIGate (E8)
+# DASHBOARD — Consola web operativa de AIGate
 
 > Código: transporte y contrato en `src/aigate/api/` (`routes/{traffic,rules,enforcement,system}.py`,
 > `frontend.py`, `security.py`), casos de uso en `src/aigate/application/` (`facade.py`,
 > `services/`), cliente en `frontend/src/`. Arquitectura y fronteras: `docs/ARCHITECTURE.md`.
 > Diseño visual: `docs/DESIGN_SYSTEM.md`. Contrato de políticas y de aplicación consumido:
-> `docs/POLICY.md` (§1–§8 motor E6, §10 helper E7.1). Contrato HTTP: `docs/API_CONTRACT.md`.
+> `docs/POLICY.md` (§1–§8 motor de políticas, §10 helper del laboratorio de red). Contrato HTTP: `docs/API_CONTRACT.md`.
 > Evidencias del recorrido: `docs/evidence/e8/`.
 
 ## 1. Qué hace y qué no
@@ -16,30 +16,30 @@ el historial y revierte (vista **Reglas**). Una vez preparado el laboratorio no 
 ni editar ficheros.
 
 No es administración remota ni multiusuario: escucha solo en loopback, como el usuario ordinario.
-No inventa tráfico en directo: las fuentes son fixtures, ficheros E6 o sesiones históricas (replay).
-No reimplementa políticas ni enforcement: cada decisión sale de E6 y cada cambio de red del helper
-de E7.1.
+No inventa tráfico en directo: las fuentes son fixtures, ficheros de eventos o sesiones históricas (replay).
+No reimplementa políticas ni enforcement: cada decisión sale del motor de políticas y cada cambio de red
+del helper del laboratorio de red.
 
 ## 2. Arranque
 
 | Comando | Para qué |
 |---|---|
 | `make up` (`bash linux-launcher.sh`) | Instalación y arranque en un comando: `.venv`, dependencias, estado de demo, verificación del artefacto y servidor único en `http://127.0.0.1:8501`. Opciones `--port N`, `--no-demo`, `--force-demo`; sin sudo y sin reglas de red |
-| `make dashboard` (`python -m aigate.api [--port N]`) | Consola real en `http://127.0.0.1:8501`. Sin helper, modelo ni corpus privado: MONITOR y SIMULATE funcionan; APPLY muestra por qué no está disponible |
+| `make dashboard` (`python -m aigate.api [--port N]`) | Consola real en `http://127.0.0.1:8501`. Sin helper ni corpus privado: MONITOR y SIMULATE funcionan (el clasificador ML versionado sí está disponible); APPLY muestra por qué no está disponible |
 | `curl -s http://127.0.0.1:8501/api/v1/system/health` | Salud del servidor único: `instance_id`, `version`, `api_version` y estado del artefacto. No hay endpoint de salud fuera de `/api/v1` |
-| `make dashboard-lab` (`scripts/e8_userns_lab.py serve --port 8599`) | Consola **dentro** del laboratorio en namespace de usuario (kernel y nftables reales, sin sudo) accesible en `http://127.0.0.1:8599` por un puente local. Prueba del recorrido completo sin privilegios; no sustituye a la validación con sudo |
-| `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out F.json` | El mismo recorrido sin navegador, más los escenarios adversos (F17–F37) |
+| `make dashboard-lab` (`scripts/userns_lab.py serve --port 8599`) | Consola **dentro** del laboratorio en namespace de usuario (kernel y nftables reales, sin sudo) accesible en `http://127.0.0.1:8599` por un puente local. Prueba del recorrido completo sin privilegios; no sustituye a la validación con sudo |
+| `unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough --out F.json` | El mismo recorrido sin navegador, más los escenarios adversos (F17–F37) |
 
 `make dashboard` y `make up` arrancan el servidor único (`python -m aigate.api`): API versionada y
 consola compilada en el mismo origen y puerto, sin Node en ejecución ordinaria. Rechaza direcciones
 que no sean de loopback, los puertos fuera de rango y la ejecución como root fuera de un namespace
-de usuario. La consola heredada y su módulo de arranque se retiraron en T17 (ADR-09).
+de usuario. La consola heredada y su módulo de arranque se retiraron en la migración al cliente React (ADR-09).
 
 Configuración del servidor (nunca del navegador):
 
 | Variable | Valor por defecto | Uso |
 |---|---|---|
-| `AIGATE_POLICY_STORE` | `var/policy` del checkout | Almacén de revisiones E6 (ruta absoluta) |
+| `AIGATE_POLICY_STORE` | `var/policy` del checkout | Almacén de revisiones del motor de políticas (ruta absoluta) |
 | `AIGATE_CONSOLE_DIR` | `var/console` del checkout | Registro de confirmaciones, operaciones y evidencias (0700) |
 | `AIGATE_ENFORCER_TRANSPORT` | `sudo` | `sudo` = helper instalado (`SudoTransport`); `pipe` = helper Windows por Named Pipe (`PipeTransport`, alias corto `AIGATE_TRANSPORT`, el que fija `scripts/windows/run.ps1`); `userns-lab` = núcleo en proceso, **solo** dentro de un namespace de usuario (lo comprueba) |
 | `AIGATE_ENFORCER_LAB_CONFIG` | — | Configuración del núcleo para `userns-lab`; en Windows, `enforcer.json` del que sale `pipe_name` |
@@ -48,7 +48,7 @@ Configuración del servidor (nunca del navegador):
 ## 3. Arquitectura
 
 Un solo servidor sirve la API versionada y el SPA compilado en el mismo origen y puerto. La consola
-heredada (motor anterior con selectores internos) se retiró en T17 (ADR-09); el árbol completo de
+heredada (motor anterior con selectores internos) se retiró en la migración al cliente React (ADR-09); el árbol completo de
 capas y las fronteras prohibidas están en `docs/ARCHITECTURE.md`.
 
 ```text
@@ -88,10 +88,10 @@ Todo `services/` y `facade.Console` se prueba sin interfaz (`tests/unit/test_app
 
 | Fuente | Origen | Notas |
 |---|---|---|
-| Fixture sintético | `fixtures/policy/events-*.json` | `events-lab-e7.json` reproduce la topología del laboratorio (FIXTURE) |
+| Fixture sintético | `fixtures/policy/events-*.json` | `events-lab-e7.json` reproduce la topología del laboratorio (FIXTURE); `events-lab-wide.json` repite esas sondas en cinco rondas para que la tabla tenga más de una página (25 filas por página) |
 | Fichero cargado | subida JSON/JSONL/YAML ≤ 5 MiB | Se valida con `load_events` y se guarda con nombre por contenido en `var/console/uploads/`; nunca Joblib ni código |
 | Replay | `data/processed/dataset_sessions.tsv` (inventario, D-029); fichero del corpus privado, no versionado | Privado; con manifiesto v2 el ámbito es `historical` (D-043); sin él, `unknown`/`declared` |
-| Modelo E5 | `models/flow-classifier` (bundle privado, no versionado) | Solo ese directorio y con su contrato de confianza; ausente o incompatible → MONITOR determinista |
+| Clasificador ML | `models/flow-classifier` (bundle versionado en el repositorio: es el modelo por defecto y se carga en una instalación limpia) | Solo ese directorio y con su contrato de confianza; ausente o incompatible → MONITOR determinista |
 
 La clave elegida en la web se revalida contra esa lista (una ruta forjada → error).
 
@@ -117,11 +117,11 @@ histórico **no** se correlaciona con un filtro instalado después.
 (`GET /api/v1/traffic/replay`); el cliente sólo pinta el que recibe y no ejecuta bucles
 bloqueantes. Muestra origen histórico, estado, tiempo reproducido y modo; nunca instala reglas.
 
-**Procedencia de la fuente (E9).** Si el documento de eventos declara `provenance.kind`, la vista lo
+**Procedencia de la fuente.** Si el documento de eventos declara `provenance.kind`, la vista lo
 muestra en «Fuente y modo» (campo «Procedencia») y añade un chip cuando es `LAB_DEMO`
 (`LAB_DEMO · LABORATORIO`): la demo pública nunca se presenta como tráfico de un agente LLM.
 
-**Contexto de ejecución (E9, cgroups v2).** Chip en la barra superior (`CONTEXTO <estado>`) y bloque
+**Contexto de ejecución (cgroups v2).** Chip en la barra superior (`CONTEXTO <estado>`) y bloque
 desplegable al final de la vista con agente configurado, `execution_id`, estado observado ahora,
 estado registrado en el lanzamiento, cgroup, namespace (nombre e identidad), proceso principal
 (pid y `start_time`), número de procesos observados y hora de la última comprobación, además de las
@@ -245,7 +245,7 @@ consulta). Solo «ninguna» o «reconciliada» habilitan APPLY o sirven de base 
 
 ## 7. Verificación independiente (C06)
 
-`verification.run` reutiliza las sondas del laboratorio E7: el FIXTURE `agent_probe.py` dentro del
+`verification.run` reutiliza las sondas del laboratorio de red: el FIXTURE `agent_probe.py` dentro del
 namespace (agente **y** su hijo hacen conexiones nuevas) y un control externo desde el proceso de la
 consola en el namespace del host, siempre a `10.203.7.1` TCP/18080 (excepción) y TCP/18443
 (bloqueado), fijados en `ConsoleConfig.lab()`. La web no elige host, puerto ni proceso. Arranca el
@@ -266,7 +266,7 @@ helper no se usa (siempre `false`). Los procesos del laboratorio son FIXTURES, n
 
 ## 8. Superficie web
 
-La superficie del motor anterior (motor retirado en T17) se sustituyó por la del servidor único:
+La superficie del motor anterior (retirado en la migración al cliente React) se sustituyó por la del servidor único:
 `src/aigate/api/security.py` y `src/aigate/api/app.py` — sólo loopback, `Host`/`Origin` locales,
 sesión por cookie con testigo CSRF, cabeceras de seguridad, sin CORS abierto y tope de subida del
 servidor único (5 MiB de eventos). Detalle del contrato en `docs/API_CONTRACT.md` §6. Lo medido en
@@ -290,7 +290,7 @@ escapa por nodos de texto, así que ningún valor de dato se interpola como HTML
 | `tests/unit/test_application_verification.py` | Cuotas de fixtures, evidencia vigente sólo con el mismo token, vista de ejecución sin backend |
 | `tests/unit/test_application_execution_view.py` (7) | `UNSUPPORTED`/`NOT_RUNNING`/`STALE`/`UNAVAILABLE`/`VERIFIED` y procedencia de la demo |
 | `tests/unit/test_api_{traffic,rules,simulation,enforcement,system,frontend,security,errors}.py` | Contrato por recurso: cuerpo, estados y sobre de error |
-| `tests/unit/test_dashboard_userns.py` (2) | `scripts/e8_userns_lab.py walkthrough` con kernel real: 20 comprobaciones (H.1, F14, F17–F23, F25, F26, F28–F33, F37, C03, C05) |
+| `tests/unit/test_dashboard_userns.py` (2) | `scripts/userns_lab.py walkthrough` con kernel real: 20 comprobaciones (H.1, F14, F17–F23, F25, F26, F28–F33, F37, C03, C05) |
 | `tests/unit/test_policy_store.py::test_restore_from_an_old_tab…` | C02 |
 | `frontend/tests/integration/*.test.tsx` | Consola contra `python -m aigate.api` real: tráfico, reglas, simulación, verificación |
 | `frontend/e2e/*.mjs` (Chromium, `docs/evidence/e8/`) | Recorrido H.1 completo desde la web en el laboratorio userns (§10), tutoriales y paridad visual |
@@ -322,6 +322,6 @@ escapa por nodos de texto, así que ningún valor de dato se interpola como HTML
   resolver: consultar y correlacionar antes de considerar un reenvío (D-053, POLICY §10.6).
 - Los selectores internos del motor retirado ya no existen en el producto; la extensión visual se
   hace por tokens y clases del SPA (`docs/DESIGN_SYSTEM.md` §8).
-- El replay reproduce MONITOR sobre eventos ya evaluados; la ingesta PCAP/PCAPNG completa es de E9.
+- El replay reproduce MONITOR sobre eventos ya evaluados; la ingesta PCAP/PCAPNG completa es de la demo de extremo a extremo.
 - Las texturas Abrigo se aprueban para uso local; no distribuir texturas o derivados sin derechos
   confirmados (D-059 y `docs/DESIGN_SYSTEM.md` §2).

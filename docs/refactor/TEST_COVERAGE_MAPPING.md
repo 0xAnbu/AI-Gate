@@ -135,7 +135,7 @@
 | Scripts `scripts/windows/*.ps1` existen, parsean y declaran parámetros (F40) | idem | comprobaciones con `pwsh -Command` sobre los `.ps1` | Parcial (parseo, no ejecución) |
 | CLI de la consola: `streamlit run` con cwd correcto (F41) | idem | `test_console_config_takes_run_dir_and_transport_from_the_platform`, `…accepts_the_short_transport_variable`, `…rejects_an_unknown_transport` | Cubierto |
 | Infraestructura: Python ≥ 3.14, targets del Makefile, pre-commit, CI, Zeek (Q01, Q08, F41) | `tests/unit/test_infrastructure.py` | `test_python_version_is_supported`, `test_makefile_defines_required_targets`, `test_ci_workflow_runs_quality_gates`, `test_zeek_is_operational_when_installed` | Cubierto (estático; Zeek con skip) |
-| Integración de la demo pública E9 (X04) | `tests/integration/test_e9_demo.py` | `test_capture_is_real_and_reaches_zeek`, `test_prepare_is_idempotent_and_clean_removes_only_ours` | `INTEGRATION` (requiere `zeek`, `tcpdump`, namespaces; skip si faltan) |
+| Integración de la demo pública E9 (X04) | `tests/integration/test_demo_walkthrough.py` | `test_capture_is_real_and_reaches_zeek`, `test_prepare_is_idempotent_and_clean_removes_only_ours` | `INTEGRATION` (requiere `zeek`, `tcpdump`, namespaces; skip si faltan) |
 
 ## 10. Tutoriales
 
@@ -174,7 +174,7 @@
 | `tests/unit/test_enforcement_userns.py` | `unshare` y `nft` + `unshare -rnm nft list ruleset` funciona | se pierde el único recorrido de enforcement con kernel real sin sudo |
 | `tests/unit/test_dashboard_userns.py` | idem | se pierde el recorrido de la consola con kernel real (20 comprobaciones) |
 | `tests/unit/test_enforcement_contract.py` | Linux (usa ficheros nsfs de `/proc` y uids) | skip de módulo en Windows |
-| `tests/integration/test_e9_demo.py` | `zeek`, `tcpdump`, namespaces de usuario (`max_user_namespaces != 0`) | se pierde la integración de la demo pública |
+| `tests/integration/test_demo_walkthrough.py` | `zeek`, `tcpdump`, namespaces de usuario (`max_user_namespaces != 0`) | se pierde la integración de la demo pública |
 | `tests/unit/test_dashboard_execution.py` | cgroup v2 con gestor de usuario; demo pública generada | pasos concretos se saltan, no el módulo |
 | `tests/unit/test_infrastructure.py` | `zeek` instalado | único caso saltado |
 | `tests/unit/test_execution_windows.py` | se ejecuta **solo** en Linux (los casos Windows se saltan en Windows y viceversa) | cobertura de plataforma siempre parcial |
@@ -201,7 +201,7 @@ Estados:
 
 | Módulo original | Funciones | Sustituto real | Estado | Justificación |
 |---|---|---|---|---|
-| `tests/integration/test_e9_demo.py` | 5 | `tests/integration/test_e9_demo.py` | EQUIVALENT | Mismo módulo y mismas cinco aserciones; se ejecuta en CI Linux y se omite sola sin `zeek`/`tcpdump`/namespaces, igual que en el baseline. |
+| `tests/integration/test_e9_demo.py` | 5 | `tests/integration/test_demo_walkthrough.py` | EQUIVALENT | Mismo módulo y mismas cinco aserciones; se ejecuta en CI Linux y se omite sola sin `zeek`/`tcpdump`/namespaces, igual que en el baseline. |
 | `tests/unit/test_alignment.py` | 2 | `tests/unit/test_alignment.py` | EQUIVALENT | Sin cambios: la alineación ventana↔flujo sigue siendo la misma aserción. |
 | `tests/unit/test_backfill.py` | 10 | `tests/unit/test_backfill.py` | EQUIVALENT | Sin cambios; la procedencia y la idempotencia del backfill no dependen de la interfaz. |
 | `tests/unit/test_capture_windows.py` | 43 | `tests/unit/test_capture_windows.py` | EQUIVALENT | Sin cambios; sigue siendo el contrato de captura/parseo PCAP con dobles, ejecutado en ambas plataformas. |

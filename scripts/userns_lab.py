@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Laboratorio E8 con kernel y nftables reales **sin sudo** (namespace de usuario).
+"""Laboratorio de la consola web con kernel y nftables reales **sin sudo** (namespace de usuario).
 
 Dos usos, ambos desde la raíz del repositorio:
 
 ``walkthrough`` — recorrido de la consola sin navegador, a través de los mismos servicios que
 usa la web (:class:`aigate.application.facade.Console`, registro persistente y verificación)::
 
-    unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out F.json
+    unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough --out F.json
 
 ``serve`` — la consola real (``python -m aigate.api``: API versionada y SPA compilada) dentro del
 laboratorio, accesible desde un navegador del host por un puente local::
 
-    .venv/bin/python scripts/e8_userns_lab.py serve --port 8599     # abre http://127.0.0.1:8599
+    .venv/bin/python scripts/userns_lab.py serve --port 8599     # abre http://127.0.0.1:8599
 
 ``serve`` lanza ``unshare -rnm --fork`` consigo mismo (``_inner``): dentro se reproduce la
-topología de ``scripts/e7_lab.sh`` (``scripts/e7_userns_lab.build``) y la consola arranca con
+topología de ``scripts/lab_setup.sh`` (``scripts/lab_userns.build``) y la consola arranca con
 ``AIGATE_ENFORCER_TRANSPORT=userns-lab`` (núcleo :class:`Enforcer` en proceso, nft real). La
 consola escucha en 127.0.0.1 **dentro** del namespace; el proceso exterior reenvía
 127.0.0.1:PORT del host a un socket Unix privado (0600) que el interior conecta con la consola.
@@ -43,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import e7_userns_lab as e7  # noqa: E402
+import lab_userns  # noqa: E402
 
 from aigate.application import services  # noqa: E402
 from aigate.application.facade import Console  # noqa: E402
@@ -63,7 +63,7 @@ LAB_EVENTS = "events-lab-e7.json"
 
 
 def setup(tmp: Path) -> tuple[dict, services.ConsoleConfig]:
-    lab = e7.build(tmp)
+    lab = lab_userns.build(tmp)
     config_path = tmp / "enforcer.json"
     config_path.write_text(json.dumps(lab["config"]), encoding="utf-8")
     cfg = services.ConsoleConfig(
@@ -106,7 +106,7 @@ class FlakyTransport:
     def call(self, request: dict[str, Any]) -> dict[str, Any]:
         if self.deliver:
             self.inner.call(request)
-        raise EnforcementUnavailable("transport_timeout", "fallo inyectado (laboratorio E8)")
+        raise EnforcementUnavailable("transport_timeout", "fallo inyectado (laboratorio userns)")
 
 
 def _confirm_in_child(cfg: services.ConsoleConfig, conf_id: str, queue) -> None:
@@ -122,7 +122,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
     rec = Recorder()
     holder = lab["holder"].pid
     try:
-        foreign_before, host_before = e7.foreign_listing(holder), e7.host_listing()
+        foreign_before, host_before = lab_userns.foreign_listing(holder), lab_userns.host_listing()
         console = Console(cfg)
         store = console.store
         lab_cfg = cfg.lab()
@@ -153,7 +153,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
         )
         draft = store.draft()
         saved = store.save_draft(
-            "E8: blacklist 10.203.7.1 + excepción TCP/18080",
+            "consola web: blacklist 10.203.7.1 + excepción TCP/18080",
             expected_head=draft["base"],
             expected_version=draft["version"],
         ).revision
@@ -352,7 +352,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
         # F29 — revisión vacía que retira bloqueos: exige reconocimiento explícito.
         restarted.refresh_status()
         restarted.confirm(restarted.prepare("apply", saved.id)["id"])
-        empty = store.save_rules([], "E8: revisión vacía", expected_head=store.head())
+        empty = store.save_rules([], "consola web: revisión vacía", expected_head=store.head())
         restarted.refresh_status()
         conf = restarted.prepare("apply", empty.id)
         try:
@@ -419,7 +419,8 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
         rec.check(
             "F26",
             "tabla ajena del namespace y ruleset del host simulado intactos",
-            e7.foreign_listing(holder) == foreign_before and e7.host_listing() == host_before,
+            lab_userns.foreign_listing(holder) == foreign_before
+            and lab_userns.host_listing() == host_before,
         )
         operations = [o["state"] for o in restarted.journal.operations(None)]
         rec.check(
@@ -434,7 +435,7 @@ def walkthrough(tmp: Path) -> dict[str, Any]:
     return {
         "environment": "namespace de usuario (unshare -rnm), kernel y nft reales, sin sudo",
         "kernel": os.uname().release,
-        "nft": e7.sh("nft", "--version").strip(),
+        "nft": lab_userns.sh("nft", "--version").strip(),
         "helper_version": HELPER_VERSION,
         "passed": all(c["passed"] for c in rec.checks),
         "checks": rec.checks,
@@ -532,10 +533,10 @@ def serve(port: int) -> int:
     deadline = time.monotonic() + 120
     while not ready.exists():
         if child.poll() is not None or time.monotonic() > deadline:
-            print("e8_userns_lab: el laboratorio no arrancó", file=sys.stderr)
+            print("userns_lab: el laboratorio no arrancó", file=sys.stderr)
             return 1
         time.sleep(0.3)
-    print(f"Consola E8 (laboratorio userns): http://127.0.0.1:{port}  {ready.read_text()}")
+    print(f"Consola web (laboratorio userns): http://127.0.0.1:{port}  {ready.read_text()}")
     sys.stdout.flush()
 
     async def listen(handle):
@@ -574,7 +575,7 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.out).write_text(text + "\n", encoding="utf-8")
     for check in result["checks"]:
         print(f"[{'ok' if check['passed'] else 'FALLO'}] {check['criterion']}: {check['check']}")
-    print(f"E8 recorrido: {'PASS' if result['passed'] else 'FAIL'}")
+    print(f"consola web — recorrido: {'PASS' if result['passed'] else 'FAIL'}")
     return 0 if result["passed"] else 1
 
 

@@ -3,7 +3,8 @@
 El cliente es la **única interfaz** de AIGate. La API versionada (`/api/v1`) y la SPA compilada se
 sirven desde el mismo origen y puerto (`python -m aigate.api`, `http://127.0.0.1:8501`, loopback),
 y la consola muestra lo que el servidor decide: no calcula decisiones ni elige fuentes. La consola
-heredada se retiró en T17 (`docs/refactor/DECISIONS.md`, ADR-09); su descripción histórica está en
+heredada se retiró en la migración al cliente React (`docs/refactor/DECISIONS.md`, ADR-09); su
+descripción histórica está en
 `docs/DASHBOARD.md`.
 
 Este documento responde a dos preguntas: **«quiero cambiar X, ¿qué archivo toco y qué prueba lo
@@ -54,6 +55,10 @@ cambio rompe el comportamiento.
 | El editor de reglas y sus diálogos | `frontend/src/pages/reglas/RuleEditorDialog.tsx`, `RuleDialogs.tsx` | `frontend/tests/reglas.test.tsx`, `frontend/tests/dialog.test.tsx` |
 | Un componente de `components/ui` (p. ej. la tabla) | `frontend/src/components/ui/DataTable/DataTable.tsx` (+ `rowCells.ts`, `DataTable.module.css`) | `frontend/tests/ui.test.tsx` |
 | Un campo de formulario | `frontend/src/components/ui/Form/` (`TextInput`, `NumberInput`, `Select`, `MultiSelect`, `Toggle`, `RangeSlider`, `Radio`, `Checkbox`, `Field`) | `frontend/tests/form.test.tsx` |
+| La carga de ficheros de eventos (arrastre y «Examinar») | `frontend/src/components/ui/Dropzone/Dropzone.tsx` (+ `Dropzone.module.css`): la misma pieza en Tráfico y en Reglas → Simulación | `frontend/tests/trafico.test.tsx`, `frontend/tests/sources.test.tsx` |
+| La ayuda contextual y la burbuja de un control deshabilitado | `frontend/src/components/ui/Tooltip/Tooltip.tsx` (`Tooltip` para el `?`, `Hint` para el motivo de un control que no acepta eventos) | `frontend/tests/dialog.test.tsx`, `frontend/tests/form.test.tsx` |
+| Las pestañas de Reglas y el valor de `?tab=` | `frontend/src/app/navigation.ts` (ids ASCII: `borrador`, `simulacion`, `aplicacion`, `historial`; las etiquetas visibles conservan su ortografía) y `frontend/src/components/ui/Tabs/Tabs.tsx` | `frontend/src/app/navigation.test.ts`, `frontend/tests/reglas.test.tsx` |
+| Una acción segura del tutorial (estado de vista, nunca una escritura) | `frontend/src/features/tours/targets.ts` (`performTourAction` publica `aigate:tour-action`) y la vista que la ejecuta (p. ej. `frontend/src/pages/trafico/TraficoPage.tsx`) | `frontend/src/features/tours/TourProvider.test.tsx`, `frontend/e2e/tours.mjs` |
 | Los estados vacío / carga / error / no soportado | `frontend/src/components/ui/States/States.tsx` | `frontend/tests/trafico.test.tsx` («estados», «garantías de pintado») |
 | Un componente de `components/shell` | `frontend/src/components/shell/{Topbar,PageFrame,PageHero,PageFooter,MetricsStrip}/` | `frontend/tests/trafico.test.tsx` («marco de la consola»), `frontend/e2e/run.mjs` |
 | El armazón y la barra lateral | `frontend/src/layouts/MainLayout.tsx`, `frontend/src/layouts/Sidebar.tsx` | `frontend/e2e/run.mjs` (geometría de `frontend/e2e/expectations.mjs`) |

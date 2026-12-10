@@ -4,7 +4,7 @@ import { counts, flag, isRecord, numberOf, text } from './narrow';
  * Estructuras de decisión que publica MONITOR.
  *
  * El contrato las declara `additionalProperties: true` (`MonitorOut.decisions`) porque son
- * estructuras del motor E6 y espejarlas en el esquema sería una segunda definición del dominio.
+ * estructuras del motor de políticas y espejarlas en el esquema sería una segunda definición del dominio.
  * Aquí se leen **una sola vez** con este analizador: nada del resto de la consola vuelve a
  * hurgar en `unknown`. Un evento que no trae lo mínimo (`event_id`, `action`) no se inventa: se
  * cuenta como descartado y la vista lo declara.

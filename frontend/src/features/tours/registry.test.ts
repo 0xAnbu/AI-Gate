@@ -120,7 +120,7 @@ describe('validación del catálogo de tutoriales', () => {
     });
     expect(codes(unknownTab)).toContain('unknown-tab');
 
-    const tabOnTraffic = catalog({ tours: [tour({ steps: [step({ tab: 'Simulación' })] })] });
+    const tabOnTraffic = catalog({ tours: [tour({ steps: [step({ tab: 'simulacion' })] })] });
     expect(codes(tabOnTraffic)).toContain('tab-without-rules');
   });
 
@@ -300,7 +300,7 @@ describe('registro publicado', () => {
     expect(second.tours.get('seccion-trafico')).toEqual(first.tours.get('seccion-trafico'));
   });
 
-  it('el catálogo publicado en esta entrega es válido y no inventa recorridos', () => {
+  it('el catálogo publicado en esta versión es válido y no inventa recorridos', () => {
     const registry = buildRegistry({ version: 1, features: [], tours: [] });
     expect(registry.tours.size).toBe(0);
     expect(registry.features.size).toBe(0);

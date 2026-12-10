@@ -1,11 +1,11 @@
-"""Resumen reproducible de los errores del modelo E5 en el conjunto de test (E9, C.1).
+"""Resumen reproducible de los errores del clasificador ML en el conjunto de test.
 
 Lee el artefacto de evaluación ya versionado (``models/flow-classifier/evaluation.json``),
 **no** vuelve a puntuar ni reentrena, y emite recuentos con sus denominadores por condición,
 etiqueta, proveedor, ruta y escenario, además de la concentración de errores por sesión.
 
-    python scripts/e9_model_errors.py            # Markdown + JSON agregado
-    python scripts/e9_model_errors.py --json     # solo JSON
+    python scripts/model_error_report.py            # Markdown + JSON agregado
+    python scripts/model_error_report.py --json     # solo JSON
 
 Los identificadores de sesión no se imprimen: son datos privados del experimento. La
 concentración se resume en «cuántas sesiones», «cuántas con errores» y la cuota del top-3.
@@ -110,7 +110,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     if not args.evaluation.is_file():
-        parser.error(f"no existe {args.evaluation}: el modelo privado de E5 no está disponible")
+        parser.error(
+            f"no existe {args.evaluation}: falta el artefacto de evaluación del clasificador ML"
+        )
     summary = summarize(json.loads(args.evaluation.read_text(encoding="utf-8")))
     if args.json:
         print(json.dumps(summary, indent=2, sort_keys=True))

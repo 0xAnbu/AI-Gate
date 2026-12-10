@@ -12,8 +12,8 @@
 | PoC de seguridad de red para Linux: gateway experimental que observa tráfico, lo evalúa con un motor de políticas y aplica decisiones con nftables dentro de un perímetro de laboratorio | Vigente | `docs/POLICY.md`, `docs/VALIDATION.md` |
 | Interfaz **única**: un servidor sirve la API versionada `/api/v1/**` y el SPA compilado en el mismo origen y puerto `127.0.0.1:8501` | Vigente | `src/aigate/api/app.py`, `src/aigate/api/frontend.py`; `tests/unit/test_api_frontend.py` |
 | Ejecución ordinaria: usuario normal, sólo loopback, sin Node en runtime | Vigente | `linux-launcher.sh`, `tests/unit/test_distribution_bundle.py` |
-| La consola heredada (motor anterior con selectores internos) se retiró en T17 | Histórico | ADR-09 en `docs/refactor/DECISIONS.md`; `tests/unit/test_architecture_dependencies.py` |
-| Enforcement real acreditado dentro de un laboratorio userns sin sudo (kernel y nftables reales) | Vigente | `scripts/e8_userns_lab.py`, `tests/unit/test_dashboard_userns.py` |
+| La consola heredada (motor anterior con selectores internos) se retiró en la migración al cliente React | Histórico | ADR-09 en `docs/refactor/DECISIONS.md`; `tests/unit/test_architecture_dependencies.py` |
+| Enforcement real acreditado dentro de un laboratorio userns sin sudo (kernel y nftables reales) | Vigente | `scripts/userns_lab.py`, `tests/unit/test_dashboard_userns.py` |
 | Matriz de paridad V/F/Q/S/X | 68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED | `docs/refactor/MIGRATION_MATRIX.md` |
 | CI de 8 jobs (ubuntu + windows, E2E con Chromium real) | Verde en el SHA entregado `8e737ef` (run 48400374829) | `.github/workflows/tests.yml` |
 
@@ -82,7 +82,7 @@ frontend/
 
 tests/
 ├── unit/                   por capa y por recurso (ver §5)
-└── integration/            demo E9 de extremo a extremo (test_e9_demo.py)
+└── integration/            demo de extremo a extremo (test_demo_walkthrough.py)
 ```
 
 La dirección de dependencias es **hacia dentro**: `api → application → dominio/infraestructura`.
@@ -173,7 +173,7 @@ Fronteras del cliente en `frontend/tests/`:
 | `make dashboard` | `python -m aigate.api [--port N]` | API `/api/v1` + SPA compilado en un proceso. Exige `frontend/dist` |
 | `make bundle` | `cd frontend && npm run build` | Compila el SPA y escribe `dist/aigate-build.json` (hashes por fichero + huella de fuentes). Node sólo aquí |
 | `make bundle-check` | `.venv/bin/python -m aigate.api --check-bundle` | Integridad y vigencia sin Node: `0` íntegro · `3` ausente · `4` incoherente · `5` obsoleto |
-| `make dashboard-lab` | `scripts/e8_userns_lab.py serve --port 8599` | Servidor único dentro del laboratorio userns sin sudo (kernel y nftables reales) |
+| `make dashboard-lab` | `scripts/userns_lab.py serve --port 8599` | Servidor único dentro del laboratorio userns sin sudo (kernel y nftables reales) |
 | `make check` | `ruff check` + `ruff format --check` + `pytest` | Gate de calidad Python |
 | `pwsh -File windows-launcher.ps1` | delega en `scripts/windows/` | Equivalente Windows, acreditado **sólo** por CI (`-WhatIf`); el arranque real es un gap declarado |
 
@@ -214,7 +214,7 @@ seguridad acreditada que este producto no tiene.
 | Linux con helper instalado por root (frontera sudo/sudoers) | **Pendiente** | `docs/POLICY.md` §10; fila C01 de la matriz |
 | Windows / WFP por named pipe | **Sólo por CI**: `windows-launcher.ps1 -WhatIf`; sin arranque real acreditado | filas F40 y Q08 `BLOCKED` en `docs/refactor/MIGRATION_MATRIX.md` |
 | `systemd-run` real (cgroup propio) | **Pendiente** | `docs/PROCESS_IDENTITY.md` |
-| Corpus privado E4 y bundle E5 | **BLOCKED** (X02/X03) | `docs/refactor/MIGRATION_MATRIX.md` |
+| Corpus privado de laboratorio y bundle del clasificador ML | **BLOCKED** (X02/X03) | `docs/refactor/MIGRATION_MATRIX.md` |
 | Modelo de amenaza | Un operador local confiable; sin autenticación ni aislamiento entre procesos locales | `README.md`, ADR-09 |
 | Texturas «Abrigo» | Uso local; no redistribuir sin derechos confirmados (D-059) | `docs/DESIGN_SYSTEM.md` §2 |
 | Distribución | No exportar el árbol actual como paquete público | D-059; `/home/kali/Development/.aigate-control/DEFERRED.md` |

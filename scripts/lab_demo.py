@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Recorrido E7 como usuario ordinario contra el helper instalado (sin sudo interactivo).
+"""Recorrido del laboratorio de red como usuario ordinario contra el helper instalado (sin sudo).
 
 Precondiciones (una vez, el operador con sudo): ``sudo scripts/enforcer_install.sh install``
-y ``sudo scripts/e7_lab.sh up``. Después, como el usuario autorizado::
+y ``sudo scripts/lab_setup.sh up``. Después, como el usuario autorizado::
 
-    .venv/bin/python scripts/e7_demo.py preflight
-    .venv/bin/python scripts/e7_demo.py run --out e7-evidence.json
-    .venv/bin/python scripts/e7_demo.py extract e7-evidence.json   # resumen, sin re-ejecutar
+    .venv/bin/python scripts/lab_demo.py preflight
+    .venv/bin/python scripts/lab_demo.py run --out lab-evidence.json
+    .venv/bin/python scripts/lab_demo.py extract lab-evidence.json   # resumen, sin re-ejecutar
 
 ``run`` arranca el fixture HTTP en 10.203.7.1:18080 y :18443, crea un almacén de revisiones
 temporal, guarda dos revisiones explícitas de laboratorio y recorre: línea base, preview,
 aplicación, sondas desde el agente, su hijo y un control externo con contadores, reintentos,
 rechazos, sustitución por una revisión con conflicto, rollback, reapertura y cleanup. Toda
-llamada privilegiada pasa por ``EnforcementClient`` + ``SudoTransport``, la fachada de E8.
+llamada privilegiada pasa por ``EnforcementClient`` + ``SudoTransport``, la fachada de la
+consola web.
 Sale con 0 solo si todas las comprobaciones pasan. ``preflight`` y ``run`` exigen que la
 versión del helper instalado (``helper_version``) sea la del checkout que se valida.
 """
@@ -68,7 +69,7 @@ def lab_config(run_dir: Path) -> demo.LabConfig:
 def preflight(cfg: demo.LabConfig, store_dir: Path) -> int:
     problems = []
     if not cfg.agent_info.exists():
-        problems.append(f"falta {cfg.agent_info}: ejecuta 'sudo scripts/e7_lab.sh up'")
+        problems.append(f"falta {cfg.agent_info}: ejecuta 'sudo scripts/lab_setup.sh up'")
     store = PolicyStore(store_dir)
     store.init()
     print(json.dumps(provenance(), indent=2))
@@ -144,18 +145,19 @@ def main(argv: list[str] | None = None) -> int:
     store_dir = Path(args.store) if args.store else None
     if args.command == "preflight":
         # Almacén temporal: preflight no debe crear el directorio del laboratorio (/run/user/<uid>/
-        # aigate-e7), que «e7_lab.sh up» exige inexistente.
+        # aigate-e7), que «lab_setup.sh up» exige inexistente.
         with tempfile.TemporaryDirectory(prefix="aigate-preflight-") as tmp:
             return preflight(cfg, store_dir or Path(tmp) / "store")
     origin = provenance()
     try:
         installed = SudoTransport().call({"op": "status", "agent": demo.AGENT, "request_id": "v"})
     except EnforcementUnavailable as error:
-        print(f"E7: helper no disponible ({error.code}): {error}", file=sys.stderr)
+        print(f"laboratorio de red: helper no disponible ({error.code}): {error}", file=sys.stderr)
         return 1
     if installed.get("helper_version") != HELPER_VERSION:
         print(
-            f"E7: helper instalado {installed.get('helper_version')} ≠ checkout {HELPER_VERSION}; "
+            f"laboratorio de red: helper instalado {installed.get('helper_version')} "
+            f"≠ checkout {HELPER_VERSION}; "
             "reinstalar antes de validar",
             file=sys.stderr,
         )

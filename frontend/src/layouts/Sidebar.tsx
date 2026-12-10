@@ -98,7 +98,7 @@ export function Sidebar() {
           con la que cree que corre.
         */}
         <p className={styles.version}>
-          <span className={styles.versionLine}>AIGATE · E8 · LABORATORIO LOCAL</span>
+          <span className={styles.versionLine}>AIGATE · CONSOLA · LABORATORIO LOCAL</span>
           <span className={styles.versionLine}>{versionLine}</span>
         </p>
       </div>

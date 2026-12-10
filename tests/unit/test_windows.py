@@ -69,7 +69,7 @@ def test_no_future_leakage_when_rows_are_appended() -> None:
 
 
 def test_output_follows_input_order_not_time_order() -> None:
-    # Contrato E4: el elemento i corresponde a la fila i de entrada.
+    # Contrato del artefacto de features: el elemento i corresponde a la fila i de entrada.
     counts = retrospective_counts(
         rows((130.0, "192.0.2.1", 443), (100.0, "192.0.2.1", 443), (170.0, "192.0.2.2", 443))
     )

@@ -1,5 +1,5 @@
 {
-  "synthetic": "FIXTURE SINTÉTICO E8: flujos que reproducen la topología del laboratorio E7 (aigate-e7, 10.203.7.2 -> 10.203.7.1); no procede de capturas ni de agentes LLM reales",
+  "synthetic": "FIXTURE SINTÉTICO: flujos que reproducen la topología del laboratorio de red (aigate-e7, 10.203.7.2 -> 10.203.7.1); no procede de capturas ni de agentes LLM reales",
   "events": [
     {
       "event_id": "lab-agent-18080-a",

@@ -1,6 +1,6 @@
-"""E8 con kernel y nftables reales, sin sudo: el recorrido de la consola en un userns.
+"""Consola web con kernel y nftables reales, sin sudo: el recorrido de la consola en un userns.
 
-Ejecuta ``scripts/e8_userns_lab.py walkthrough`` bajo ``unshare -rnm``: los mismos servicios
+Ejecuta ``scripts/userns_lab.py walkthrough`` bajo ``unshare -rnm``: los mismos servicios
 que usa la web (confirmación persistida, envío idempotente, verificación con sondas fijas) contra
 el núcleo del helper con ``nft`` real. Se omite donde no hay namespaces de usuario. No sustituye
 a la validación con el helper instalado vía sudo ni a la prueba en navegador.
@@ -31,7 +31,7 @@ def walkthrough(tmp_path_factory) -> dict:
             "-rnm",
             "--fork",
             sys.executable,
-            str(ROOT / "scripts/e8_userns_lab.py"),
+            str(ROOT / "scripts/userns_lab.py"),
             "walkthrough",
             "--out",
             str(out),

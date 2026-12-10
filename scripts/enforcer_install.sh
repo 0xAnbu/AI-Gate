@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalación única del helper privilegiado de E7 (requiere sudo; la ejecuta el operador).
+# Instalación única del helper privilegiado del laboratorio de red (requiere sudo; la ejecuta el operador).
 #
 #   sudo scripts/enforcer_install.sh install [--user NOMBRE]   # copia de root + configuración + regla sudoers
 #   sudo scripts/enforcer_install.sh check [--user NOMBRE]     # huellas y prueba de la regla sudo como el usuario
@@ -99,7 +99,7 @@ cmd_install() {
     done
     install -o root -g root -m 0755 /dev/stdin "$WRAPPER" <<EOF
 #!/usr/bin/python3 -IB
-# AIGate E7: helper privilegiado. Instalado por scripts/enforcer_install.sh; no editar.
+# AIGate: helper privilegiado. Instalado por scripts/enforcer_install.sh; no editar.
 import sys
 
 sys.path.insert(0, "$LIB_ROOT")
@@ -153,7 +153,7 @@ cmd_check() {
         || die "configuración ilegible: $CONF"
     user="$(id -nu -- "$uid" 2>/dev/null)" || die "el uid autorizado $uid no existe"
     log "huellas de la instalación correctas"
-    log "versión instalada: $(cat "$VERSION_FILE" 2>/dev/null || echo 'sin enforcer.version (instalación anterior a E7.1: reinstalar)') (helper_version calculada ahora: $(installed_version))"
+    log "versión instalada: $(cat "$VERSION_FILE" 2>/dev/null || echo 'sin enforcer.version (instalación anterior: reinstalar)') (helper_version calculada ahora: $(installed_version))"
     local module differs=0
     for module in "${MODULES[@]}"; do
         cmp -s "$REPO/src/aigate/enforcement/$module.py" "$LIB/$module.py" || { differs=1; log "difiere del checkout: $module.py"; }

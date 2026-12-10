@@ -88,6 +88,21 @@ export function ApplyTab({
           ? 'Hay una operación sin resolver: resuélvela antes de vincular el namespace.'
           : 'Vuelve a vincular el namespace recreado por el laboratorio.'
         : (recoveryMessage ?? 'El helper no pide revincular el namespace.');
+  /** Condiciones que la consola comprueba para habilitar el botón, en el orden en que las mira. */
+  const rebindConditions = [
+    helper.record === null
+      ? 'falta consultar el estado del helper'
+      : helper.record.ok
+        ? 'helper disponible'
+        : `el helper no responde (${helper.record.reason?.message ?? 'sin detalle'})`,
+    rebindAllowed
+      ? `recuperación ${recoveryCode} observada`
+      : 'recuperación netns_changed o legacy_unbound (ahora: ninguna que lo pida)',
+    unresolved.length === 0
+      ? 'ninguna operación sin resolver'
+      : `${unresolved.length} operación(es) sin resolver`,
+  ];
+  const rebindHint = `Vincular namespace está deshabilitado: ${rebindReason}\nPara habilitarlo hace falta: ${rebindConditions.join('; ')}.`;
   const reasons =
     helper.record === null
       ? ['consulta el estado del helper']
@@ -105,7 +120,11 @@ export function ApplyTab({
           testId="panel-apply-ops"
           tourId="apply-panel"
         >
-          <div data-testid="panel-apply-pending" data-tour-id="apply-pending-ops">
+          <div
+            className={styles.block}
+            data-testid="panel-apply-pending"
+            data-tour-id="apply-pending-ops"
+          >
             <SectionTitle>Operaciones pendientes</SectionTitle>
             {unresolved.length === 0 ? (
               <EmptyState title="Ninguna operación sin resolver: ningún envío quedó sin respuesta." />
@@ -143,7 +162,7 @@ export function ApplyTab({
           {revisions.length === 0 ? (
             <EmptyState title="No hay revisiones guardadas: guarda el borrador antes de aplicar." />
           ) : (
-            <>
+            <div className={styles.block}>
               <div className={styles.row}>
                 <Select
                   label="Revisión guardada a aplicar"
@@ -170,57 +189,59 @@ export function ApplyTab({
                   {`APPLY no disponible: ${reasons.join('; ')}`}
                 </Callout>
               )}
-            </>
-          )}
-          <div className={styles.rowThree}>
-            <Button
-              icon="undo"
-              block
-              disabled={rollbackBlockers.length > 0 || helper.record === null || preparing}
-              title={
-                rollbackBlockers.length > 0
-                  ? `Bloqueado: ${rollbackBlockers.map((check) => check.check).join(', ')}`
-                  : 'Reinstala la revisión efectiva anterior del helper.'
-              }
-              testId="ap-rollback"
-              onClick={() => onPrepare('rollback')}
-            >
-              Revertir aplicación
-            </Button>
-            <Button
-              icon="delete"
-              block
-              disabled={cleanupBlockers.length > 0 || helper.record === null || preparing}
-              title={
-                cleanupBlockers.length > 0
-                  ? `Bloqueado: ${cleanupBlockers.map((check) => check.check).join(', ')}`
-                  : 'Borra solo la tabla propia inet aigate_policy del namespace.'
-              }
-              testId="ap-cleanup"
-              onClick={() => onPrepare('cleanup')}
-            >
-              Retirar filtro AIGate
-            </Button>
-            <Button
-              icon="network"
-              block
-              disabled={!rebindReady || preparing}
-              title={rebindReason}
-              testId="ap-rebind"
-              tourId="apply-rebind"
-              onClick={() => onPrepare('rebind')}
-            >
-              Vincular namespace
-            </Button>
-          </div>
-          {rebindReady || (recoveryCode === null && unresolved.length === 0) ? null : (
-            <div data-testid="rebind-reason">
-              <Callout tone="warn" role="status">
-                {rebindReason}
-              </Callout>
             </div>
           )}
-          <div data-testid="prepared-confirmation">
+          <div className={styles.block}>
+            <div className={styles.rowNamespace}>
+              <Button
+                icon="undo"
+                block
+                disabled={rollbackBlockers.length > 0 || helper.record === null || preparing}
+                title={
+                  rollbackBlockers.length > 0
+                    ? `Bloqueado: ${rollbackBlockers.map((check) => check.check).join(', ')}`
+                    : 'Reinstala la revisión efectiva anterior del helper.'
+                }
+                testId="ap-rollback"
+                onClick={() => onPrepare('rollback')}
+              >
+                Revertir aplicación
+              </Button>
+              <Button
+                icon="delete"
+                block
+                disabled={cleanupBlockers.length > 0 || helper.record === null || preparing}
+                title={
+                  cleanupBlockers.length > 0
+                    ? `Bloqueado: ${cleanupBlockers.map((check) => check.check).join(', ')}`
+                    : 'Borra solo la tabla propia inet aigate_policy del namespace.'
+                }
+                testId="ap-cleanup"
+                onClick={() => onPrepare('cleanup')}
+              >
+                Retirar filtro AIGate
+              </Button>
+              <Button
+                icon="network"
+                block
+                disabled={!rebindReady || preparing}
+                title={rebindHint}
+                testId="ap-rebind"
+                tourId="apply-rebind"
+                onClick={() => onPrepare('rebind')}
+              >
+                Vincular namespace
+              </Button>
+            </div>
+            {rebindReady || (recoveryCode === null && unresolved.length === 0) ? null : (
+              <div data-testid="rebind-reason">
+                <Callout tone="warn" role="status">
+                  {rebindReason}
+                </Callout>
+              </div>
+            )}
+          </div>
+          <div className={styles.block} data-testid="prepared-confirmation">
             <SectionTitle>
               {confirmation === null
                 ? 'Confirmación preparada'
@@ -242,13 +263,15 @@ export function ApplyTab({
               />
             )}
             {/* El reconocimiento pertenece a la confirmación vigente; sin ella no se puede marcar. */}
-            {!(confirmation === null || !confirmation.removesAll)&&<Checkbox
-              label="Reconozco que esta operación retira todas las reglas instaladas del namespace."
-              checked={acknowledged}
-              onChange={onAcknowledge}
-              testId="ack-rm"
-              tourId="apply-ack-remove"
-            />}
+            {!(confirmation === null || !confirmation.removesAll) && (
+              <Checkbox
+                label="Reconozco que esta operación retira todas las reglas instaladas del namespace."
+                checked={acknowledged}
+                onChange={onAcknowledge}
+                testId="ack-rm"
+                tourId="apply-ack-remove"
+              />
+            )}
             {confirmation !== null && confirmation.removesAll ? (
               <Callout tone="warn">
                 La revisión deja el plan vacío: confirmar retira <strong>todas</strong> las reglas
@@ -270,20 +293,22 @@ export function ApplyTab({
               Confirmar operación de red
             </Button>
           </div>
-          <DataTable
-            label="Operaciones y su efecto"
-            columns={['Operación', 'Efecto']}
-            rows={[
-              ['Restaurar reglas (Historial)', 'crea una revisión lógica; sin efecto de red'],
-              ['Revertir aplicación', 'recupera la revisión efectiva anterior en el namespace'],
-              ['Retirar filtro AIGate', 'elimina solo los objetos propios'],
-              [
-                'Vincular namespace',
-                'solo con recuperación netns_changed/legacy_unbound; no instala nada',
-              ],
-            ]}
-            wrap
-          />
+          <div className={styles.block}>
+            <DataTable
+              label="Operaciones y su efecto"
+              columns={['Operación', 'Efecto']}
+              rows={[
+                ['Restaurar reglas (Historial)', 'crea una revisión lógica; sin efecto de red'],
+                ['Revertir aplicación', 'recupera la revisión efectiva anterior en el namespace'],
+                ['Retirar filtro AIGate', 'elimina solo los objetos propios'],
+                [
+                  'Vincular namespace',
+                  'solo con recuperación netns_changed/legacy_unbound; no instala nada',
+                ],
+              ]}
+              wrap
+            />
+          </div>
         </Panel>
         {/*
           El panel existe siempre: con una operación enseña su respuesta registrada y, sin ninguna,

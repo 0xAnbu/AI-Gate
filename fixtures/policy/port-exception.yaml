@@ -1,6 +1,6 @@
-# FIXTURE SINTÉTICO (E6). Blacklist TCP hacia 192.0.2.10 (TEST-NET-1) para el agente
-# local con una excepción exacta TCP/8443. Representable con selectores de red si E7
-# verifica el ámbito agent:lab-agent en vivo.
+# FIXTURE SINTÉTICO. Blacklist TCP hacia 192.0.2.10 (TEST-NET-1) para el agente
+# local con una excepción exacta TCP/8443. Representable con selectores de red si el
+# laboratorio de red verifica el ámbito agent:lab-agent en vivo.
 rules:
   - id: bl-lab-dst
     kind: blacklist

@@ -18,7 +18,7 @@ export const SELECTOR_HELP: Readonly<Record<string, string>> = {
     'Nombre observado (TLS SNI o HTTP Host). Exacto o *.base (subdominios, sin el apex). Solo ' +
     'monitorización: nftables no ve el SNI.',
   category: 'Categoría de servicio (provenance-rules-v1). Solo monitorización.',
-  ml_score_min: 'Umbral del score E5 para esta regla (no calibrado). Solo ALERT/REVIEW.',
+  ml_score_min: 'Umbral del score ML para esta regla (no calibrado). Solo ALERT/REVIEW.',
 };
 
 /** Campos del editor: los del formulario más la identidad y el alcance. */
@@ -96,11 +96,37 @@ export function diffSummary(diff: {
   return `+${diff.added.length} · −${diff.removed.length} · ~${diff.changed.length}`;
 }
 
-/** Etiqueta de una revisión base del simulador (`rules._simulation_tab.bases`). */
-export function baseLabel(ref: string): string {
-  if (ref === 'head') return 'HEAD guardado';
+/**
+ * Descripción de una revisión guardada: `r0003 — Excepción para API de OpenAI`.
+ *
+ * Los selectores del simulador y del historial muestran el identificador **con** la descripción
+ * que el operador escribió al guardar: `r0003` solo no dice qué cambió.
+ */
+export function describeRevision(revision: {
+  readonly id: string;
+  readonly message: string;
+}): string {
+  return revision.message === '' ? revision.id : `${revision.id} — ${revision.message}`;
+}
+
+/**
+ * Etiqueta de una revisión base del simulador (`rules._simulation_tab.bases`).
+ *
+ * `head` se resuelve a la revisión que hoy es cabeza y se publica como
+ * `HEAD (r0003 — descripción)`; sin cabeza guardada se dice lo único que se sabe.
+ */
+export function baseLabel(
+  ref: string,
+  revisions: readonly { readonly id: string; readonly message: string }[],
+  head: string | null,
+): string {
   if (ref === 'empty') return 'Vacía (sin reglas)';
-  return ref;
+  if (ref === 'head') {
+    const current = revisions.find((revision) => revision.id === head);
+    return current === undefined ? 'HEAD guardado' : `HEAD (${describeRevision(current)})`;
+  }
+  const revision = revisions.find((item) => item.id === ref);
+  return revision === undefined ? ref : describeRevision(revision);
 }
 
 /** Las primeras 8 cifras de un digest, o «—» (`rules._short`). */

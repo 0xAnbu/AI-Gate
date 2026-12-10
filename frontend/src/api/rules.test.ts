@@ -40,7 +40,7 @@ const ML_RULE: Rule = {
   scope: 'agent:lab-demo',
   priority: 100,
   enabled: true,
-  reason: 'umbral del clasificador E5',
+  reason: 'umbral del clasificador ML',
   match: { ml_score_min: [0.7], dst_port: [443] },
 };
 
@@ -89,7 +89,7 @@ describe('validación de reglas sin tocar el almacén', () => {
       scope: 'agent:lab-demo',
       priority: 100,
       enabled: true,
-      reason: 'umbral del clasificador E5',
+      reason: 'umbral del clasificador ML',
       match: { ml_score_min: 0.7, dst_port: [443] },
     });
   });

@@ -30,7 +30,7 @@
 
 .NOTES
     No requiere Administrador ni credenciales de IA. El equivalente en Linux es
-    ``scripts/e7_lab.sh``; con ``-WhatIf`` no crea ni arranca nada.
+    ``scripts/lab_setup.sh``; con ``-WhatIf`` no crea ni arranca nada.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(

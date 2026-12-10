@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { ensureSession } from '../../src/api/client';
 import { createRule, fetchDraft, type RuleInput } from '../../src/api/rules';
 import { rulesKeys } from '../../src/hooks/useRules';
+import { closeOptions, pickOption } from '../select';
 import { renderApp } from '../support';
 import { bridge, startApi, type ApiServer, type Bridge } from './server';
 
@@ -97,13 +98,18 @@ function engineResult(sourceId: string): Promise<SimulationJson> {
  */
 async function simulateThroughUi(sourceId: string) {
   const user = userEvent.setup();
-  const app = renderApp(['/reglas?tab=Simulaci%C3%B3n']);
+  const app = renderApp(['/reglas?tab=simulacion']);
   await screen.findByText('Simulación del borrador');
   const select = screen.getByLabelText('Fuente de datos');
-  await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1), {
-    timeout: 20_000,
-  });
-  await user.selectOptions(select, sourceId);
+  // Las opciones de un combobox solo existen desplegado: se abre para esperar a que el motor
+  // publique la fuente pedida y se cierra antes de elegirla.
+  await user.click(select);
+  await waitFor(
+    () => expect(screen.getByTestId(`sim-source-option-${sourceId}`)).toBeInTheDocument(),
+    { timeout: 20_000 },
+  );
+  await closeOptions(user, select);
+  await pickOption(user, select, sourceId);
   await user.click(screen.getByRole('button', { name: 'Simular borrador' }));
   await screen.findByTestId('sim-summary', undefined, { timeout: 20_000 });
   return { client: app.client, user };
@@ -194,9 +200,13 @@ describe('F21 · obsolescencia por cambio de borrador, revisión o fuente', () =
   it('cambiar la revisión base invalida el resultado', async () => {
     const sources = await raw<SourceJson[]>('/sources');
     const { user } = await simulateThroughUi(sources[0]!.id);
-    expect(screen.queryByTestId('sim-stale')).toBeNull();
+    // El resultado arranca vigente: la obsolescencia se calcula con la huella de MONITOR, que
+    // llega en su propia lectura, así que se espera a que el cálculo quede asentado.
+    await waitFor(() => expect(screen.queryByTestId('sim-stale')).toBeNull(), {
+      timeout: 20_000,
+    });
 
-    await user.selectOptions(screen.getByLabelText('Revisión base'), 'empty');
+    await pickOption(user, screen.getByLabelText('Revisión base'), 'empty');
 
     const stale = await screen.findByTestId('sim-stale', undefined, { timeout: 20_000 });
     expect(within(stale).getByText(/cambió la revisión base/)).toBeInTheDocument();
@@ -208,9 +218,11 @@ describe('F21 · obsolescencia por cambio de borrador, revisión o fuente', () =
     const sources = await raw<SourceJson[]>('/sources');
     expect(sources.length).toBeGreaterThan(1);
     const { user } = await simulateThroughUi(sources[0]!.id);
-    expect(screen.queryByTestId('sim-stale')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('sim-stale')).toBeNull(), {
+      timeout: 20_000,
+    });
 
-    await user.selectOptions(screen.getByLabelText('Fuente de datos'), sources[1]!.id);
+    await pickOption(user, screen.getByLabelText('Fuente de datos'), sources[1]!.id);
 
     // La huella de la fuente la publica MONITOR: la obsolescencia se anuncia cuando llega.
     const stale = await screen.findByTestId('sim-stale', undefined, { timeout: 30_000 });

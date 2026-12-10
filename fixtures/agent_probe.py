@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""FIXTURE E7: proceso de prueba que representa al agente dentro de su namespace.
+"""FIXTURE del laboratorio de red: proceso de prueba que representa al agente en su namespace.
 
 No es un agente de IA. Se lanza dentro del namespace dedicado como el usuario ordinario
-(``scripts/e7_lab.sh up``) y deja que un cliente sin privilegios le pida conexiones
+(``scripts/lab_setup.sh up``) y deja que un cliente sin privilegios le pida conexiones
 **nuevas** desde ese namespace, hechas por él mismo o por un **hijo** persistente:
 
     python fixtures/agent_probe.py --socket RUN/agent.sock --info RUN/agent.json
@@ -73,7 +73,7 @@ def serve(socket_path: Path, info_path: Path) -> int:
         text=True,
     )
     info = {
-        "fixture": "E7 agent_probe (no es un agente de IA)",
+        "fixture": "agent_probe del laboratorio de red (no es un agente de IA)",
         "pid": os.getpid(),
         "starttime": starttime(os.getpid()),
         "child_pid": child.pid,

@@ -1,27 +1,28 @@
 #!/usr/bin/env python3
-"""Laboratorio E7 con kernel real **sin sudo**, dentro de un namespace de usuario.
+"""Laboratorio de red con kernel real **sin sudo**, dentro de un namespace de usuario.
 
 Uso (desde la raíz del repositorio)::
 
-    unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py [--out FICHERO.json]
+    unshare -rnm --fork .venv/bin/python scripts/lab_userns.py [--out FICHERO.json]
 
 ``unshare -rnm`` crea un namespace de usuario (uid 0 solo dentro de él), de red y de
-montaje. Dentro se reproduce la topología de ``scripts/e7_lab.sh``: un namespace «host»
+montaje. Dentro se reproduce la topología de ``scripts/lab_setup.sh``: un namespace «host»
 simulado con el fixture HTTP en 10.203.7.1 (dos puertos) y un namespace del agente con
 ``veth-n-e7`` 10.203.7.2, el FIXTURE ``agent_probe.py`` y su hijo, y una tabla ajena
 ``inet lab_foreign``. El núcleo privilegiado (:class:`Enforcer`) se ejecuta en proceso con
-``nft`` real y se usa a través de la misma fachada que E8.
+``nft`` real y se usa a través de la misma fachada que la consola web.
 
 Qué **no** prueba: la frontera ``sudo``/sudoers, la configuración propiedad de root, el
 namespace real del host ni el firewall del host real. Eso es la validación privilegiada
-(``scripts/e7_lab.sh`` + ``scripts/enforcer_install.sh`` + ``scripts/e7_demo.py``).
+(``scripts/lab_setup.sh`` + ``scripts/enforcer_install.sh`` + ``scripts/lab_demo.py``).
 
 Además del recorrido común (:mod:`aigate.enforcement.demo`), ejecuta escenarios adversos que
-solo pueden prepararse controlando la configuración o inyectando fallos (correctivo E7.1):
-fallo entre kernel y registro con reintento, tabla propia alterada, restauración que no se
-verifica, tabla ajena durante la recuperación y durante operaciones ordinarias, namespace
-sustituido entre validar y aplicar, operación pendiente con namespace recreado y ``rebind``,
-namespace del host (también con pendiente), uid no autorizado y estado persistido de E7.
+solo pueden prepararse controlando la configuración o inyectando fallos (aislamiento de
+/run/user): fallo entre kernel y registro con reintento, tabla propia alterada, restauración
+que no se verifica, tabla ajena durante la recuperación y durante operaciones ordinarias,
+namespace sustituido entre validar y aplicar, operación pendiente con namespace recreado y
+``rebind``, namespace del host (también con pendiente), uid no autorizado y estado persistido
+del laboratorio.
 """
 
 from __future__ import annotations
@@ -229,7 +230,7 @@ def scenarios(lab: dict, tmp: Path) -> dict:
         reset_kernel(pid)
         ns(pid, "nft", "add", "table", "inet", "aigate_policy", '{ comment "OTRA" ; }')
 
-    # T09/T14/T17 — fallo entre kernel y registro; reapertura; reintento idéntico; histórico.
+    # fallo entre kernel y registro; reapertura; reintento idéntico; histórico.
     c1 = cfg("crash")
     request = client(c1).prepare_apply(
         r1, expected_effective(client(c1).status()), process, "crash-req"
@@ -275,7 +276,7 @@ def scenarios(lab: dict, tmp: Path) -> dict:
     }
     reset_kernel()
 
-    # T10 — tabla propia alterada durante un fallo: se restaura la última buena.
+    # tabla propia alterada durante un fallo: se restaura la última buena.
     c2 = cfg("tamper")
     first = client(c2).apply(r1, expected_effective(client(c2).status()), process)
     try:
@@ -292,7 +293,7 @@ def scenarios(lab: dict, tmp: Path) -> dict:
     }
     reset_kernel()
 
-    # T11 — la restauración no se verifica: estado explícito, sin éxito falso.
+    # la restauración no se verifica: estado explícito, sin éxito falso.
     c3 = cfg("noop")
     broken = NoopWritesRunner(c3["nft_path"])
     first = client(c3, runner=broken).apply(r1, expected_effective(client(c3).status()), process)
@@ -332,7 +333,7 @@ def scenarios(lab: dict, tmp: Path) -> dict:
     }
     reset_kernel()
 
-    # T06 — tabla ajena aparece durante una operación pendiente: la recuperación no la toca.
+    # tabla ajena aparece durante una operación pendiente: la recuperación no la toca.
     c4 = cfg("foreign-recovery")
     first = client(c4).apply(r1, expected_effective(client(c4).status()), process)
     try:
@@ -357,7 +358,7 @@ def scenarios(lab: dict, tmp: Path) -> dict:
     }
     client(c4).cleanup(expected_effective(resumed))
 
-    # T05 — tabla ajena en operaciones ordinarias: status, preview, apply y cleanup.
+    # tabla ajena en operaciones ordinarias: status, preview, apply y cleanup.
     c5 = cfg("foreign-ordinary")
     foreign_table()
     listing = own_table(holder)
@@ -393,7 +394,7 @@ def scenarios(lab: dict, tmp: Path) -> dict:
     other.kill()
     reset_kernel()
 
-    # T07/T29 — pendiente y laboratorio recreado: nada se recupera en el namespace nuevo;
+    # pendiente y laboratorio recreado: nada se recupera en el namespace nuevo;
     # rebind explícito con el agente acreditado allí; luego aplicación voluntaria.
     c7 = cfg("recreated")
     first = client(c7).apply(r1, expected_effective(client(c7).status()), process)
@@ -439,7 +440,7 @@ def scenarios(lab: dict, tmp: Path) -> dict:
     recreated.kill()
     reset_kernel()
 
-    # T08 — namespace configurado = host, incluso con una operación pendiente registrada.
+    # namespace configurado = host, incluso con una operación pendiente registrada.
     c8 = cfg("host", netns_path=base_cfg["host_netns_path"])
     Path(c8["state_dir"]).mkdir()
     state = {
@@ -468,7 +469,7 @@ def scenarios(lab: dict, tmp: Path) -> dict:
         client(cfg("uid"), uid=os.getuid() + 4242).status().get("error") or {}
     ).get("code")
 
-    # T25 — estado persistido por E7 (formato 1).
+    # estado persistido por el laboratorio (formato 1).
     c9 = cfg("legacy")
     applied = client(c9).apply(r1, expected_effective(client(c9).status()), process)
     state_file = Path(c9["state_dir"], "lab-agent.json")

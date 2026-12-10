@@ -84,7 +84,7 @@
 | F36 | Objetivos del tutorial | `tour_content.TARGETS`, `SAFE_CLICKS`, `data-aigate-tour-target` | `features/tours/registry.ts` | por asignar | UNIT + BROWSER | Los selectores son `st-key-*` de Streamlit: no son portables |
 | F37 | Persistencia del tutorial | `tour_runtime.js` → `localStorage["aigate.tours.v1"]` | `features/tours/storage.ts` | por asignar | UNIT + BROWSER | Solo en el navegador; no hay datos del operador en el servidor |
 | F38 | Vacío/carga/error | `theme.empty`, `theme.callout`, `state.loaded_source` → `(None, error)` | `components/ui/{EmptyState,Loading,ErrorMessage,Alert}/` | por asignar | UNIT/BROWSER | Errores escapados con `theme.esc`, nunca Markdown |
-| F39 | Launcher Linux | `linux-launcher.sh` (347 líneas), `make up`, `scripts/e9_demo.py prepare` | `linux-launcher.sh` modificado en la PR #29 | por asignar | MANUAL (clon limpio E9.1) | Sin `sudo`; no instala reglas de red |
+| F39 | Launcher Linux | `linux-launcher.sh` (347 líneas), `make up`, `scripts/demo_walkthrough.py prepare` | `linux-launcher.sh` modificado en la PR #29 | por asignar | MANUAL (clon limpio E9.1) | Sin `sudo`; no instala reglas de red |
 | F40 | Launcher Windows | `windows-launcher.ps1` (372 líneas) + `scripts/windows/*.ps1` | `windows-launcher.ps1` modificado | por asignar | PLATFORM_WIN sólo `-WhatIf` en CI | Los `.ps1` de instalación nunca se han ejecutado |
 | F41 | CLI/Makefile | `Makefile` (15 targets `.PHONY`), `python -m aigate.{policy,execution,dashboard}` | `Makefile` modificado en la PR #29 | por asignar | INTEGRATION (`test_infrastructure` valida targets) | La CLI de políticas es contrato público (`docs/POLICY.md` §8) |
 
@@ -118,7 +118,7 @@
 | X01 | Captura y contrato de datos | `capture/{inventory,manifest,migrate,provenance,integrity,backfill,routes,pcap2conn,winobs,wincapture}.py`, `config/{routes.yaml,provenance-rules-v1.yaml}` | — | por asignar | UNIT | Seis categorías de procedencia exhaustivas; sin atribución de proceso inventada |
 | X02 | Dataset de features (E4) | `features/{dataset,windows,direction,zeek,quality,export,schema}.py`, `make features` | — | por asignar | UNIT + INTEGRATION | Requiere corpus privado (ausente): no reproducible en el SHA congelado |
 | X03 | Entrenamiento y publicación del bundle (E5) | `models/{train,evaluation}.py`, `make train`, `models/flow-classifier/` (ausente) | — | por asignar | MOCK (fixtures sintéticos) | FPR 29/88, recall 0,17–0,60 ante proveedor no visto (`PROJECT_STATUS.md` §5) |
-| X04 | Demo pública e instalación (E9/E9.1) | `scripts/e9_demo.py`, `var/demo/`, `docs/DEMO.md` | — | por asignar | INTEGRATION (`test_e9_demo`, requiere `zeek`) | Demo es `LAB_DEMO`, no tráfico de agente LLM |
+| X04 | Demo pública e instalación (E9/E9.1) | `scripts/demo_walkthrough.py`, `var/demo/`, `docs/DEMO.md` | — | por asignar | INTEGRATION (`test_demo_walkthrough`, requiere `zeek`) | Demo es `LAB_DEMO`, no tráfico de agente LLM |
 | X05 | CLI de identidad de ejecución | `execution/__main__.py` (`launch/verify/show/stop`), `execution/cgroup.py` | `application/services/execution.py` | por asignar | PLATFORM_LINUX | `systemd-run --user --scope` (systemd ≥ 254) |
 | X06 | Journal de operaciones como registro persistente | `dashboard/operations.py` (`Journal.describe_operation`) | `application/services/operations.py` (renombrado R100) | por asignar | UNIT | No es registro forense (D-055/D-058) |
 | X07 | Documentación de la migración | este directorio `docs/refactor/` | `docs/refactor/{BASELINE,MIGRATION_MATRIX,FINAL_REPORT}.md` en la PR #29 | por asignar | NINGUNA | Los documentos de la PR #29 **no** se usan como fuente: solo como inventario de rutas |
@@ -226,7 +226,7 @@
 | X01 | VALIDATED | `test:tests/unit/test_manifest_v2.py`<br>`test:tests/unit/test_inventory.py` | Captura, inventario y manifiesto v2. |
 | X02 | BLOCKED | `file:docs/refactor/MIGRATION_MATRIX.md` | BLOCKED: el dataset de features E4 exige un corpus privado ausente en este entorno. |
 | X03 | BLOCKED | `file:docs/refactor/MIGRATION_MATRIX.md` | BLOCKED: entrenamiento y publicación del bundle E5 exigen datos privados; no reproducible aquí. |
-| X04 | IMPLEMENTED | `file:scripts/e9_demo.py` | Demo pública E9: requiere zeek/tcpdump; no se re-ejecutó en T16 (acreditada en T15). |
+| X04 | IMPLEMENTED | `file:scripts/demo_walkthrough.py` | Demo pública E9: requiere zeek/tcpdump; no se re-ejecutó en T16 (acreditada en T15). |
 | X05 | IMPLEMENTED | `file:src/aigate/application/services/execution.py` | CLI de identidad de ejecución: lectura implementada; launch real con systemd-run no ejercitado aquí. |
 | X06 | VALIDATED | `run:bash .aigate-evidence/T16/lab.sh`<br>`run:bash .aigate-evidence/T16/data_compat.sh` | Journal como registro persistente, legible por ambos árboles. |
 | X07 | IMPLEMENTED | `file:docs/refactor/MIGRATION_MATRIX.md` | Documentación de la migración actualizada; la §7 la genera parity.sh. |

@@ -26,7 +26,7 @@ from aigate.features import schema as feature_schema
 from aigate.features.dataset import UNSET_AS_ZERO_FIELDS, DatasetError
 from aigate.features.direction import DIRECTIONS, Perimeter
 
-#: Condiciones con limitaciones declaradas (D-031, D-032, HANDOFF de E3).
+#: Condiciones con limitaciones declaradas (D-031, D-032, traspaso del corpus de laboratorio).
 KNOWN_LIMITATIONS = (
     "N-01 / BACKGROUND_NOISE: 2 de 3 capturas sin tráfico, excluidas (D-032).",
     "AUTOMATION_NON_AI: condición negativa pequeña.",
@@ -283,7 +283,7 @@ def describe(frame: pd.DataFrame, manifests: dict[str, dict[str, Any]]) -> dict[
     if sizes.min() > 0 and sizes.max() / sizes.min() > 10:
         warnings.append(
             f"tamaño de sesión muy desigual: {int(sizes.min())}–{int(sizes.max())} flujos; "
-            "una sesión grande pesa más que una pequeña sin ponderación (E5)"
+            "una sesión grande pesa más que una pequeña sin ponderación (clasificador ML)"
         )
     for name, counts in {**by_label, **by_scenario}.items():
         if name != "AGENT_ASSOCIATED_SESSION" and counts["sessions"] < MIN_SESSIONS_PER_CONDITION:

@@ -43,7 +43,18 @@ export function Field({ labelId, htmlFor, label, help, error, hint, children }: 
       {children}
       {error === undefined ? null : (
         <p className={styles.error} role="alert" id={`${labelId}-error`}>
-          {error}
+          {/* La marca y la palabra «Error» son la señal visual que no depende del color; van
+              ocultas a la tecnología de asistencia para que el texto del mensaje sea exactamente
+              el que describe el control (`aria-describedby`). */}
+          <span className={styles.errorMark} aria-hidden="true">
+            !
+          </span>
+          <span>
+            <strong className={styles.errorWord} aria-hidden="true">
+              Error:{' '}
+            </strong>
+            {error}
+          </span>
         </p>
       )}
       {hint === undefined ? null : <p className={styles.hint}>{hint}</p>}

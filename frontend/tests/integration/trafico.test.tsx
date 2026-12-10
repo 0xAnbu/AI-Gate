@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fetchEvidence, fetchReplayFrame, runMonitor, uploadSource } from '../../src/api/traffic';
+import { pickOption } from '../select';
 import { renderApp } from '../support';
 import { bridge, startApi, type ApiServer, type Bridge } from './server';
 
@@ -33,7 +34,7 @@ beforeEach(() => {
 
 const START = 1767225600;
 
-/** 30 eventos E6 válidos, con las dimensiones variadas y un instante por evento. */
+/** 30 eventos del contrato válidos, con las dimensiones variadas y un instante por evento. */
 function eventsFixture(): File {
   const events = Array.from({ length: 30 }, (_, index) => ({
     event_id: `int-${String(index).padStart(2, '0')}`,
@@ -112,7 +113,7 @@ describe('filtros y paginación contra la API real', () => {
     await screen.findByRole('table', { name: 'Eventos y decisiones' });
     const evidenceBefore = countOf('/api/v1/traffic/evidence');
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), chosen.eventId);
+    await pickOption(user, screen.getByLabelText('Inspeccionar evento'), chosen.eventId);
 
     const panel = await waitFor(() => {
       const node = document.querySelector('[data-panel="panel-events-detail"]');

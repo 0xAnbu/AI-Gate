@@ -15,13 +15,21 @@ import { rulesKeys, useRevisions } from '../../hooks/useRules';
 import { useSourceUpload } from '../../hooks/useSourceUpload';
 import { trafficKeys, useMonitor, useSources } from '../../hooks/useTraffic';
 import { executionTone, revisionLabel } from '../../presentation/execution';
-import { pickSource, SOURCE_PARAM, sourceChipLabel, staleReason } from '../../presentation/source';
+import {
+  pickSource,
+  SOURCE_PARAM,
+  sourceChipLabel,
+  staleReason,
+  WIDE_SOURCE_ID,
+} from '../../presentation/source';
+import { TOUR_ACTION_EVENT, type TourActionDetail } from '../../features/tours/targets';
 import {
   clampPage,
   facetOptions,
   filterDecisions,
   observedInterval,
   pageCount,
+  pageSlice,
   pruneSelection,
   type FacetSelection,
   type FilterKey,
@@ -77,7 +85,7 @@ export function TraficoPage() {
   const [page, setPage] = useState(1);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
-  const published = sources.data ?? [];
+  const published = useMemo(() => sources.data ?? [], [sources.data]);
   const requestedId = searchParams.get(SOURCE_PARAM);
   const requested = published.find((item) => item.id === requestedId) ?? null;
   const source = requested ?? pickSource(published);
@@ -136,6 +144,31 @@ export function TraficoPage() {
   const pages = pageCount(shown.length);
   const currentPage = clampPage(page, pages);
   const selected = decisions.find((decision) => decision.eventId === selectedEventId) ?? null;
+
+  /**
+   * El tutorial pide la fuente de demostración con más de una página antes de señalar el
+   * paginador, y elige el primer evento de la página antes de señalar el detalle. Es estado de
+   * vista (`?fuente=` y el evento inspeccionado), no una escritura, y la fuente solo se activa si
+   * el servidor la publica. Sin ella, la orden no cambia nada y el paso lo declara.
+   */
+  useEffect(() => {
+    function onTourAction(event: Event): void {
+      const detail = (event as CustomEvent<TourActionDetail>).detail;
+      if (detail.action === 'select-wide-source') {
+        if (!published.some((item) => item.id === WIDE_SOURCE_ID)) return;
+        const next = new URLSearchParams(searchParams);
+        next.set(SOURCE_PARAM, WIDE_SOURCE_ID);
+        setSearchParams(next, { replace: true });
+        return;
+      }
+      if (detail.action === 'select-first-event') {
+        const first = pageSlice(shown, currentPage)[0];
+        if (first !== undefined) setSelectedEventId(first.eventId);
+      }
+    }
+    window.addEventListener(TOUR_ACTION_EVENT, onTourAction);
+    return () => window.removeEventListener(TOUR_ACTION_EVENT, onTourAction);
+  }, [published, searchParams, setSearchParams, shown, currentPage]);
   const span = interval === null ? null : Math.round(interval[1] - interval[0]);
 
   const revisionIds = (revisions.data ?? []).map((revision) => revision.id);
@@ -278,7 +311,7 @@ export function TraficoPage() {
       <PageHero
         eyebrow="Observación del perímetro"
         title="Tráfico observado"
-        subtitle="Flujos completados de la fuente elegida, evaluados por el motor E6 sobre una revisión guardada. Decisión ≠ regla instalada ≠ conexión bloqueada."
+        subtitle="Flujos completados de la fuente elegida, evaluados por el motor de políticas sobre una revisión guardada. Decisión ≠ regla instalada ≠ conexión bloqueada."
         actions={
           <Button
             icon="refresh"

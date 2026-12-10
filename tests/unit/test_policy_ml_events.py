@@ -1,4 +1,5 @@
-"""E6: contrato E5 opcional (D-039), replay Zeek, identidad del evento y alineación de scores.
+"""Motor de políticas: contrato opcional del clasificador ML (D-039), replay Zeek, identidad del
+evento y alineación de scores.
 
 El bundle es SINTÉTICO: regresión logística ajustada aquí y publicada con
 ``publish_bundle`` real, así que ``load_bundle`` y ``predict`` se ejercen completos.

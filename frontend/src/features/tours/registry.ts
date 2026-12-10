@@ -73,7 +73,7 @@ export function viewForPath(
 const SAFE_ACTIONS: ReadonlySet<string> = new Set(SAFE_STEP_ACTIONS);
 const PRIVILEGED: ReadonlySet<string> = new Set(PRIVILEGED_ACTIONS);
 const POSITIONS: ReadonlySet<string> = new Set(TOUR_POSITIONS);
-const TABS: ReadonlySet<string> = new Set(RULES_TABS);
+const TABS: ReadonlySet<string> = new Set(RULES_TABS.map((tab) => tab.id));
 
 /** Códigos de rechazo; estables porque las pruebas y el informe los citan. */
 export type TourProblemCode =

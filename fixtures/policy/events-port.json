@@ -1,5 +1,5 @@
 {
-  "synthetic": "FIXTURE SINTÉTICO E6: no procede de capturas; IPs de documentación (RFC 5737)",
+  "synthetic": "FIXTURE SINTÉTICO: no procede de capturas; IPs de documentación (RFC 5737)",
   "events": [
     {
       "event_id": "syn-port-8443",

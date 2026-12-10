@@ -19,7 +19,7 @@ export type OwnerTicket = 'T06' | 'T07' | 'T08' | 'T09' | 'T10' | 'T11' | 'T12';
 
 /** Qué migra cada ticket, para leer el reparto sin abrir los tickets. */
 export const OWNER_SCOPE: Readonly<Record<OwnerTicket, string>> = {
-  T06: 'Tráfico: fuentes, evidencia ML del modelo E5 y sistema',
+  T06: 'Tráfico: fuentes, evidencia ML del modelo de clasificación y sistema',
   T07: 'Tráfico: filtros, detalle del evento y replay',
   T08: 'Reglas: borrador, editor, diálogos y revisiones',
   T09: 'Reglas: simulación (impacto, plan de enforcement y tabla de traducibilidad)',

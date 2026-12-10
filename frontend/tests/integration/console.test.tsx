@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { ApiError } from '../../src/api/errors';
 import { fetchReplayFrame, runMonitor, type MonitorSelection } from '../../src/api/traffic';
+import { closeOptions, pickOption, selectedValue } from '../select';
 import { renderApp } from '../support';
 import { bridge, fixtureBytes, startApi, type ApiServer, type Bridge } from './server';
 
@@ -68,9 +69,10 @@ describe('fuentes contra la API real', () => {
 
     const { router } = renderApp(['/']);
     const select = await screen.findByLabelText('Fuente de tráfico');
-    await waitFor(() => expect(select).toHaveValue(published[0]?.id));
+    // El selector es un combobox: el valor vigente se lee de la opción marcada al desplegarlo.
+    await waitFor(async () => expect(await selectedValue(user, select)).toBe(published[0]?.id));
 
-    await user.selectOptions(select, chosen.id);
+    await pickOption(user, select, chosen.id);
 
     // La selección queda en la URL y MONITOR viaja con el id publicado por el servidor.
     await waitFor(() =>
@@ -171,8 +173,15 @@ describe('detalle y explicaciones contra la API real', () => {
 
     renderApp(['/']);
     const inspector = await screen.findByTestId('detail-event');
-    await waitFor(() => expect(within(inspector).getAllByRole('option').length).toBeGreaterThan(1));
-    await user.selectOptions(inspector, eventId);
+    // El inspector es un combobox: sus opciones solo existen desplegado, así que se abre para
+    // esperar a que el motor publique la del evento y se cierra antes de elegirla.
+    await user.click(inspector);
+    await waitFor(
+      () => expect(screen.getByTestId(`detail-event-option-${eventId}`)).toBeInTheDocument(),
+      { timeout: 20_000 },
+    );
+    await closeOptions(user, inspector);
+    await pickOption(user, inspector, eventId);
 
     // La consola pide la evidencia del evento a la API y pinta lo que llega: el servidor resuelve
     // las distinciones del maestro §2, no el navegador.

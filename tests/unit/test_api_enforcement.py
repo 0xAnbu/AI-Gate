@@ -13,6 +13,7 @@ operación, y no dejar que un resultado desconocido abra una segunda operación.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -772,19 +773,29 @@ class _RichStatusHelper(FakeHelper):
         }
 
 
-def _normalised_status(body: dict) -> dict:
-    """Quita lo que cambia entre ejecuciones (pid, instante) para poder fijar la forma."""
+#: Claves cuyo valor deriva del código o del almacén demo: no son forma y cambian con cualquier
+#: edición, así que se neutralizan (la clave y su tipo siguen comparándose).
+DERIVED_KEYS = frozenset({"store_digest"})
 
-    def walk(value):
+#: ``detail`` de la comprobación de versión: huellas del paquete desplegado y del checkout.
+CHECKOUT_DETAIL = re.compile(r"^helper [0-9a-f]+ / checkout [0-9a-f]+$")
+
+
+def _normalised_status(body: dict) -> dict:
+    """Quita lo que cambia entre ejecuciones o con una edición del código, no la forma."""
+
+    def walk(value, key: str = ""):
         if isinstance(value, dict):
-            walked = {key: walk(item) for key, item in value.items()}
+            walked = {name: walk(item, name) for name, item in value.items()}
             if "pid" in walked and "starttime" in walked:
                 walked["pid"], walked["starttime"] = 4242, 12345
             if isinstance(walked.get("at"), str) and walked["at"].endswith("Z"):
                 walked["at"] = "2026-01-01T00:00:00Z"
             return walked
         if isinstance(value, list):
-            return [walk(item) for item in value]
+            return [walk(item, key) for item in value]
+        if isinstance(value, str) and (key in DERIVED_KEYS or CHECKOUT_DETAIL.match(value)):
+            return "—"
         return value
 
     return walk(body)
@@ -797,9 +808,11 @@ def test_the_published_status_shape_matches_the_frontend_fixture(
 
     La instantánea `frontend/tests/fixtures/enforcement-status.json` es el cuerpo real de
     ``GET /enforcement/status`` con revisión efectiva y recuperación declaradas, y la consume
-    ``frontend/tests/status-shape.test.ts``. Se compara la forma completa (normalizando pid e
-    instante) para que ningún campo del cliente (`namespace`, `effective`, `recovery`,
-    `correlation.effective`) pueda quedarse en «—» sin que algo falle.
+    ``frontend/tests/status-shape.test.ts``. Se compara la forma completa para que ningún campo
+    del cliente (`namespace`, `effective`, `recovery`, `correlation.effective`) pueda quedarse
+    en «—» sin que algo falle; los valores derivados de la fuente (pid, instante, huellas del
+    paquete y digest del almacén) se neutralizan en ambos lados, así que editar
+    ``src/aigate/enforcement/**`` o las reglas demo no invalida la instantánea.
     """
     from aigate.enforcement import demo
 
@@ -836,7 +849,8 @@ def test_the_published_status_shape_matches_the_frontend_fixture(
         Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/enforcement-status.json"
     )
     assert fixture.is_file(), "falta la instantánea que consume el cliente"
-    assert _normalised_status(body) == json.loads(fixture.read_text(encoding="utf-8")), (
+    snapshot = json.loads(fixture.read_text(encoding="utf-8"))
+    assert _normalised_status(body) == _normalised_status(snapshot), (
         "la forma publicada cambió: regenera frontend/tests/fixtures/enforcement-status.json "
         "y ajusta src/api/enforcement.ts"
     )

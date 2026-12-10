@@ -1,4 +1,4 @@
-"""Fachada de aplicación (E8, C03/C04): confirmación ligada al contexto y envío idempotente.
+"""Fachada de aplicación (consola web): confirmación ligada al contexto y envío idempotente.
 
 Se ejerce con un transporte doble —nunca el helper real ni privilegios— sobre los dos puntos
 donde una consola se equivoca de verdad: confirmar algo que cambió desde que se preparó, y

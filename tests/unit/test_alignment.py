@@ -1,6 +1,6 @@
-"""Regresión E4: cada fila de X recibe las ventanas de su propio flujo.
+"""Regresión del artefacto de features: cada fila de X recibe las ventanas de su propio flujo.
 
-Contraejemplo del prompt de E4: en orden de archivo (ts, duración) = (170, 7),
+Contraejemplo del prompt del artefacto de features: en orden de archivo (ts, duración) = (170, 7),
 (100, 1), (130, 3). Con la referencia 10da878 las parejas (duración,
 flows_per_60s) salían (7, 1), (1, 2), (3, 2): filas correctas, ventanas de otro
 flujo. Se comprueba desde el TSV de Zeek y por identidad de flujo (uid).

@@ -97,7 +97,7 @@ Estado previo necesario:
 
 ```bash
 python scripts/seed_demo_state.py      # fixture versionado de tests/fixtures/demo/ (no sobrescribe)
-python scripts/e9_demo.py prepare      # alternativa: demo real desde una captura del laboratorio
+python scripts/demo_walkthrough.py prepare      # alternativa: demo real desde una captura del laboratorio
 ```
 
 Sin `var/demo/policy` el arnés aborta con el motivo exacto (`prepareState`). Los arneses aceptan
@@ -144,7 +144,7 @@ buena por no poder mirarla. Detalle en `docs/API_CONTRACT.md`.
 | Nivel | Ubicación |
 |---|---|
 | Python unitario | `tests/unit/test_{application,api,policy,enforcement,execution,platform,manifest,…}.py` |
-| Python de integración | `tests/integration/test_e9_demo.py` (demo E9 de extremo a extremo) |
+| Python de integración | `tests/integration/test_demo_walkthrough.py` (demo de extremo a extremo) |
 | Fixtures de Python | `tests/fixtures/` (incluye `tests/fixtures/demo/` para el estado demo) |
 | Cliente: módulo | `frontend/src/**/*.test.{ts,tsx}` (junto al módulo que prueban) |
 | Cliente: componente y contrato de DOM | `frontend/tests/*.test.tsx`, `frontend/tests/*.test.ts` |
@@ -157,5 +157,5 @@ El punto de reanudación de la migración —lo que queda, cómo retomarlo, adve
 dueños— está en `docs/refactor/HANDOFF.md`; el informe de lo entregado, en
 `docs/refactor/FINAL_REPORT.md`. El mapa de qué prueba cubre qué requisito del baseline está en
 `docs/refactor/TEST_COVERAGE_MAPPING.md`, los aplazamientos y riesgos en
-`/home/kali/Development/.aigate-control/DEFERRED.md`, y el traspaso histórico de la Entrega 9 en
+`/home/kali/Development/.aigate-control/DEFERRED.md`, y el traspaso histórico de la demo de extremo a extremo en
 `docs/HANDOFF.md`.

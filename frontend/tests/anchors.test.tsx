@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { TOUR_ANCHORS, TOUR_ANCHOR_IDS } from '../src/features/tours';
+import { pickOption } from './select';
 import { DECISIONS, MONITOR, jsonResponse, renderApp, stubApi } from './support';
 
 /**
@@ -62,12 +63,19 @@ const ROUTES: readonly RouteContract[] = [
     ],
   },
   {
-    route: '/reglas?tab=Simulaci%C3%B3n',
+    route: '/reglas?tab=simulacion',
     ready: 'Simulación del borrador',
-    ids: ['rules-tabs', 'simulation-panel', 'sim-impact-panel', 'sim-plan-panel', 'sim-plan-table'],
+    ids: [
+      'rules-tabs',
+      'simulation-panel',
+      'sim-upload',
+      'sim-impact-panel',
+      'sim-plan-panel',
+      'sim-plan-table',
+    ],
   },
   {
-    route: '/reglas?tab=Aplicaci%C3%B3n',
+    route: '/reglas?tab=aplicacion',
     ready: 'Aplicación al namespace',
     ids: [
       'rules-tabs',
@@ -76,7 +84,6 @@ const ROUTES: readonly RouteContract[] = [
       'apply-status-button',
       'apply-pending-ops',
       'apply-confirm',
-      'apply-ack-remove',
       'apply-rebind',
       // T11: verificación de conectividad con su botón, la evidencia en crudo y la última operación.
       'apply-verify-panel',
@@ -86,7 +93,7 @@ const ROUTES: readonly RouteContract[] = [
     ],
   },
   {
-    route: '/reglas?tab=Historial',
+    route: '/reglas?tab=historial',
     ready: 'Historial de revisiones',
     ids: [
       'rules-tabs',
@@ -125,6 +132,7 @@ const CONDITIONAL_VERIFIED = [
   'rule-editor-selectors',
   'rule-editor-submit',
   'history-restore-confirm',
+  'apply-ack-remove',
 ] as const;
 
 /** 30 eventos: más de una página con PAGE_SIZE = 25, para que el paginador exista de verdad. */
@@ -196,7 +204,7 @@ describe('inventario de anclajes del shell', () => {
       });
     }
 
-    await user.selectOptions(screen.getByLabelText('Inspeccionar evento'), 'lab-agent-18080-1');
+    await pickOption(user, screen.getByLabelText('Inspeccionar evento'), 'lab-agent-18080-1');
     await waitFor(() => expect(anchors('detail-panel')).toHaveLength(1), { timeout: 5000 });
   });
 
@@ -250,7 +258,7 @@ describe('inventario de anclajes del shell', () => {
   it('el diálogo de restauración publica el anclaje de su confirmación', async () => {
     const user = userEvent.setup();
     stubApi();
-    renderApp(['/reglas?tab=Historial']);
+    renderApp(['/reglas?tab=historial']);
     await screen.findByText('Historial de revisiones');
     await waitFor(() => expect(anchors('history-restore-open')).toHaveLength(1), { timeout: 5000 });
 
@@ -264,7 +272,7 @@ describe('inventario de anclajes del shell', () => {
   it('los anclajes de la simulación existen antes y después de simular', async () => {
     const user = userEvent.setup();
     stubApi();
-    renderApp(['/reglas?tab=Simulaci%C3%B3n']);
+    renderApp(['/reglas?tab=simulacion']);
     await screen.findByText('Simulación del borrador');
     // Sin resultado las áreas están, con su estado vacío: el tutorial puede llevarte a ellas y la
     // vista dice que todavía no hay nada que leer.

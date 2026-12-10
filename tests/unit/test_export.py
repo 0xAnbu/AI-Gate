@@ -1,4 +1,4 @@
-"""Artefacto de E4: reconciliación, publicación atómica, relectura y reproducibilidad.
+"""Artefacto de features: reconciliación, publicación atómica, relectura y reproducibilidad.
 
 Laboratorio sintético completo (manifiestos v2 + logs + snapshot), ejecutado
 desde el entry point normal en un directorio temporal sin privilegios.

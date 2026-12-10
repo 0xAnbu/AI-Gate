@@ -20,12 +20,17 @@ export interface DialogProps {
  *
  * Se monta en `document.body` con `role="dialog"` y `aria-modal`, bloquea el desplazamiento del
  * fondo, mueve el foco al primer control y lo devuelve al cerrar. Escape cierra —descartar una
- * confirmación nunca debe exigir apuntar con el ratón— y el clic en el velo también.
+ * confirmación nunca debe exigir apuntar con el ratón— y el clic en el velo también: el
+ * `mousedown` tiene que empezar y terminar fuera de la tarjeta, para que arrastrar el texto desde
+ * dentro y soltar fuera no descarte lo escrito. Cerrar nunca guarda: el botón de la acción es el
+ * único que envía.
  */
 export function Dialog({ title, onClose, children, actions, testId, tourId }: DialogProps) {
   const titleId = `dialog-title-${useId()}`;
   const surface = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<Element | null>(null);
+  // El gesto empieza fuera y termina fuera: es un clic en el velo de verdad.
+  const pressedScrim = useRef(false);
 
   useEffect(() => {
     previousFocus.current = document.activeElement;
@@ -51,7 +56,18 @@ export function Dialog({ title, onClose, children, actions, testId, tourId }: Di
   }, [onClose]);
 
   return createPortal(
-    <div className={styles.scrim} data-testid={testId}>
+    <div
+      className={styles.scrim}
+      data-testid={testId}
+      onMouseDown={(event) => {
+        pressedScrim.current = event.target === event.currentTarget;
+      }}
+      onMouseUp={(event) => {
+        if (!pressedScrim.current || event.target !== event.currentTarget) return;
+        pressedScrim.current = false;
+        onClose();
+      }}
+    >
       <div
         className={styles.dialog}
         role="dialog"

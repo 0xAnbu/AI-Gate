@@ -1,8 +1,8 @@
 """Motor WFP (Windows Filtering Platform) mediante ``ctypes`` sobre ``Fwpuclnt.dll``.
 
 Es el motor de Windows. El ámbito no es un namespace de red sino una **identidad de
-seguridad dedicada** (SID): el plan E6 se traduce a filtros que solo alcanzan a los procesos
-que se ejecutan con esa identidad.
+seguridad dedicada** (SID): el plan del motor de políticas se traduce a filtros que solo
+alcanzan a los procesos que se ejecutan con esa identidad.
 
 Diseño
 ------

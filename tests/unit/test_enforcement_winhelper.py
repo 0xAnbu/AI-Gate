@@ -1,4 +1,4 @@
-"""Helper de Windows (E7.2): servidor por Named Pipe, autorización por SID y transporte.
+"""Helper de Windows: servidor por Named Pipe, autorización por SID y transporte.
 
 Las primitivas ``ctypes`` (``CreateNamedPipeW``, ``CreateFileW``…) solo existen en Windows, así
 que todas las pruebas inyectan el doble ``FakeApi``: ejercitan el framing, el límite de tamaño,

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Laboratorio E7 (requiere sudo; lo ejecuta el operador, nunca la web).
-#   sudo scripts/e7_lab.sh up [--user NOMBRE]      # namespace del agente, veth local, regla ajena y FIXTURE del agente
-#   sudo scripts/e7_lab.sh status [--user NOMBRE]  # qué existe y qué procesos comparten el namespace
-#   sudo scripts/e7_lab.sh down [--user NOMBRE]    # solo si el namespace es de este laboratorio: mata sus procesos y lo borra
+# Laboratorio de red (requiere sudo; lo ejecuta el operador, nunca la web).
+#   sudo scripts/lab_setup.sh up [--user NOMBRE]      # namespace del agente, veth local, regla ajena y FIXTURE del agente
+#   sudo scripts/lab_setup.sh status [--user NOMBRE]  # qué existe y qué procesos comparten el namespace
+#   sudo scripts/lab_setup.sh down [--user NOMBRE]    # solo si el namespace es de este laboratorio: mata sus procesos y lo borra
 #
 # --user: cuenta ordinaria del agente y la consola (por defecto, quien invoca sudo).
 # Su sesión debe tener /run/user/<uid>. Ejecutar desde la misma copia protegida que el instalador.
@@ -15,9 +15,9 @@
 # /run/user/<uid>/aigate-e7/agent.json (pid y starttime que acredita el helper).
 #
 # A diferencia de lab_session.sh, no modifica ip_forward, NAT, /etc/netns ni el firewall del
-# host, y no ofrece ejecución libre: no forma parte de la interfaz que recibe E8.
+# host, y no ofrece ejecución libre: no forma parte de la interfaz que recibe la consola web.
 #
-# Seguridad (E7.1): root nunca crea, escribe ni borra dentro de /run/user/<uid> (controlado por
+# Seguridad (root nunca escribe en /run/user): root nunca crea, escribe ni borra dentro de /run/user/<uid> (controlado por
 # el usuario; un enlace simbólico podría redirigir la escritura). Directorio, log y borrado se
 # hacen con la identidad del usuario. «down» solo actúa si el namespace contiene la tabla
 # testigo de este laboratorio y nunca borra una interfaz del host por nombre.
@@ -27,8 +27,8 @@ readonly NS="aigate-e7" VH="veth-h-e7" VN="veth-n-e7"
 readonly HOST_IP="10.203.7.1" NS_IP="10.203.7.2"
 readonly REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-die() { printf 'e7_lab: %s\n' "$*" >&2; exit 1; }
-log() { printf 'e7_lab: %s\n' "$*"; }
+die() { printf 'lab_setup: %s\n' "$*" >&2; exit 1; }
+log() { printf 'lab_setup: %s\n' "$*"; }
 
 [[ $EUID -eq 0 ]] || die "ejecutar como root (sudo o shell de root)"
 COMMAND="${1:-}"
@@ -59,7 +59,7 @@ lab_owned() { ip netns exec "$NS" nft list table inet lab_foreign 2>/dev/null | 
 cmd_down() {
     if ns_exists; then
         [[ ${UP_CREATED:-0} == 1 ]] || lab_owned \
-            || die "el namespace $NS no contiene la tabla testigo del laboratorio E7; no se borra"
+            || die "el namespace $NS no contiene la tabla testigo del laboratorio de red; no se borra"
         local pids
         pids="$(ip netns pids "$NS" || true)"
         if [[ -n $pids ]]; then
@@ -75,7 +75,7 @@ cmd_down() {
     if ip link show "$VH" >/dev/null 2>&1; then
         die "la interfaz $VH sigue en el host y no se borra automáticamente; si es del laboratorio: sudo ip link del $VH"
     fi
-    log "laboratorio E7 eliminado (namespace, veth y fixture)"
+    log "laboratorio de red eliminado (namespace, veth y fixture)"
 }
 
 cmd_up() {

@@ -50,8 +50,12 @@ export const CARD_GAP = 16;
 /** Margen mínimo con el borde del viewport (`8`). */
 export const VIEWPORT_MARGIN = 8;
 
-/** Ancho de la tarjeta (`Math.min(384, vw - 24)` en el baseline). */
-export const CARD_WIDTH = 384;
+/**
+ * Ancho de la tarjeta. El baseline usaba `Math.min(384, vw - 24)`; aquí son 460 porque las
+ * instrucciones son el contenido que hay que leer y con 384 px los pasos largos ocupaban media
+ * pantalla de alto útil.
+ */
+export const CARD_WIDTH = 460;
 
 /** Mínimos por debajo de los cuales un lado no se considera «cómodo». */
 export const MIN_CARD_WIDTH = 220;

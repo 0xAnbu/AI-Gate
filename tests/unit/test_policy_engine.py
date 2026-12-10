@@ -1,4 +1,5 @@
-"""E6: precedencia, excepciones, evidencia ausente, validación, nombres, ámbito y simulación.
+"""Motor de políticas: precedencia, excepciones, evidencia ausente, validación, nombres,
+ámbito y simulación.
 
 Datos: fixtures sintéticos de ``fixtures/policy/`` (IPs de documentación) y eventos
 construidos aquí. Sin datos privados, modelo, navegador ni privilegios.
@@ -141,7 +142,7 @@ def test_sni_exception_on_shared_ip_is_monitor_only(events_file) -> None:
     assert any("conflicto" in text for text in other["impediments"])
 
 
-# --- Correctivo E6: excepciones al generar el plan (D-044) ---------------------------------
+# --- Correctivo del motor de políticas: excepciones al generar el plan (D-044) ----------------
 
 
 def port_variant(**changes):
@@ -504,7 +505,7 @@ def test_scope_provenance_never_credits_current_membership(scope, action, basis)
 
 
 def test_scope_verified_cannot_be_claimed_by_an_event_file() -> None:
-    with pytest.raises(ValueError, match="E7"):
+    with pytest.raises(ValueError, match="laboratorio de red"):
         event("e", scope={"agent": "lab-agent", "provenance": "verified"})
 
 

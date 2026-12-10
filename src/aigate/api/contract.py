@@ -24,9 +24,8 @@ final, de modo que la comparación sea textual y el diff sea legible. La instant
 construye con ``create_app()`` sobre un almacén temporal: comprobar el contrato nunca
 escribe en el almacén del operador.
 
-Generar tipos TypeScript a partir de esta instantánea es trabajo de T04 (no hay
-``frontend/`` en esta rama): la instantánea y su comprobación son la mitad de backend de
-ese traspaso.
+Generar tipos TypeScript a partir de esta instantánea es trabajo de la migración del cliente
+React: la instantánea y su comprobación son la mitad de backend de ese traspaso.
 """
 
 from __future__ import annotations

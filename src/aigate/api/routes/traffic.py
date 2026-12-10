@@ -265,7 +265,7 @@ def list_sources(request: Request) -> list[SourceOut]:
 
 @router.post("/sources/upload", response_model=SourceOut, status_code=201)
 async def upload_source(request: Request, file: UploadFile) -> SourceOut:
-    """Sube eventos E6. Límite y formato se comprueban en el servicio, no en el cliente."""
+    """Sube eventos. Límite y formato se comprueban en el servicio, no en el cliente."""
     console = _console(request)
     data = bytearray()
     while chunk := await file.read(READ_CHUNK):

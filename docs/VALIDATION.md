@@ -9,16 +9,16 @@ privado, navegador, kernel real, helper instalado, checkout limpio, CI.
 | Capacidad | Evidencia | Resultado |
 |---|---|---|
 | La consola instala y arranca con un único comando, como usuario ordinario y en loopback | `bash linux-launcher.sh` en un `git clone` local sin `.venv` ni `var/`; `curl` a `/` y `/api/v1/system/health` | `200`/`200`; segunda ejecución reutiliza `.venv` y no duplica procesos (1 `aigate.api`) |
-| La demo pública parte de una captura real y llega a la consola | `python scripts/e9_demo.py prepare`: `tcpdump` sobre veth en `unshare -rnm` (52–54 paquetes) → `zeek -C` → manifiesto v2 + inventario → 11 features → eventos E6 → carga en la consola | `{"ok": true, "events": 4, "sessions": 1, "flows": 4, "features": true, "ml": "ok"}`; segunda ejecución «demo reutilizada» sin recapturar (`docs/DEMO.md`) |
+| La demo pública parte de una captura real y llega a la consola | `python scripts/demo_walkthrough.py prepare`: `tcpdump` sobre veth en `unshare -rnm` (52–54 paquetes) → `zeek -C` → manifiesto v2 + inventario → 11 features → eventos E6 → carga en la consola | `{"ok": true, "events": 4, "sessions": 1, "flows": 4, "features": true, "ml": "ok"}`; segunda ejecución «demo reutilizada» sin recapturar (`docs/DEMO.md`) |
 | PCAPNG | `editcap -F pcapng` sobre la captura y reproceso con Zeek | 4 conexiones idénticas al PCAP (`docs/DEMO.md` §5) |
 | La procedencia de laboratorio es visible en la consola | chip `LAB_DEMO · LABORATORIO` y campo «Procedencia» en «Fuente y modo»; documento `provenance.kind=LAB_DEMO` | `tests/unit/test_dashboard_execution.py::test_demo_source_renders_with_lab_chip`; captura `docs/evidence/e9/traffic.webp` |
 | Identidad del contexto de ejecución por cgroups v2 | `docs/evidence/e9/cgroups-identity.sh` en kernel real (`unshare -rnm`, systemd 262) | dos scopes `VERIFIED` en el mismo namespace con miembros disjuntos; proceso ajeno fuera; `NOT_RUNNING` al terminar (`docs/evidence/e9/cgroups-identity.json`) |
 | La consola muestra el contexto de ejecución sin privilegios | chip `CONTEXTO VERIFIED` + bloque «Contexto de ejecución» | captura `docs/evidence/e9/execution-context.webp`; `tests/unit/test_dashboard_execution.py` (9 pruebas) |
 | Sin soporte de cgroups el producto no regresiona | `UNSUPPORTED`/`STALE` explícitos y vista operativa | `test_without_record_or_support_the_console_says_unsupported`, `test_record_without_support_is_stale_not_verified` |
 | El corpus privado sigue íntegro (E9-C06) | `.venv/bin/python scripts/sanitize_dataset.py verify` | `Verificados 98 manifiestos v2, fallos: 0` |
-| El enforcement existente no regresiona (CG13) | `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough` | `PASS 20/20`, kernel `7.1.5+kali-amd64`, `helper_version` `e4bb55d55e63d4c1` |
+| El enforcement existente no regresiona (CG13) | `unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough` | `PASS 20/20`, kernel `7.1.5+kali-amd64`, `helper_version` `e4bb55d55e63d4c1` |
 | El helper instalado corresponde al código (E9-C02) | `/etc/aigate/enforcer.version` y `HELPER_VERSION` del checkout | ambos `e4bb55d55e63d4c1`; `git_head` instalado `8aac275`, sin cambios en `nft.py`, `scope.py`, `helper.py` desde entonces |
-| Errores del modelo con denominadores y por condición (E9-C.1) | `python scripts/e9_model_errors.py` sobre `models/flow-classifier/evaluation.json` | FP 29/88 (FPR 0,330), FN 5/271 (FNR 0,018), F1 0,940, ROC-AUC 0,963; ver §5 y `docs/evidence/e9/model-errors.json` |
+| Errores del modelo con denominadores y por condición (E9-C.1) | `python scripts/model_error_report.py` sobre `models/flow-classifier/evaluation.json` | FP 29/88 (FPR 0,330), FN 5/271 (FNR 0,018), F1 0,940, ROC-AUC 0,963; ver §5 y `docs/evidence/e9/model-errors.json` |
 | Estado documental sin contradicciones (E9-C01) | `README.md`, `docs/PROJECT_STATUS.md`, `docs/HANDOFF.md`, `docs/DECISIONS.md` (D-047–D-066) | CI de `4f54606` verde (run 47844257373); E8 y E9.1 dentro de E9; siguiente ciclo E10 |
 
 ## 2. Resultados actuales (ejecutados en este ciclo)
@@ -27,9 +27,9 @@ privado, navegador, kernel real, helper instalado, checkout limpio, CI.
 |---|---|---|
 | `.venv/bin/python -m pytest -q` | unitario | `make check` en verde (Ruff, formato y suite completa) |
 | `.venv/bin/python -m pytest -q tests/integration` | integración con captura real | `5 passed` |
-| `python scripts/e9_demo.py prepare` (×2) y `clean` | captura real de laboratorio | JSON contractual, idempotencia y borrado solo de lo propio |
+| `python scripts/demo_walkthrough.py prepare` (×2) y `clean` | captura real de laboratorio | JSON contractual, idempotencia y borrado solo de lo propio |
 | `unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh` | kernel real, sin sudo | CG01–CG05, CG09, CG10 en `PASS` |
-| `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough` | kernel real, nft real | `PASS 20/20` |
+| `unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough` | kernel real, nft real | `PASS 20/20` |
 | `bash linux-launcher.sh` en clon limpio | checkout limpio (host con dependencias de sistema) | consola `200` en loopback; segunda pasada idempotente |
 | Chromium headless vía CDP contra la consola arrancada | navegador real | vista Tráfico renderizada, chip `CONTEXTO VERIFIED`, bloque de contexto abierto (`docs/evidence/e9/*.webp`) |
 | `.venv/bin/python scripts/sanitize_dataset.py verify` | corpus privado (agregado) | 98 manifiestos, 0 fallos |
@@ -57,7 +57,7 @@ primero y la corrección es de causa, no de mensaje.
 
 ## 5. Análisis de errores del modelo (E9-C.1)
 
-`python scripts/e9_model_errors.py` (artefacto `evaluation.json` de E5, sin reentrenar ni
+`python scripts/model_error_report.py` (artefacto `evaluation.json` de E5, sin reentrenar ni
 reajustar umbrales). Modelo seleccionado `random_forest/session`, umbral 0,5; test: 22 sesiones
 y 359 flujos (271 positivos, 88 controles).
 

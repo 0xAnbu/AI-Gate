@@ -1,8 +1,8 @@
-"""Integración de la demo pública E9 (``scripts/e9_demo.py``).
+"""Integración de la demo de extremo a extremo (``scripts/demo_walkthrough.py``).
 
 Ejercita la cadena completa sobre una captura REAL hecha por el propio script:
 ``tcpdump`` en un namespace de usuario+red -> Zeek -> manifiesto v2 e inventario ->
-once features -> eventos E6 -> MONITOR/SIMULATE -> bandeja de la consola.
+once features -> eventos -> MONITOR/SIMULATE -> bandeja de la consola.
 
 Los tests se saltan si el host no tiene las herramientas (``unshare``, ``tcpdump``,
 ``zeek``, ``editcap``, ``openssl``, ``curl``) o no admite namespaces de usuario: la
@@ -30,7 +30,7 @@ from aigate.policy import api
 from aigate.policy.store import PolicyStore
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "e9_demo.py"
+SCRIPT = ROOT / "scripts" / "demo_walkthrough.py"
 REQUIRED_TOOLS = ("unshare", "tcpdump", "zeek", "editcap", "capinfos", "openssl", "curl")
 RESULT_KEYS = {
     "ok",
@@ -60,7 +60,8 @@ def _missing() -> list[str]:
 
 
 pytestmark = pytest.mark.skipif(
-    bool(_missing()), reason=f"host sin requisitos de la demo E9: {', '.join(_missing())}"
+    bool(_missing()),
+    reason=f"host sin requisitos de la demo de extremo a extremo: {', '.join(_missing())}",
 )
 
 
@@ -94,7 +95,7 @@ def demo(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 
 
 def test_prepare_emits_the_contract_line(demo: dict[str, Any]) -> None:
-    """Exit 0 y una única línea JSON con las claves exactas del contrato E9."""
+    """Exit 0 y una única línea JSON con las claves exactas del contrato de la demo."""
     result = demo["result"]
     assert set(result) == RESULT_KEYS
     assert result["ok"] is True
@@ -145,7 +146,7 @@ def test_capture_is_real_and_reaches_zeek(demo: dict[str, Any]) -> None:
 
 
 def test_events_are_historical_with_features_and_drive_policy(demo: dict[str, Any]) -> None:
-    """Eventos E6 desde fichero: ámbito histórico, once features y MONITOR/SIMULATE reales."""
+    """Eventos desde fichero: ámbito histórico, once features y MONITOR/SIMULATE reales."""
     out = demo["out"]
     events_path = out / demo["state"]["events"]
     events = api.load_source(events_path=events_path)

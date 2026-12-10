@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalación y arranque en un comando (E9.1): consola única de AIGate, como usuario ordinario.
+# Instalación y arranque en un comando: consola única de AIGate, como usuario ordinario.
 #
 #   bash linux-launcher.sh [--port N] [--no-demo] [--force-demo]
 #
@@ -13,8 +13,9 @@
 #      frontend son más nuevas que la compilación, avisa y sigue con lo compilado;
 #   5. comprueba las herramientas de sistema `zeek`, `tcpdump` e `ip` (y avisa de `nft`),
 #      con instrucciones para instalarlas — no instala nada ni pide sudo;
-#   6. inicializa los almacenes locales `var/policy` y `var/console` con el código de E6/E8;
-#   7. prepara los datos públicos de demo: `scripts/e9_demo.py prepare` → `var/demo/`;
+#   6. inicializa los almacenes locales `var/policy` y `var/console` con el código del motor
+#      de políticas y de la consola web;
+#   7. prepara los datos públicos de demo: `scripts/demo_walkthrough.py prepare` → `var/demo/`;
 #   8. arranca el servidor único (API `/api/v1` + consola compilada, mismo origen y puerto)
 #      en 127.0.0.1:<puerto> y anuncia la URL.
 #
@@ -24,8 +25,9 @@
 # Privilegios: este comando NO usa sudo, NO pide contraseña y NO aplica ninguna regla de
 # red (ni nftables, ni sysctl, ni interfaces, ni /sys/fs/cgroup). La preparación
 # privilegiada del laboratorio con enforcement es un paso administrativo SEPARADO: helper
-# E7 con `scripts/enforcer_install.sh` y namespace con `scripts/e7_lab.sh`, siempre desde un
-# clon revisado propiedad de root (docs/HANDOFF.md, «Instalación y actualización bajo
+# del laboratorio de red con `scripts/enforcer_install.sh` y namespace con
+# `scripts/lab_setup.sh`, siempre desde un clon revisado propiedad de root
+# (docs/HANDOFF.md, «Instalación y actualización bajo
 # custodia del administrador (D-047)»). Este launcher no duplica, no ejecuta y no sustituye
 # ese procedimiento, y nunca descarga e interpreta un script remoto.
 #
@@ -39,7 +41,7 @@ readonly REPO
 readonly VENV="$REPO/.venv"
 readonly PY="$VENV/bin/python"
 readonly STAMP="$VENV/.aigate-requirements.sha256"
-readonly DEMO_SCRIPT="$REPO/scripts/e9_demo.py"
+readonly DEMO_SCRIPT="$REPO/scripts/demo_walkthrough.py"
 #: Salud del servidor único (API versionada). La identidad y la versión viajan en el cuerpo.
 readonly HEALTH_PATH="/api/v1/system/health"
 readonly MIN_PYTHON="3.14"
@@ -58,7 +60,7 @@ warn() { printf 'linux-launcher: AVISO: %s\n' "$*" >&2; }
 
 usage() {
     cat <<'EOF'
-Instalación y arranque en un comando (E9.1): .venv, datos públicos de demo y consola única, como
+Instalación y arranque en un comando: .venv, datos públicos de demo y consola única, como
 usuario ordinario y sin reglas de red.
 
 Uso:
@@ -67,7 +69,7 @@ Uso:
 Opciones:
   --port N        puerto de la consola en 127.0.0.1 (1024-65535, por defecto 8501)
   --no-demo       solo consola: no prepara los datos públicos de demo
-  --force-demo    regenera la captura pública de demo (pasa --force a e9_demo.py)
+  --force-demo    regenera la captura pública de demo (pasa --force a demo_walkthrough.py)
   -h, --help      esta ayuda
 
 Ejemplos:
@@ -203,7 +205,7 @@ check_system_tools() {
 
     if ((${#missing_lab[@]})); then
         warn "falta 'nft' (nftables): la consola, el motor de políticas y el demo funcionan
-       igual, pero aplicar un plan en el laboratorio E7 requiere nftables. $(system_hint)"
+       igual, pero aplicar un plan en el laboratorio de red requiere nftables. $(system_hint)"
     fi
     if ((${#missing_demo[@]})); then
         if ((NO_DEMO)); then
@@ -220,7 +222,7 @@ check_system_tools() {
     fi
 }
 
-# --- almacenes locales (código existente de E6 y E8) -------------------------------------------
+# --- almacenes locales (código existente del motor de políticas y la consola web) --------------
 
 init_stores() {
     log "inicializando almacenes locales (idempotente): var/policy, var/console"
@@ -243,12 +245,12 @@ prepare_demo() {
         log "demo omitido (--no-demo): la consola arranca sin datos públicos preparados"
         return 0
     fi
-    [[ -f $DEMO_SCRIPT ]] || die "no encuentro scripts/e9_demo.py en esta revisión: el demo
-       público (E9.3) aún no está disponible aquí. Para abrir solo la consola:
+    [[ -f $DEMO_SCRIPT ]] || die "no encuentro scripts/demo_walkthrough.py en esta revisión: la
+       demo de extremo a extremo aún no está disponible aquí. Para abrir solo la consola:
        bash linux-launcher.sh --no-demo"
     local args=(prepare)
     if ((FORCE_DEMO)); then args+=(--force); fi
-    log "preparando datos públicos de demo en var/demo/ (scripts/e9_demo.py ${args[*]})"
+    log "preparando datos públicos de demo en var/demo/ (scripts/demo_walkthrough.py ${args[*]})"
     "$PY" "$DEMO_SCRIPT" "${args[@]}" ||
         die "la preparación del demo falló (ver el error anterior). No se publica nada a medias:
        corrige la causa y repite el comando; para abrir solo la consola: --no-demo"

@@ -1,9 +1,9 @@
-"""E7/E7.1: contrato cliente ↔ helper sin kernel ni privilegios.
+"""Laboratorio de red: contrato cliente ↔ helper sin kernel ni privilegios.
 
 Cubre la construcción de la petición desde una revisión guardada, los rechazos previos a
 cualquier mutación, el token de concurrencia (ABA), la idempotencia ligada a la huella de la
-petición, la migración del estado de E7 y los errores del transporte sudo. Lo que toca
-nftables se prueba con kernel real en ``test_enforcement_userns.py``.
+petición, la migración del estado del laboratorio de red y los errores del transporte sudo.
+Lo que toca nftables se prueba con kernel real en ``test_enforcement_userns.py``.
 
 Sin namespaces propios, el «namespace del agente» de estas pruebas es el del proceso y el
 «host» se simula con otro fichero nsfs (``/proc/self/ns/mnt``) para que el helper no los
@@ -236,7 +236,7 @@ def test_host_namespace_is_refused_before_any_operation(store, tmp_path) -> None
     assert caught.value.code == "host_netns"
 
 
-# --- Concurrencia (E7-C02) e idempotencia (E7-C03) ------------------------------------------
+# --- Concurrencia e idempotencia -------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -344,7 +344,7 @@ def test_legacy_request_ids_cannot_be_replayed_blindly(store, tmp_path) -> None:
     assert response["error"]["code"] == "request_id_conflict"
 
 
-# --- Estado persistido de E7 (T25) ---------------------------------------------------------
+# --- Estado persistido del laboratorio de red ------------------------------------------------
 
 
 def test_format_1_state_is_migrated_without_inventing_a_namespace(store) -> None:

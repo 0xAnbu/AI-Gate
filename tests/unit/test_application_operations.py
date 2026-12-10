@@ -1,4 +1,4 @@
-"""Contrato del registro de operaciones (E8, C03/C04) ya en la capa de aplicación.
+"""Contrato del registro de operaciones (consola web) ya en la capa de aplicación.
 
 Las garantías que sostiene la consola no dependen de la interfaz: viven en
 :mod:`aigate.application.services.operations`, que es ahora el único dueño del diario. Estas

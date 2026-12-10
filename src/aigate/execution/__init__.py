@@ -1,4 +1,4 @@
-"""Identidad verificable del contexto de ejecución de un agente (E9).
+"""Identidad verificable del contexto de ejecución de un agente (demo de extremo a extremo).
 
 Un *contexto de ejecución* es una ejecución concreta de un agente conocido: un proceso
 principal lanzado dentro de un ámbito propio que hereda a todos sus descendientes. En Linux

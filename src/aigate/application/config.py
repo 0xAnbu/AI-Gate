@@ -108,7 +108,7 @@ class ConsoleConfig:
         return self.execution_record or self.console_dir / "execution.json"
 
     def lab(self) -> demo.LabConfig:
-        """Destino y sondas del laboratorio E7: fijos en el servidor (no los elige la web)."""
+        """Destino y sondas del laboratorio de red: fijos en el servidor (no los elige la web)."""
         return demo.LabConfig(
             agent_socket=self.run_dir / "agent.sock",
             agent_info=self.run_dir / "agent.json",

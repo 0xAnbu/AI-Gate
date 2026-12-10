@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button/Button';
 import { Callout } from '../../components/ui/Callout/Callout';
 import { DataTable } from '../../components/ui/DataTable/DataTable';
 import { rowCells } from '../../components/ui/DataTable/rowCells';
+import { Dropzone } from '../../components/ui/Dropzone/Dropzone';
 import { Expander } from '../../components/ui/Expander/Expander';
 import { Select } from '../../components/ui/Form/Select';
 import { Toggle } from '../../components/ui/Form/Toggle';
@@ -13,6 +14,7 @@ import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
 import { Panel } from '../../components/ui/Panel/Panel';
 import { SectionTitle } from '../../components/ui/SectionTitle/SectionTitle';
 import { EmptyState } from '../../components/ui/States/States';
+import type { UploadNotice } from '../../hooks/useSourceUpload';
 import { actionTone } from '../../presentation/traffic';
 import { baseLabel, shortDigest } from '../../presentation/rules';
 import styles from './ReglasPage.module.css';
@@ -22,14 +24,22 @@ export interface SimulationTabProps {
   readonly sourceId: string;
   readonly onSelectSource: (id: string) => void;
   readonly bases: readonly string[];
+  /** Revisiones guardadas, con la descripción que escribió el operador al guardarlas. */
+  readonly revisions: readonly { readonly id: string; readonly message: string }[];
+  /** Revisión marcada como cabeza: da nombre a la opción `head` del selector. */
+  readonly head: string | null;
   readonly base: string;
   readonly onSelectBase: (base: string) => void;
+  /** Carga de eventos desde esta vista: es el mismo mecanismo que el panel de fuente. */
+  readonly onUpload: (file: File) => void;
+  readonly uploading: boolean;
+  readonly uploadNotice: UploadNotice | null;
   readonly correlation: { readonly state: string; readonly label: string };
   readonly effectiveRevision: string | null;
   readonly simulation: Simulation | null;
   /** Motivos por los que el resultado ya no describe el estado actual (vacío = vigente). */
   readonly stale: readonly string[];
-  /** Estado declarado del modelo E5: viaja en la petición y cambia la identidad del cálculo. */
+  /** Estado declarado del modelo de clasificación: viaja en la petición y cambia la identidad del cálculo. */
   readonly useModel: boolean;
   readonly onUseModel: (useModel: boolean) => void;
   /** Qué produjo el resultado que se está viendo; `null` mientras no hay ninguno. */
@@ -54,15 +64,20 @@ export interface SimulationTabProps {
  * «Origen» publica si el resultado vino de la acción del operador o de ese refresco.
  *
  * El modelo es un estado declarado, no un supuesto: sin `use_model` el motor no consulta el bundle
- * E5 y la vista lo dice; no hay ceros que se puedan confundir con una medición.
+ * ML y la vista lo dice; no hay ceros que se puedan confundir con una medición.
  */
 export function SimulationTab({
   sources,
   sourceId,
   onSelectSource,
   bases,
+  revisions,
+  head,
   base,
   onSelectBase,
+  onUpload,
+  uploading,
+  uploadNotice,
   correlation,
   effectiveRevision,
   simulation,
@@ -100,7 +115,7 @@ export function SimulationTab({
             testId="sim-base"
             value={base}
             onChange={onSelectBase}
-            options={bases.map((ref) => ({ value: ref, label: baseLabel(ref) }))}
+            options={bases.map((ref) => ({ value: ref, label: baseLabel(ref, revisions, head) }))}
           />
           <Button
             variant="primary"
@@ -114,16 +129,52 @@ export function SimulationTab({
           </Button>
         </div>
         {/*
+          Cargar eventos aquí evita el viaje a Tráfico para simular sobre otros datos: es el mismo
+          mecanismo (`POST /sources/upload`, validación y deduplicación en el servidor) y la fuente
+          recién creada pasa a ser la fuente de la simulación.
+        */}
+        <div className={styles.block} data-tour-id="sim-upload">
+          <SectionTitle>Datos de la simulación</SectionTitle>
+          <Dropzone
+            testId="sim-upload-dropzone"
+            inputTestId="sim-upload-events"
+            title="Cargar eventos (JSON, JSONL o YAML, máx. 5 MiB)"
+            disabled={uploading}
+            onFile={onUpload}
+          />
+          {uploadNotice === null ? null : (
+            <Callout
+              tone={
+                uploadNotice.kind === 'created'
+                  ? 'ok'
+                  : uploadNotice.kind === 'duplicate'
+                    ? 'info'
+                    : 'fail'
+              }
+              role={
+                uploadNotice.kind === 'created' || uploadNotice.kind === 'duplicate'
+                  ? 'status'
+                  : 'alert'
+              }
+            >
+              <span data-testid="sim-upload-notice" data-code={uploadNotice.code}>
+                {uploadNotice.message}
+                {` (código ${uploadNotice.code})`}
+              </span>
+            </Callout>
+          )}
+        </div>
+        {/*
           El modelo es un conmutador declarado (`use_model` del baseline): cambiar de estado cambia
           la identidad del cálculo, así que el resultado anterior queda obsoleto en vez de heredar
           el estado nuevo sin decirlo.
         */}
         <Toggle
-          label="Usar el modelo E5 en la simulación"
+          label="Usar el modelo de clasificación en la simulación"
           checked={useModel}
           onChange={onUseModel}
           testId="sim-model"
-          help="Viaja como `use_model`. Sin él, el motor no consulta el bundle E5 y la simulación no publica scores: es un estado declarado, no un cero."
+          help="Viaja como `use_model`. Sin él, el motor no consulta el bundle ML y la simulación no publica scores: es un estado declarado, no un cero."
         />
         {correlation.state === 'reconciled' && effectiveRevision !== null ? (
           <p className={styles.muted}>{`Revisión efectiva reconciliada: ${effectiveRevision}`}</p>
@@ -205,8 +256,9 @@ export function SimulationTab({
             {simulation.key.model === null ? (
               <div data-testid="sim-model-absent">
                 <Callout tone="info">
-                  Estado del modelo: sin modelo declarado. Esta simulación no ha usado el modelo E5,
-                  así que no publica scores ni ceros que puedan leerse como una medición.
+                  Estado del modelo: sin modelo declarado. Esta simulación no ha usado el modelo de
+                  clasificación, así que no publica scores ni ceros que puedan leerse como una
+                  medición.
                 </Callout>
               </div>
             ) : null}
@@ -311,7 +363,7 @@ export function SimulationTab({
           ) : (
             <Panel
               title="Plan de enforcement"
-              subtitle="Traducibilidad de la revisión completa (E7)"
+              subtitle="Traducibilidad de la revisión completa (verificación en laboratorio)"
               variant="side"
               testId="panel-side-plan"
             >

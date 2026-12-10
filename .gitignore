@@ -231,8 +231,14 @@ data/work/*
 !data/work/.gitkeep
 
 # Generated models and runtime artifacts
+#
+# El clasificador entrenado que el proyecto publica como modelo por defecto SÍ se versiona: es el
+# artefacto que la consola carga sin entrenamiento previo ni configuración manual. El resto de
+# `models/` (bundles de trabajo, reentrenamientos) sigue fuera del historial.
 models/*
 !models/.gitkeep
+!models/flow-classifier
+!models/flow-classifier/*
 *.pcap
 *.pcapng
 *.log

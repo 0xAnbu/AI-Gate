@@ -186,7 +186,7 @@ describe('identificación de la instancia', () => {
       await screen.findByText('Consultando la identificación de la instancia…'),
     ).toBeInTheDocument();
     // El rótulo del baseline sigue ahí y la versión se declara sin consultar.
-    expect(screen.getByText('AIGATE · E8 · LABORATORIO LOCAL')).toBeInTheDocument();
+    expect(screen.getByText('AIGATE · CONSOLA · LABORATORIO LOCAL')).toBeInTheDocument();
     expect(screen.getByText('versión sin consultar')).toBeInTheDocument();
   });
 

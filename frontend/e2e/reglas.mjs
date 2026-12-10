@@ -213,18 +213,42 @@ async function ruleRows(page) {
 }
 
 /**
+ * Elige un valor en un selector simple de la consola.
+ *
+ * El control es un combobox de solo selección: abre su lista al pulsarlo y cada opción publica
+ * `data-value` y un `data-testid` derivado del campo (`<testId>-option-<valor>`), así que se elige
+ * por el valor que viaja a la API y no por el texto visible.
+ */
+async function pickOption(page, testId, value) {
+  await page.getByTestId(testId).click();
+  await page.getByTestId(`${testId}-option-${value}`).click();
+}
+
+/**
  * Acciones que el editor ofrece para un tipo.
  *
  * Con una sola acción posible el baseline pinta el valor fijo y deshabilita el campo; con varias,
- * un desplegable. En los dos casos lo que se compara es lo que publica `/rules/schema`.
+ * un combobox. En los dos casos lo que se compara es lo que publica `/rules/schema`.
  */
 async function checkActions(page, checks, kind, allowed) {
   const field = page.getByTestId('ed-action');
-  const options = await field.evaluate((element) =>
-    element.tagName.toLowerCase() === 'select'
-      ? [...element.options].map((option) => option.value)
-      : [element.value],
-  );
+  const tag = await field.evaluate((element) => element.tagName.toLowerCase());
+  let options;
+  if (tag === 'input') {
+    // Acción única: el campo es un `text_input` deshabilitado que muestra el valor fijo.
+    options = [await field.inputValue()];
+  } else {
+    // Las opciones de un combobox solo existen mientras está desplegado: se abre, se leen los
+    // `data-value` de su propia lista y se cierra con Escape (el disparador recupera el foco).
+    await field.click();
+    options = await field.evaluate((element) =>
+      Array.from(element.parentElement?.querySelectorAll('[role="option"]') ?? []).map(
+        (option) => option.dataset.value ?? '',
+      ),
+    );
+    await page.keyboard.press('Escape');
+    await field.locator('xpath=..').getByRole('listbox').waitFor({ state: 'detached' });
+  }
   check(
     checks,
     JSON.stringify(options) === JSON.stringify(allowed),
@@ -237,7 +261,7 @@ async function openEditor(page, { type = null } = {}) {
   await page.getByTestId('new-rule').click();
   const dialog = page.getByRole('dialog', { name: 'Regla del borrador' });
   await dialog.waitFor({ state: 'visible' });
-  if (type !== null) await page.getByTestId('ed-kind').selectOption(type);
+  if (type !== null) await pickOption(page, 'ed-kind', type);
   return dialog;
 }
 
@@ -245,7 +269,8 @@ async function fillEditor(page, fields) {
   for (const [testId, value] of Object.entries(fields)) {
     const field = page.getByTestId(testId);
     const tag = await field.evaluate((element) => element.tagName.toLowerCase());
-    if (tag === 'select') await field.selectOption(value);
+    // Los selectores de una opción son un combobox (disparador `button`); el resto, campos de texto.
+    if (tag === 'button') await pickOption(page, testId, value);
     else await field.fill(value);
   }
 }
@@ -565,7 +590,7 @@ function scenarios(api) {
           rows.some((row) => row.includes('arnes-siete-selectores')),
           'tras recargar, la regla ML sigue en el borrador',
         );
-        await page.getByTestId('r-selected').selectOption('arnes-siete-selectores');
+        await pickOption(page, 'r-selected', 'arnes-siete-selectores');
         await page.getByTestId('r-edit').click();
         const editor = page.getByRole('dialog', { name: 'Regla del borrador' });
         await editor.waitFor({ state: 'visible' });
@@ -727,7 +752,7 @@ function scenarios(api) {
         await settle(page);
         const before = await api.draft();
 
-        await page.getByTestId('r-selected').selectOption('arnes-edit-seed');
+        await pickOption(page, 'r-selected', 'arnes-edit-seed');
         await page.getByTestId('r-edit').click();
         const dialog = page.getByRole('dialog', { name: 'Regla del borrador' });
         await dialog.waitFor({ state: 'visible' });
@@ -877,7 +902,7 @@ function scenarios(api) {
         await page.getByTestId('rules-table').waitFor({ state: 'visible' });
         await settle(page);
 
-        await page.getByTestId('r-selected').selectOption('arnes-toggle-seed');
+        await pickOption(page, 'r-selected', 'arnes-toggle-seed');
         const before = await api.draft();
         await page.getByTestId('r-toggle').click();
         await settle(page);
@@ -1013,7 +1038,7 @@ function scenarios(api) {
         );
 
         // Comparación con las dos referencias elegidas.
-        await page.getByTestId('d-old').selectOption(before.head);
+        await pickOption(page, 'd-old', before.head);
         await settle(page);
         const compared = await api.diff(before.head, 'draft');
         const expectedRows =

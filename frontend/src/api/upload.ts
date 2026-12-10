@@ -12,7 +12,7 @@
 /** Tope duro de la carga (`aigate.application.services.sources.UPLOAD_MAX_BYTES`). */
 export const UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
 
-/** Extensiones admitidas (`UPLOAD_SUFFIXES`): eventos E6, nunca artefactos ni código. */
+/** Extensiones admitidas (`UPLOAD_SUFFIXES`): eventos del contrato, nunca artefactos ni código. */
 export const UPLOAD_SUFFIXES = ['.json', '.jsonl', '.yaml', '.yml'] as const;
 
 /** Códigos estables de la comprobación previa. */

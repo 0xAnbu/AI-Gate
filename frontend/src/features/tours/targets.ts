@@ -72,39 +72,19 @@ export function measureTarget(element: Element): TourRect {
 
 /**
  * Lleva la vista al estado que un paso `conditional` necesita, con la acción segura que el propio
- * paso declara. Devuelve `true` si la acción cambió el estado de la vista (y por tanto merece otro
- * intento de resolución).
+ * paso declara. Devuelve `true` si la orden se entregó (y por tanto merece otro intento de
+ * resolución).
  *
- * Nada de esto escribe: `select-first-event` elige el primer evento del inspector, que es estado
- * local de la vista (el detalle se pinta con el evento elegido); `open-rule-editor` pide a la vista
- * que abra su diálogo de regla, que es estado de vista y no toca el borrador (el alta solo ocurre si
- * el operador pulsa «Añadir»). No hay petición ni mutación. Si el control no está, devuelve `false`
- * y el motor falla nombrando la condición en vez de fingir que la alcanzó.
+ * Ninguna acción escribe: la petición viaja como evento a la pantalla, que es la dueña de su
+ * estado de vista —el evento elegido en el inspector, el diálogo de alta de Reglas, la fuente
+ * activa de Tráfico—. El motor no pulsa controles ajenos ni importa ninguna pantalla, y la orden
+ * llega aunque el control sea un combobox que aún no ha pintado sus opciones. Si no hay oyente o
+ * la vista no puede alcanzar el estado, el objetivo no aparece y el motor falla nombrando la
+ * condición en vez de fingir que la alcanzó.
  */
 export function performTourAction(action: SafeStepAction): boolean {
-  switch (action) {
-    case 'select-first-event': {
-      const select = document.querySelector<HTMLSelectElement>('[data-testid="detail-event"]');
-      if (select === null || select.disabled) return false;
-      const option = Array.from(select.options).find((candidate) => candidate.value !== '');
-      if (option === undefined) return false;
-      // El setter nativo es el que React observa: asignar `value` a secas no dispara su `onChange`.
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-      if (setter === undefined) return false;
-      setter.call(select, option.value);
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-      return true;
-    }
-    case 'open-rule-editor': {
-      // La vista de Reglas escucha esta orden y abre o cierra su diálogo: el motor no importa
-      // ninguna pantalla ni escribe nada. Sin oyente, la acción no cambia el estado.
-      // La orden se entrega y el motor vuelve a esperar el anclaje: el diálogo lo monta React en el
-      // siguiente render, así que medir el DOM aquí diría «no cambió» y el paso fallaría por llegar
-      // un fotograma antes. Lo que se declara es que la acción se ejecutó.
-      window.dispatchEvent(new CustomEvent(TOUR_ACTION_EVENT, { detail: { action } }));
-      return true;
-    }
-  }
+  window.dispatchEvent(new CustomEvent(TOUR_ACTION_EVENT, { detail: { action } }));
+  return true;
 }
 
 /** Nombre del evento con el que el motor pide un cambio de estado de vista a la pantalla. */
@@ -112,7 +92,7 @@ export const TOUR_ACTION_EVENT = 'aigate:tour-action';
 
 /** Acción que pide el motor, para la pantalla que la ejecuta (`event.detail.action`). */
 export interface TourActionDetail {
-  readonly action: 'open-rule-editor';
+  readonly action: SafeStepAction;
 }
 
 /** Tamaño del viewport de layout (`innerWidth/innerHeight`, sin barras de scroll). */

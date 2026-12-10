@@ -1,4 +1,5 @@
-"""E5: partición por sesión, ajustes fuera de fold, pesos y métricas (fixtures sintéticos)."""
+"""Clasificador ML: partición por sesión, ajustes fuera de fold, pesos y métricas (fixtures
+sintéticos)."""
 
 from __future__ import annotations
 

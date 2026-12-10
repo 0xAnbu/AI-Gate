@@ -1,6 +1,6 @@
 """cgroup v2: detección del entorno y construcción del lanzamiento autorizado.
 
-Mecanismo elegido (B.3 de E9): **unidad transitoria del gestor de usuario de systemd**
+Mecanismo elegido: **unidad transitoria del gestor de usuario de systemd**
 (``systemd-run --user --scope``). Ventajas frente a un subárbol delegado a mano:
 
 * el gestor de usuario ya es el único dueño de su subárbol (no se crea un segundo gestor);

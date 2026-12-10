@@ -1,4 +1,4 @@
-# FIXTURE SINTÉTICO (E6). IP compartida (198.51.100.20, TEST-NET-2) bloqueada por IP con
+# FIXTURE SINTÉTICO. IP compartida (198.51.100.20, TEST-NET-2) bloqueada por IP con
 # excepción por SNI. nftables no ve el SNI: el bloqueo por IP queda en solo
 # monitorización por conflicto con la whitelist.
 rules:

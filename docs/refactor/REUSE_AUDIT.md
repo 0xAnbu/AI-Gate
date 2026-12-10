@@ -173,8 +173,8 @@ Backend nuevo sobre dominio congelado: `src/aigate/{policy,enforcement,capture,m
 | `requirements-dev.txt` | M | Q01 | REUSE_APPROVED | `httpx`+`httpcore` para `TestClient` | A §2 #41 |
 | `requirements.txt` | M | Q01 | REUSE_WITH_CORRECTIONS | Regenerado; coexistencia Streamlit 1.67 + FastAPI resoluble (`starlette>=0.46,<2`) | A §2 #40 |
 | `scripts/build_interactive_demo.py` | D | Q06 | REJECT | Borrar el generador de la demo E8 deja Q06 sin su única herramienta | C §1.1 |
-| `scripts/e8_userns_lab.py` | M | S01 | REUSE_APPROVED | Imports a `aigate.application.*` y arranque `-m aigate.api`; resto del laboratorio intacto | A §2 #34 |
-| `scripts/e9_demo.py` | M | X04 | REUSE_APPROVED | `ConsoleConfig`/`available_sources` desde `aigate.application`; sin cambio de comportamiento | A §2 #35 |
+| `scripts/userns_lab.py` | M | S01 | REUSE_APPROVED | Imports a `aigate.application.*` y arranque `-m aigate.api`; resto del laboratorio intacto | A §2 #34 |
+| `scripts/demo_walkthrough.py` | M | X04 | REUSE_APPROVED | `ConsoleConfig`/`available_sources` desde `aigate.application`; sin cambio de comportamiento | A §2 #35 |
 | `scripts/extract_abrigo_assets.py` | D | V01 | REJECT | Su `--check` es el control de procedencia de texturas de V01/V03 | C §1.1 |
 | `scripts/tour_browser_check.py` | D | Q05 | REJECT | 24 comprobaciones en navegador real (Q05/V15) borradas sin sustituto ejecutable | C §1.1, §2 |
 | `scripts/tour_matrix.py` | D | F35 | REJECT | Generador de `docs/TOUR_COVERAGE.md`; sin él la cobertura no se puede regenerar ni comprobar | C §1.1, §6 |
@@ -448,7 +448,7 @@ según el lote B, con la traza por fichero que sigue.
 
 | Path | Δ | Cap. | Decisión | Justificación | Evidencia |
 |---|---|---|---|---|---|
-| `tests/integration/test_e9_demo.py` | M | X04 | REUSE_APPROVED | Solo cambia la ruta de import | C §2 |
+| `tests/integration/test_demo_walkthrough.py` | M | X04 | REUSE_APPROVED | Solo cambia la ruta de import | C §2 |
 | `tests/unit/test_api_frontend.py` | A | Q08 | REUSE_APPROVED | Traversal real, artefacto manipulado, fichero extra, versión distinta, `/api/*` no interceptado | A §2 #43 |
 | `tests/unit/test_api_operations.py` | A | F25 | REUSE_APPROVED | CSRF en las 3 mutaciones privilegiadas, 404 estable, `GET /status` sin trabajo privilegiado; **no cubre** `/resolve` y usa aserciones vacuas (`{200,404}`, `{404,409,422}`) | A §2 #45, §5.6 |
 | `tests/unit/test_api_rules.py` | A | F11 | REUSE_APPROVED | Ack obligatorio, 409 `revision_conflict`, `id`≠ruta → 422, save idempotente | A §2 #44 |
@@ -780,8 +780,8 @@ pyproject.toml	M	REUSE_WITH_CORRECTIONS	Q01	multi
 requirements-dev.txt	M	REUSE_APPROVED	Q01	0828edb
 requirements.txt	M	REUSE_WITH_CORRECTIONS	Q01	multi
 scripts/build_interactive_demo.py	D	REJECT	Q06	08a9697
-scripts/e8_userns_lab.py	M	REUSE_APPROVED	S01	multi
-scripts/e9_demo.py	M	REUSE_APPROVED	X04	aedf3f3
+scripts/userns_lab.py	M	REUSE_APPROVED	S01	multi
+scripts/demo_walkthrough.py	M	REUSE_APPROVED	X04	aedf3f3
 scripts/extract_abrigo_assets.py	D	REJECT	V01	08a9697
 scripts/tour_browser_check.py	D	REJECT	Q05	08a9697
 scripts/tour_matrix.py	D	REJECT	F35	08a9697
@@ -829,7 +829,7 @@ src/aigate/dashboard/tour.py	D	REJECT	V15	08a9697
 src/aigate/dashboard/tour_content.py	D	REJECT	F35	08a9697
 src/aigate/dashboard/tour_runtime.js	D	REJECT	V15	08a9697
 src/aigate/dashboard/traffic.py	D	REJECT	F01	08a9697
-tests/integration/test_e9_demo.py	M	REUSE_APPROVED	X04	08a9697
+tests/integration/test_demo_walkthrough.py	M	REUSE_APPROVED	X04	08a9697
 tests/unit/test_api_frontend.py	A	REUSE_APPROVED	Q08	0828edb
 tests/unit/test_api_operations.py	A	REUSE_APPROVED	F25	multi
 tests/unit/test_api_rules.py	A	REUSE_APPROVED	F11	0828edb
@@ -1233,7 +1233,7 @@ hunks nombrada; y reimplementación cuando la decisión sea `REIMPLEMENT`.
 
 ### 6.2 scripts/config — REUSE_APPROVED por hunks
 
-- `aedf3f3`: **hunk-extract de 4 ficheros** (`scripts/e8_userns_lab.py`, `scripts/e9_demo.py`,
+- `aedf3f3`: **hunk-extract de 4 ficheros** (`scripts/userns_lab.py`, `scripts/demo_walkthrough.py`,
   `scripts/windows/run.ps1`, `scripts/windows/smoke-test.ps1`). Sus 12 ficheros de
   `frontend/**` (mocks MSW + Playwright) se enrutan al lote frontend.
 - `requirements-dev.txt`: tomar completo.
@@ -1287,7 +1287,7 @@ Tomar de `15cad9d`: `engine.ts`, `storage.ts`, `content.ts`, `types.ts`, `regist
   la semántica de `test_html_from_data_is_escaped` (alimentar datos hostiles por el renderizador
   real, backend y frontend).
 - Tomar completos: `test_api_*.py` (4), `test_application_services.py`,
-  `test_architecture_boundaries.py`, `tests/integration/test_e9_demo.py`.
+  `test_architecture_boundaries.py`, `tests/integration/test_demo_walkthrough.py`.
 - `tests/unit/test_platform_windows.py`: renombrar la prueba mal nombrada.
 
 ### 6.7 dist — REUSE_WITH_CORRECTIONS (regenerar, no copiar)
@@ -1388,7 +1388,7 @@ las que usan REG10, C-06 y §6.6.
 | Job | Resultado | Diagnóstico | ¿Defecto de producto? |
 |---|---|---|---|
 | `Frontend (lint, tipos, pruebas, contrato y artefacto)` | success | Reconstruye **antes** de `check:bundle`: no puede ver el `dist` commiteado (REG17) | No (cobertura insuficiente) |
-| `Lint, format and tests (ubuntu-latest)` | failure | **16 errores genuinos de Ruff** — T01 los reprodujo: `ruff check src tests scripts fixtures` → `Found 16 errors` con `ruff 0.17.5`: 13× `E501` (12 líneas de `test_application_behavior.py` + `scripts/e8_userns_lab.py:149`) y 3× `I001` | **Sí** |
+| `Lint, format and tests (ubuntu-latest)` | failure | **16 errores genuinos de Ruff** — T01 los reprodujo: `ruff check src tests scripts fixtures` → `Found 16 errors` con `ruff 0.17.5`: 13× `E501` (12 líneas de `test_application_behavior.py` + `scripts/userns_lab.py:149`) y 3× `I001` | **Sí** |
 | `Lint, format and tests (windows-latest)` | failure | mismos 16 errores (matriz) | **Sí** |
 | `End-to-end en navegador real` | failure | **Único fallo de arnés**: `npx playwright install --with-deps chromium` → «Playwright does not support chromium on ubuntu26.04-x64»; `npm ci` sí funciona (446 paquetes). El paso mezcla `npm ci` y el install del navegador | No (arnés mal diseñado) |
 | `Arranque real (ubuntu-latest)` | failure | `Start console without Node.js (Linux)`: 60 × `curl: (7)`; causa en código: `linux-launcher.sh:133` exige `streamlit`, retirado por el mismo commit (REG16) | **Sí (CRÍTICO)** |

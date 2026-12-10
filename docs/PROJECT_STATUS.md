@@ -101,8 +101,8 @@ sin cambios como `unchanged` (D-045).
 
 ### 3.2d. Enforcement (E7)
 
-`src/aigate/enforcement/{nft,scope,helper,client,demo}.py`, `scripts/{enforcer_install.sh,e7_lab.sh,
-e7_demo.py,e7_userns_lab.py}`, `fixtures/agent_probe.py`. Helper root solo con stdlib invocado por una
+`src/aigate/enforcement/{nft,scope,helper,client,demo}.py`, `scripts/{enforcer_install.sh,lab_setup.sh,
+lab_demo.py,lab_userns.py}`, `fixtures/agent_probe.py`. Helper root solo con stdlib invocado por una
 regla sudo sin argumentos; plan tipado de una revisión guardada → tabla `inet aigate_policy` en el
 namespace del agente (guardas de perímetro y conexión nueva, contadores, accept antes de drop);
 acreditación por fd del namespace + `pid`/`starttime`/`pidfd`; `expected_effective`, `request_id`,
@@ -116,7 +116,7 @@ bloque `current`); `failed_unverified` + `restore_unverified`; estado de E7 migr
 ### 3.2e. Consola web (E8)
 
 `src/aigate/dashboard/{app,traffic,rules,services,operations,verification,theme,state,__main__}.py`,
-`aigate.css`, `static/` (texturas originales), `scripts/{e8_userns_lab,
+`aigate.css`, `static/` (texturas originales), `scripts/{userns_lab,
 extract_abrigo_assets}.py`, `fixtures/policy/events-lab-e7.json` (FIXTURE). MONITOR/SIMULATE/plan con
 `aigate.policy.api`; borrador y revisiones con `PolicyStore` y precondiciones de versión (incluida
 `restore`, C02); APPLY/rollback/cleanup/rebind por confirmación persistida → operación única →
@@ -137,11 +137,11 @@ Diseño y límites: `docs/PROCESS_IDENTITY.md` (D-062, D-063).
 
 ### 3.2g. Demo pública e instalación (E9/E9.1)
 
-`scripts/e9_demo.py` (`prepare`/`clean`) captura tráfico local real en un namespace de usuario con
+`scripts/demo_walkthrough.py` (`prepare`/`clean`) captura tráfico local real en un namespace de usuario con
 veth y servidores propios, lo procesa con Zeek y reutiliza los contratos de manifiesto, inventario,
 features, eventos E6 y consola; procedencia `LAB_DEMO`, sin ML obligatorio y separada del corpus
 (`var/demo/`, ignorado por Git). `linux-launcher.sh` (`make up`) instala y arranca la
-consola como usuario ordinario en loopback. `scripts/e9_model_errors.py` resume los errores del
+consola como usuario ordinario en loopback. `scripts/model_error_report.py` resume los errores del
 modelo por condición con denominadores. Documentos: `docs/DEMO.md`, `docs/VALIDATION.md` (D-064,
 D-065).
 
@@ -255,21 +255,21 @@ primera prueba en [`docs/WINDOWS_HANDOFF.md`](WINDOWS_HANDOFF.md); decisiones D-
 | `pytest tests/unit/test_policy_*.py` | unitarias | 53 passed |
 | `pytest tests/unit/test_enforcement_*.py` | unitarias (40) + kernel en namespace de usuario (3) | 43 passed |
 | `make check` | todo | Ruff y formato correctos, **296 passed, 0 skipped** |
-| `unshare -rnm --fork … scripts/e7_userns_lab.py` | kernel 7.1.5 y nftables 1.1.7 reales, sin sudo | Recorrido 16/16: línea base; apply verificado; agente e hijo alcanzan 18080 y `timeout` en 18443; externo alcanza ambos; contadores drop/accept ≥2; reintento `replayed` y `already_effective`; 5 rechazos sin mutar; sustitución por revisión con conflicto retira el drop; rollback; reapertura coherente; cleanup repetible; huellas de host simulado y tabla ajena intactas. Escenarios: fallo kernel→registro reconciliado, kernel desconocido restaurado, namespace sustituido → `failed_restored`, namespace = host, uid no autorizado y tabla ajena rechazados |
+| `unshare -rnm --fork … scripts/lab_userns.py` | kernel 7.1.5 y nftables 1.1.7 reales, sin sudo | Recorrido 16/16: línea base; apply verificado; agente e hijo alcanzan 18080 y `timeout` en 18443; externo alcanza ambos; contadores drop/accept ≥2; reintento `replayed` y `already_effective`; 5 rechazos sin mutar; sustitución por revisión con conflicto retira el drop; rollback; reapertura coherente; cleanup repetible; huellas de host simulado y tabla ajena intactas. Escenarios: fallo kernel→registro reconciliado, kernel desconocido restaurado, namespace sustituido → `failed_restored`, namespace = host, uid no autorizado y tabla ajena rechazados |
 | Copia instalada simulada (`/usr/bin/python3 -IB`) | sin root | Solo stdlib + 3 módulos propios; `not_root` y rechazo de argumentos |
-| Recorrido con sudo (`enforcer_install.sh`, `e7_lab.sh`, `e7_demo.py run`) | **laboratorio privilegiado** | **19/19**, helper `e4bb55d55e63d4c1` instalado desde `8aac275`; criterio del historial incluido en `59fdffe` |
+| Recorrido con sudo (`enforcer_install.sh`, `lab_setup.sh`, `lab_demo.py run`) | **laboratorio privilegiado** | **19/19**, helper `e4bb55d55e63d4c1` instalado desde `8aac275`; criterio del historial incluido en `59fdffe` |
 | CI | — | La de `cb7a816` la reporta el revisor como verde; la de E7 no existe hasta el push |
 
 **Entrega 8 (2026-12-06), rama `entrega-8-consola-web` sobre `aebd615`:**
 
 | Comprobación | Procedencia | Resultado real |
 |---|---|---|
-| Base: `make check`, `unshare -rnm … e7_userns_lab.py` + `extract` | referencia antes de cambiar nada | 308 passed; recorrido E7.1 19/19, escenarios conformes, `helper_version` `e4bb55d55e63d4c1` |
+| Base: `make check`, `unshare -rnm … lab_userns.py` + `extract` | referencia antes de cambiar nada | 308 passed; recorrido E7.1 19/19, escenarios conformes, `helper_version` `e4bb55d55e63d4c1` |
 | C02 reproducido en `PolicyStore` antes de corregir | sintético | `restore` con el HEAD visto descartaba la edición pendiente de otra pestaña (`EDICION_DE_A_PERDIDA`); el test nuevo fallaba (`TypeError` sin `expected_version`) |
 | `pytest tests/unit/test_policy_*.py` | unitarias | 54 passed |
 | `pytest tests/unit/test_dashboard_*.py` | unitarias + `AppTest` + kernel en userns | 25 passed (8 operaciones, 12 servicios, 3 UI, 2 userns) |
 | `make check` | todo | Ruff y formato correctos, **334 passed** |
-| `unshare -rnm --fork … scripts/e8_userns_lab.py walkthrough` | kernel 7.1.5 y nftables 1.1.7 reales, sin sudo | **20/20**: línea base, simulación, guardar sin efecto de red, doble confirmación (una transición), correlación, excepción, bloqueo verificado, control externo, F28, rollback y recuperación, reinicio (F19), timeout antes/después (F20/F21/F23), confirmación concurrente entre procesos (F18), ABA (F22), revisión vacía (F29), cambio durante la sonda (F37), namespace = host (F25), tabla ajena y host simulado intactos (F26) |
+| `unshare -rnm --fork … scripts/userns_lab.py walkthrough` | kernel 7.1.5 y nftables 1.1.7 reales, sin sudo | **20/20**: línea base, simulación, guardar sin efecto de red, doble confirmación (una transición), correlación, excepción, bloqueo verificado, control externo, F28, rollback y recuperación, reinicio (F19), timeout antes/después (F20/F21/F23), confirmación concurrente entre procesos (F18), ABA (F22), revisión vacía (F29), cambio durante la sonda (F37), namespace = host (F25), tabla ajena y host simulado intactos (F26) |
 | Navegador real (Chromium) contra `make dashboard-lab` | kernel real en userns, sin sudo | Recorrido H.1 completo por clics (capturas `docs/evidence/e8/01`–`16`); 0 peticiones a hosts externos |
 | `make dashboard` sin helper | usuario `kali`, loopback | Arranca; MONITOR/SIMULATE operativos; APPLY no disponible con motivo (`helper_missing`); WebSocket con Host/Origin ajenos → 403; API de agentes → 403 (`docs/evidence/e8/web-security.txt`) |
 | Datos privados (replay + modelo E5) | corpus local | Sesión `20261201T100224Z-openai-codex-f1-r1`: 32 flujos, ML `ok` 32/32 (`7642d40f828abe3a`), etiqueta experimental de la sesión mostrada aparte |

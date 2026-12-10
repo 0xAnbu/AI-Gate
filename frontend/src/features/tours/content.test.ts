@@ -62,9 +62,13 @@ describe('inventario del baseline', () => {
     // selector «hasta» y el botón de restauración. Los explica el paso de su bloque —`h-restore`
     // los cubre y ancla el selector desde el que se llega a ellos—, y nombrarlos aquí mantiene el
     // fallo ante un anclaje huérfano nuevo.
+    // `ack-rm` es el reconocimiento de retirada total: solo existe mientras hay una confirmación
+    // preparada que retira todas las reglas, y prepararla es una acción privilegiada que el motor
+    // de tutoriales no puede ejecutar. Su paso (`a-ack`) explica el caso y ancla el botón que la
+    // marca habilita (`apply-confirm`).
     expect(
       anchored.filter((target) => !used.has(target.anchor)).map((target) => target.id),
-    ).toEqual(['brand', 'sidebar-lab', 'rs-confirm', 'compare-new', 'restore-open']);
+    ).toEqual(['brand', 'sidebar-lab', 'rs-confirm', 'ack-rm', 'compare-new', 'restore-open']);
     // Un objetivo pendiente tiene ticket, y el anclaje que pide no existe todavía (si existiera,
     // el paso podría publicarse hoy en vez de esperar).
     for (const target of pending) {
@@ -221,9 +225,14 @@ describe('catálogo ejecutable', () => {
   it('el contenido no puede ejecutar ninguna mutación privilegiada', () => {
     // La lista segura es exactamente la del motor: nadie la amplía desde el contenido.
     // Las acciones seguras son exactamente las que el motor implementa y usa algún paso: elegir el
-    // primer evento del inspector y abrir el editor de regla (lo que el baseline hacía con
-    // `prepare`). Ninguna escribe en el almacén ni llama a la red.
-    expect([...SAFE_STEP_ACTIONS]).toEqual(['select-first-event', 'open-rule-editor']);
+    // primer evento del inspector, abrir el editor de regla (lo que el baseline hacía con
+    // `prepare`) y activar la fuente de demostración que hace existir el paginador. Ninguna
+    // escribe en el almacén ni llama a la red.
+    expect([...SAFE_STEP_ACTIONS]).toEqual([
+      'select-first-event',
+      'open-rule-editor',
+      'select-wide-source',
+    ]);
     const privileged = new Set<string>(PRIVILEGED_ACTIONS);
     for (const action of SAFE_STEP_ACTIONS) expect(privileged.has(action)).toBe(false);
 
@@ -299,7 +308,9 @@ describe('catálogo ejecutable', () => {
     // comparación, la restauración con su diálogo y los paneles de operaciones y recuperaciones.
     // T11 publica los cuatro de la verificación: el panel con el veredicto y su vigencia, el botón
     // que ejecuta las sondas, la evidencia completa y el panel de la última operación.
-    expect(TOUR_ANCHORS).toHaveLength(60);
+    // La simulación publica además la zona de carga de eventos (`sim-upload`): cargar datos es una
+    // capacidad de esa vista, aunque ningún paso del recorrido la señale todavía.
+    expect(TOUR_ANCHORS).toHaveLength(61);
     for (const { step } of CATALOG_STEPS) {
       if (step.target === null) continue;
       expect(TOUR_ANCHORS.some((anchor) => anchor.id === step.target)).toBe(true);

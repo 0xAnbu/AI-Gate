@@ -1,18 +1,20 @@
-"""Fachada sin privilegios para E8: estado, previsualización, aplicación, rollback y cleanup.
+"""Fachada sin privilegios para la consola web: estado, previsualización, aplicación,
+rollback y cleanup.
 
-La consola (y la demo de E7) se ejecuta como el usuario autorizado y habla con el helper
-privilegiado por un transporte:
+La consola web (y el recorrido del laboratorio de red) se ejecuta como el usuario autorizado
+y habla con el helper privilegiado por un transporte:
 
 * :class:`SudoTransport` — ``sudo -n /usr/local/libexec/aigate-enforcer`` (instalación real);
 * :class:`LocalTransport` — el núcleo :class:`~aigate.enforcement.helper.Enforcer` en el
   mismo proceso (pruebas y laboratorio en un namespace de usuario).
 
 Las peticiones se construyen desde una **revisión guardada** del ``PolicyStore`` (id
-``rNNNN`` y huella inmutables) y su plan E6. Solo viajan entradas ``translatable`` con sus
-condiciones tipadas, en ``install_order``; lo demás viaja como ``excluded`` con su motivo.
+``rNNNN`` y huella inmutables) y su plan del motor de políticas. Solo viajan entradas
+``translatable`` con sus condiciones tipadas, en ``install_order``; lo demás viaja como
+``excluded`` con su motivo.
 Un plan no representable falla aquí, antes de tocar el estado efectivo.
 
-Ejemplo mínimo para E8 (completo en ``docs/POLICY.md`` §10.8)::
+Ejemplo mínimo para la consola web (completo en ``docs/POLICY.md`` §10.8)::
 
     client = EnforcementClient(PolicyStore(), "lab-agent", SudoTransport())
     process = agent_process(pid)                   # {pid, starttime} del agente vivo
@@ -43,7 +45,7 @@ HELPER_PATH: Final = "/usr/local/libexec/aigate-enforcer"
 
 
 class EnforcementUnavailable(RuntimeError):
-    """No hay respuesta JSON del helper; ``code`` distingue la causa para E8.
+    """No hay respuesta JSON del helper; ``code`` distingue la causa para la consola web.
 
     * ``helper_missing``: el ejecutable instalado no existe;
     * ``sudo_denied``: sudo no permite la llamada sin contraseña (regla ausente o distinta);
@@ -207,7 +209,7 @@ class EnforcementClient:
     def build_request(
         self, op: str, request_id: str | None = None, **fields: Any
     ) -> dict[str, Any]:
-        """Raw request; E8 persists it and resends it unchanged after a timeout."""
+        """Raw request; la consola web persists it and resends it unchanged after a timeout."""
         return {
             "op": op,
             "agent": self.agent,

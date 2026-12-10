@@ -264,7 +264,7 @@ Comprobado el 2026-12-07 (Entrega 9):
 - `bash linux-launcher.sh` (`make up`) instala y arranca la consola en `127.0.0.1:8501`
   como usuario ordinario; verificado desde un `git clone` local sin `.venv` ni `var/`, con `/` y
   `/api/v1/system/health` a `200` y segunda ejecución idempotente.
-- `python scripts/e9_demo.py prepare` genera la demo pública desde una captura real de laboratorio
+- `python scripts/demo_walkthrough.py prepare` genera la demo pública desde una captura real de laboratorio
   (veth en `unshare -rnm`, `tcpdump`, `zeek -C`): 1 sesión, 4 flujos, 11 features, `ml: ok` con el
   bundle instalado; PCAPNG verificado con `editcap` y reproceso.
 - cgroups v2: `cgroup2fs` unificado, gestor de usuario de systemd activo, `systemd 262` (≥ 254,
@@ -272,7 +272,7 @@ Comprobado el 2026-12-07 (Entrega 9):
   `/sys/fs/cgroup/cgroup.controllers` → `cpuset cpu io memory hugetlb pids rdma misc`. El scope
   propio queda en `/user.slice/user-1001.slice/user@1001.service/app.slice/aigate-<id>.scope`.
 - Corpus íntegro: `sanitize_dataset.py verify` → 98 manifiestos v2, 0 fallos.
-- `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough` → `PASS 20/20` con
+- `unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough` → `PASS 20/20` con
   `helper_version` `e4bb55d55e63d4c1` (idéntica a la del helper instalado en `/etc/aigate/enforcer.version`).
 - El host no permite `sudo` sin contraseña desde la sesión del agente; el laboratorio userns no
   tiene egreso (D-051). Ambas cosas bloquean la validación con un cliente de IA real.

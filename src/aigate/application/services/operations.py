@@ -1,4 +1,4 @@
-"""Registro persistente de confirmaciones y operaciones de red de la consola (E8, C03/C04).
+"""Registro persistente de confirmaciones y operaciones de red de la consola web.
 
 La consola nunca confía en el estado de la interfaz, en botones deshabilitados ni en una
 repetición de la vista para no repetir una operación. La garantía está aquí, en disco::

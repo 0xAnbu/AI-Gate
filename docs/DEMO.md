@@ -1,8 +1,8 @@
-# DEMO — Demostración pública reproducible (E9)
+# DEMO — Demostración de extremo a extremo reproducible
 
-> Código: `scripts/e9_demo.py`. Pruebas: `tests/integration/test_e9_demo.py`. Contratos que
+> Código: `scripts/demo_walkthrough.py`. Pruebas: `tests/integration/test_demo_walkthrough.py`. Contratos que
 > consume: `docs/DATA_CAPTURE.md` (manifiesto v1/v2), `docs/DATA_PROCESS.md` (Zeek y features),
-> `docs/FEATURES.md` (once features), `docs/POLICY.md` (eventos E6, MONITOR/SIMULATE),
+> `docs/FEATURES.md` (once features), `docs/POLICY.md` (eventos, MONITOR/SIMULATE),
 > `docs/DASHBOARD.md` (fuentes de la consola).
 
 ## 1. Qué es y qué no es
@@ -16,7 +16,7 @@ tcpdump real (par veth en un namespace de usuario+red)
     → manifiesto v2 + inventario (dataset_sessions.tsv)
     → once features (aigate.features)
     → inferencia ML opcional (solo si hay bundle instalado)
-    → eventos E6 (fichero JSON) → MONITOR/SIMULATE (aigate.policy)
+    → eventos (fichero JSON) → MONITOR/SIMULATE (aigate.policy)
     → copia en la bandeja de fuentes de la consola
 ```
 
@@ -27,7 +27,7 @@ Lo que **sí** verifica:
   laboratorio;
 - que el manifiesto v2 valida contra el esquema versionado y que el inventario alimenta el
   pipeline de features con las once columnas y `groups = session_id`;
-- que los eventos E6 derivados del replay son válidos, conservan las features y que
+- que los eventos derivados del replay son válidos, conservan las features y que
   `aigate.policy.api.load_source(events_path=…)`, `run_monitor` y `run_simulate` funcionan sobre
   ellos;
 - que la consola lista los eventos por su mecanismo real (bandeja `var/console/uploads`).
@@ -42,8 +42,8 @@ Lo que **no** verifica, y hay que decirlo al presentarlo:
 - **No prueba conectividad real hacia proveedores**: los nombres `demo-api.lab.invalid` y
   `demo-blocked.lab.invalid` son de documentación (`.invalid`, RFC 2606) y resuelven al fixture
   local con `curl --resolve`, sin DNS.
-- **No demuestra enforcement** (E7): MONITOR/SIMULATE son análisis; el efecto en la red lo
-  acredita el laboratorio de E7.
+- **No demuestra enforcement**: MONITOR/SIMULATE son análisis; el efecto en la red lo
+  acredita el laboratorio de red.
 - **No entrena ningún modelo.** Si `models/flow-classifier` existe y es compatible, solo infiere;
   si no, la demo sigue siendo correcta con `ml: absent`.
 
@@ -77,10 +77,10 @@ integración se **saltan** en lugar de dar un verde falso.
 ## 3. Uso
 
 ```bash
-python scripts/e9_demo.py prepare              # captura, procesa y verifica (idempotente)
-python scripts/e9_demo.py prepare --force      # vuelve a capturar aunque ya esté hecha
-python scripts/e9_demo.py clean                # borra solo lo que creó la demo
-python scripts/e9_demo.py prepare --out /tmp/demo-e9
+python scripts/demo_walkthrough.py prepare              # captura, procesa y verifica (idempotente)
+python scripts/demo_walkthrough.py prepare --force      # vuelve a capturar aunque ya esté hecha
+python scripts/demo_walkthrough.py clean                # borra solo lo que creó la demo
+python scripts/demo_walkthrough.py prepare --out /tmp/demo-lab
 ```
 
 `prepare` es idempotente: si `var/demo/state.json` existe, el PCAP conserva el SHA-256 registrado y
@@ -107,7 +107,7 @@ salida es 0 solo si `ok` es `true`:
 | Clave | Significado |
 |---|---|
 | `ok` | la cadena completa terminó y se verificó |
-| `events` | eventos E6 escritos (uno por flujo de `conn.log`) |
+| `events` | eventos escritos (uno por flujo de `conn.log`) |
 | `pcap`, `pcap_sha256` | captura real y su huella |
 | `manifest` | manifiesto v2 validado |
 | `sessions`, `flows` | sesiones aceptadas y conexiones de `conn.log` |
@@ -129,7 +129,7 @@ Todo cae bajo `--out` (por defecto `var/demo/`, ignorado por git: `var/` está e
 | `manifests/lab-demo-http-tls.yaml` | manifiesto v2 (`capture_kind: control`, `label: AUTOMATION_NON_AI`, `publishable: false`) |
 | `processed/lab-demo-http-tls/zeek/` | logs de Zeek |
 | `dataset_sessions.tsv` | inventario del dataset (mismo contrato que `data/processed/dataset_sessions.tsv`) |
-| `events/events-demo-lab.json` | eventos E6 (fichero con `provenance: LAB_DEMO` y las features por evento) |
+| `events/events-demo-lab.json` | eventos (fichero con `provenance: LAB_DEMO` y las features por evento) |
 | `policy/` | almacén de revisiones de la demo: `r0001` (línea base) y `r0002` (bloqueo añadido) |
 | `report.json` | informe verificable: captura, escenarios, features, ML, MONITOR/SIMULATE y comandos |
 | `state.json` | estado para la idempotencia y para `clean` |
@@ -143,7 +143,7 @@ fuente.
 ### Ver la demo en la consola
 
 ```bash
-python scripts/e9_demo.py prepare
+python scripts/demo_walkthrough.py prepare
 AIGATE_POLICY_STORE="$PWD/var/demo/policy" make dashboard      # http://127.0.0.1:8501
 ```
 
@@ -194,11 +194,11 @@ ve el SNI.
 ## 8. Verificación reproducible
 
 ```bash
-.venv/bin/python scripts/e9_demo.py prepare            # exit 0 + línea JSON
-.venv/bin/python scripts/e9_demo.py prepare            # idempotente, sin recapturar
-.venv/bin/python scripts/e9_demo.py clean              # solo lo propio
+.venv/bin/python scripts/demo_walkthrough.py prepare            # exit 0 + línea JSON
+.venv/bin/python scripts/demo_walkthrough.py prepare            # idempotente, sin recapturar
+.venv/bin/python scripts/demo_walkthrough.py clean              # solo lo propio
 .venv/bin/python -m pytest -q tests/integration        # cadena completa en verde
-.venv/bin/ruff check scripts/e9_demo.py tests/integration
+.venv/bin/ruff check scripts/demo_walkthrough.py tests/integration
 ```
 
 Los tests comprueban además que el PCAP se relee con `tcpdump`, que el inventario y el manifiesto

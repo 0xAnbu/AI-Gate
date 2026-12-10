@@ -70,7 +70,7 @@ const CATALOG: TourCatalog = {
           body: 'Borrador, simulación, aplicación e historial.',
           section: 'Reglas',
           view: 'reglas',
-          tab: 'Simulación',
+          tab: 'simulacion',
           target: 'rules-tabs',
           covers: ['r-tabs'],
         },
@@ -245,7 +245,7 @@ describe('motor del tutorial en la consola real', () => {
     act(() => tour.start('seccion-reglas'));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/reglas'));
-    expect(router.state.location.search).toBe('?tab=Simulaci%C3%B3n');
+    expect(router.state.location.search).toBe('?tab=simulacion');
 
     const card = await screen.findByTestId('tour-card');
     expect(within(card).getByText('Las cuatro pestañas')).toBeInTheDocument();
@@ -485,7 +485,7 @@ describe('pasos condicionales', () => {
     // Nadie ha inspeccionado un evento: el detalle no existe.
     expect(document.querySelector('[data-tour-id="detail-panel"]')).toBeNull();
     const inspector = await screen.findByTestId('detail-event');
-    expect(inspector).toHaveValue('');
+    expect(inspector).toHaveTextContent('— ninguno —');
 
     act(() => tour.start('flujo-detalle'));
 
@@ -498,9 +498,9 @@ describe('pasos condicionales', () => {
     expect(screen.queryByTestId('tour-error')).toBeNull();
     expect(await screen.findByTestId('tour-ring')).toBeInTheDocument();
     // La acción es estado de vista: el evento queda elegido en el inspector, sin tocar la red.
-    expect(
-      document.querySelector<HTMLSelectElement>('[data-testid="detail-event"]')?.value,
-    ).not.toBe('');
+    expect(document.querySelector('[data-testid="detail-event"]')?.textContent).not.toBe(
+      '— ninguno —',
+    );
   });
 
   it('si el estado no se alcanza, falla nombrando el paso y la condición (con salida)', async () => {

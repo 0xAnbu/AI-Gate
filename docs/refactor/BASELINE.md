@@ -66,7 +66,7 @@ Todo lo que sigue existe en el SHA congelado. Lo que no aparece aquí no existe.
 | `train` | `python -m aigate.models.train` | artefacto de features; publica en `models/flow-classifier/` |
 | `up` | `bash linux-launcher.sh` | sin sudo |
 | `dashboard` | `python -m aigate.dashboard` → `streamlit run app.py --server.address 127.0.0.1 --server.port 8501` | ninguna privilegiada |
-| `dashboard-lab` | `python scripts/e8_userns_lab.py serve --port 8599` | `unshare -rnm` + `nft` |
+| `dashboard-lab` | `python scripts/userns_lab.py serve --port 8599` | `unshare -rnm` + `nft` |
 | `pre-commit-install` / `pre-commit` | `pre-commit install|run --all-files` | — |
 | `clean` | borra `.pytest_cache .ruff_cache build dist src/*.egg-info` | — |
 
@@ -74,7 +74,7 @@ Todo lo que sigue existe en el SHA congelado. Lo que no aparece aquí no existe.
 
 | Plataforma | Fichero | Puntos de entrada | Garantías declaradas |
 |---|---|---|---|
-| Linux | `linux-launcher.sh` (347 líneas) | `bash linux-launcher.sh [--port N] [--no-demo] [--force-demo]`; instalación, `scripts/e9_demo.py prepare`, arranque | sin `sudo`, sin contraseña, sin reglas de red; idempotente; reutiliza `.venv`, `var/policy`, `var/console`, `var/demo/`; detecta `zeek`/`tcpdump`/`ip` (avisa de `nft`) y no instala nada |
+| Linux | `linux-launcher.sh` (347 líneas) | `bash linux-launcher.sh [--port N] [--no-demo] [--force-demo]`; instalación, `scripts/demo_walkthrough.py prepare`, arranque | sin `sudo`, sin contraseña, sin reglas de red; idempotente; reutiliza `.venv`, `var/policy`, `var/console`, `var/demo/`; detecta `zeek`/`tcpdump`/`ip` (avisa de `nft`) y no instala nada |
 | Windows | `windows-launcher.ps1` (372 líneas) + `scripts/windows/*.ps1` (`install`, `lab`, `run`, `install-helper`, `smoke-test`, `uninstall`, `etw_collect`) | `pwsh -File windows-launcher.ps1 [-Port N] [-NoDemo] [-ForceDemo] [-WhatIf]` | sin Administrador; delega en `install.ps1`/`lab.ps1`/`run.ps1`; `-WhatIf` no modifica nada; el helper privilegiado es un paso aparte (`install-helper.ps1`) |
 
 ### 3.3. CLI publicadas
@@ -94,11 +94,11 @@ Solo `dashboard`, `policy` y `execution` tienen `__main__.py`; el resto son mód
 
 Inventario completo (criterio: **todos** los ficheros de `scripts/` — 19 `.py`/`.sh` medidos con
 `ls scripts/*.py scripts/*.sh | wc -l` — más los 7 de `scripts/windows/`), con la función pública
-donde se conoce: `e7_demo.py` (recorrido E7 sin consola), `e7_userns_lab.py`, `e8_userns_lab.py`
-(`serve`, `walkthrough`), `e9_demo.py` (`prepare`/`clean`), `e9_model_errors.py`,
+donde se conoce: `lab_demo.py` (recorrido del laboratorio de red sin consola), `lab_userns.py`, `userns_lab.py`
+(`serve`, `walkthrough`), `demo_walkthrough.py` (`prepare`/`clean`), `model_error_report.py`,
 `tour_browser_check.py`, `tour_matrix.py`, `build_interactive_demo.py`, `extract_abrigo_assets.py`
 (`--check`), `sanitize_dataset.py`, `capture_session.sh`, `lab_session.sh`, `dataset.sh`,
-`e7_lab.sh`, `enforcer_install.sh`, `_dataset_review.py`, `_isolate_capture_data.sh`,
+`lab_setup.sh`, `enforcer_install.sh`, `_dataset_review.py`, `_isolate_capture_data.sh`,
 `_session_user.sh`, `_write_capture_manifest.py`.
 `fixtures/`: `fixture_server.py` (HTTP del laboratorio), `agent_probe.py` (sonda dentro del namespace).
 
@@ -248,7 +248,7 @@ estampado al resolver. Verificación en navegador real: `scripts/tour_browser_ch
 | SIMULATE / plan | almacén `var/policy` (se crea con `policy init`) | error de almacén |
 | APPLY / rollback / cleanup / rebind | helper privilegiado (`sudo` en Linux, Named Pipe en Windows) o `userns-lab` | la consola explica por qué no está disponible |
 | Verificación | laboratorio E7 (`10.203.7.1` TCP/18080 excepción y TCP/18443 bloqueado, `enforcement.demo.LabConfig`) | sondas sin destino |
-| Demo pública | `scripts/e9_demo.py prepare` + `zeek`/`tcpdump`/`ip` | `var/demo/` vacío |
+| Demo pública | `scripts/demo_walkthrough.py prepare` + `zeek`/`tcpdump`/`ip` | `var/demo/` vacío |
 | Features / modelo | corpus privado del laboratorio | `data/processed` inexistente |
 
 ### 7.2. Variables de entorno de la consola (`services.ConsoleConfig.from_env`)
@@ -315,7 +315,7 @@ validación Windows en la migración es `[PENDIENTE]` hasta que exista evidencia
 | Contexto de ejecución cgroups | parcial (`UNSUPPORTED`/`NOT_RUNNING` explícitos) | ✔ `VERIFIED` con `aigate.execution launch` |
 | Tutoriales | ✔ (contenido declarativo; navegador real requiere Chromium) | — |
 | `make dashboard-lab` | ✘ | ✔ (`unshare -rnm` + `nft`) |
-| Demo pública `e9_demo.py` | ✘ | ✔ (`zeek`, `tcpdump`, `ip`, namespace de usuario) |
+| Demo pública `demo_walkthrough.py` | ✘ | ✔ (`zeek`, `tcpdump`, `ip`, namespace de usuario) |
 | Portabilidad Windows | ✘ | ✔ (sin acreditar, §8) |
 
 ## 11. Cómo se comprueba el baseline (sin ejecutar aquí)
@@ -327,7 +327,7 @@ ejecución. Referencia de comandos:
 make check                                    # ruff check + ruff format --check + pytest
 python -m pytest -q                           # suite completa
 make dashboard                                # consola en 127.0.0.1:8501
-python scripts/e8_userns_lab.py walkthrough --out F.json   # recorrido sin navegador (lab)
+python scripts/userns_lab.py walkthrough --out F.json   # recorrido sin navegador (lab)
 bash linux-launcher.sh --no-demo              # arranque de un comando sin demo
 ```
 

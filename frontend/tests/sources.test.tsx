@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { UPLOAD_CODES } from '../src/api/upload';
+import { closeOptions, openOptions, pickOption, selectedValue } from './select';
 import {
   DECISIONS,
   MONITOR,
@@ -80,9 +81,9 @@ describe('selección de fuente', () => {
     const { router } = renderApp(['/']);
 
     const select = await screen.findByLabelText('Fuente de tráfico');
-    await waitFor(() => expect(select).toHaveValue(SOURCES[0]?.id));
+    await waitFor(async () => expect(await selectedValue(user, select)).toBe(SOURCES[0]?.id));
 
-    await user.selectOptions(select, SECOND_SOURCE.id);
+    await pickOption(user, select, SECOND_SOURCE.id);
 
     // La selección se refleja en la URL: recargar mantiene la misma fuente.
     await waitFor(() =>
@@ -95,11 +96,14 @@ describe('selección de fuente', () => {
   });
 
   it('una fuente pedida en la URL se usa tal cual (y se valida contra la lista)', async () => {
+    const user = userEvent.setup();
     stubApi({ '/api/v1/sources': { body: TWO_SOURCES } });
     renderApp([`/?fuente=${encodeURIComponent(SECOND_SOURCE.id)}`]);
 
-    await waitFor(() =>
-      expect(screen.getByLabelText('Fuente de tráfico')).toHaveValue(SECOND_SOURCE.id),
+    await waitFor(async () =>
+      expect(await selectedValue(user, screen.getByLabelText('Fuente de tráfico'))).toBe(
+        SECOND_SOURCE.id,
+      ),
     );
     await waitFor(() =>
       expect(monitorSelection().map((body) => body.source_id)).toEqual([SECOND_SOURCE.id]),
@@ -107,6 +111,7 @@ describe('selección de fuente', () => {
   });
 
   it('declara la selección que el servidor ya no publica y no la usa', async () => {
+    const user = userEvent.setup();
     stubApi();
     renderApp(['/?fuente=fixture:desaparecida.json']);
 
@@ -120,7 +125,9 @@ describe('selección de fuente', () => {
     expect(monitorSelection().map((body) => body.source_id)).not.toContain(
       'fixture:desaparecida.json',
     );
-    expect(screen.getByLabelText('Fuente de tráfico')).toHaveValue(SOURCES[0]?.id);
+    expect(await selectedValue(user, screen.getByLabelText('Fuente de tráfico'))).toBe(
+      SOURCES[0]?.id,
+    );
   });
 });
 
@@ -158,11 +165,12 @@ describe('carga de eventos', () => {
   });
 
   it('carga con un nombre hostil: saneado al enviar, etiqueta del servidor al mostrar', async () => {
+    const user = userEvent.setup();
     const created = {
       id: 'upload:0123456789abcdef.json',
       kind: 'upload',
       label: 'Fichero cargado · 0123456789abcdef.json',
-      detail: 'eventos E6 subidos',
+      detail: 'eventos subidos',
     };
     // Antes de la carga la lista no contiene la fuente; después sí: así la consola distingue
     // «creada» de «reutilizada» por identidad y no por un cálculo propio.
@@ -182,8 +190,10 @@ describe('carga de eventos', () => {
     await screen.findByTestId('upload-dropzone');
     // La lista publicada se aplica antes de cargar: así «creada» frente a «reutilizada» no
     // depende de en qué orden lleguen la primera lectura y la carga.
-    await waitFor(() =>
-      expect(screen.getByLabelText('Fuente de tráfico')).toHaveValue(SOURCES[0]?.id),
+    await waitFor(async () =>
+      expect(await selectedValue(user, screen.getByLabelText('Fuente de tráfico'))).toBe(
+        SOURCES[0]?.id,
+      ),
     );
 
     await dropFile('../../etc/passwd.json', 2048);
@@ -199,15 +209,20 @@ describe('carga de eventos', () => {
     expect(document.body.textContent).not.toContain('passwd.json');
     // La selección salta a la fuente creada cuando la lista publicada la incluye: se espera la
     // lectura, no el primer render con la lista anterior.
-    await waitFor(() => expect(screen.getByLabelText('Fuente de tráfico')).toHaveValue(created.id));
+    await waitFor(async () =>
+      expect(await selectedValue(user, screen.getByLabelText('Fuente de tráfico'))).toBe(
+        created.id,
+      ),
+    );
   });
 
   it('subir dos veces el mismo contenido no crea una segunda fuente y lo dice', async () => {
+    const user = userEvent.setup();
     const created = {
       id: 'upload:0123456789abcdef.json',
       kind: 'upload',
       label: 'Fichero cargado · 0123456789abcdef.json',
-      detail: 'eventos E6 subidos',
+      detail: 'eventos subidos',
     };
     // La lista ya contiene la fuente: el servidor nombra por sha256, así que devuelve la misma.
     stubApi({
@@ -223,13 +238,14 @@ describe('carga de eventos', () => {
     expect(notice).toHaveAttribute('data-code', 'source_duplicate');
     expect(notice).toHaveTextContent('misma huella sha256');
     expect(notice).toHaveTextContent('se reutiliza');
-    // Una sola opción por fuente publicada: la carga repetida no añade ninguna.
-    const options = within(await screen.findByLabelText('Fuente de tráfico')).getAllByRole(
-      'option',
-    );
-    expect(options.map((option) => option.textContent)).toEqual(
+    // Una sola opción por fuente publicada: la carga repetida no añade ninguna. La marca ✓ de la
+    // opción vigente es `aria-hidden`, así que no forma parte del rótulo publicado.
+    const trigger = await screen.findByLabelText('Fuente de tráfico');
+    const options = await openOptions(user, trigger);
+    expect(options.map((option) => (option.textContent ?? '').replace('✓', ''))).toEqual(
       [...SOURCES, created].map((source) => source.label),
     );
+    await closeOptions(user, trigger);
   });
 
   it('publica el rechazo del servidor con su código estable', async () => {
@@ -238,7 +254,7 @@ describe('carga de eventos', () => {
         respond: () =>
           jsonResponse(
             {
-              error: { code: 'validation_failed', message: 'contenido no válido como eventos E6' },
+              error: { code: 'validation_failed', message: 'contenido no válido como eventos' },
             },
             422,
           ),
@@ -251,7 +267,7 @@ describe('carga de eventos', () => {
 
     const notice = await screen.findByTestId('upload-notice');
     expect(notice).toHaveAttribute('data-code', 'validation_failed');
-    expect(notice).toHaveTextContent('contenido no válido como eventos E6');
+    expect(notice).toHaveTextContent('contenido no válido como eventos');
     // Sin reintento: una única petición de carga, con el fichero dentro.
     expect(uploadedFile()).not.toBeNull();
     expect(
@@ -331,7 +347,7 @@ describe('identidad del cálculo y vigencia de la caché', () => {
     await waitFor(() => expect(screen.getByText('MODO MONITOR')).toBeInTheDocument());
     await waitFor(() => expect(calls).toBe(1));
 
-    await user.selectOptions(select, SECOND_SOURCE.id);
+    await pickOption(user, select, SECOND_SOURCE.id);
     await waitFor(() => expect(calls).toBe(2));
 
     // Se sigue viendo el resultado anterior, pero declarado: chip y aviso con su código.
