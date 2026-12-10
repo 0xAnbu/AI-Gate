@@ -391,7 +391,8 @@
 .toggle[data-state='on'] .track,
 .toggle[data-state='on-locked'] .track {
   border-color: var(--color-line-active);
-  background: var(--color-selection-surface);
+  /* background: var(--color-selection-surface); */
+  background-image: var(--overlay-badge-allow),var(--texture-badge);
 }
 
 .toggle[data-state='on'] .knob,
