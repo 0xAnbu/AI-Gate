@@ -171,8 +171,30 @@ def helper_console(helper_config: ConsoleConfig, helper: FakeHelper) -> Console:
 
 
 @pytest.fixture()
-def helper_client(api_settings: ApiSettings, helper_console: Console) -> TestClient:
-    return TestClient(create_app(api_settings, console=helper_console), base_url=LOCAL)
+def api_app(api_settings: ApiSettings, helper_console: Console):
+    """Una sola aplicación por prueba: el estado (sesiones, diario, almacén) es el mismo."""
+    return create_app(api_settings, console=helper_console)
+
+
+@pytest.fixture()
+def helper_client(api_app) -> TestClient:
+    return TestClient(api_app, base_url=LOCAL)
+
+
+@pytest.fixture()
+def helper_client_factory(api_app):
+    """Un cliente por hilo, sobre la misma aplicación.
+
+    ``TestClient`` no está pensado para dos peticiones simultáneas sobre el mismo objeto: al
+    bloquear una dentro del endpoint, la otra puede quedarse sin arrancar (visto en el runner de
+    Windows, ``ProactorEventLoop`` sin ``_ssock``). Cada hilo con su cliente conserva la carrera que
+    se quiere probar —dos peticiones a la vez contra el mismo estado— sin compartir el portal.
+    """
+
+    def build() -> TestClient:
+        return TestClient(api_app, base_url=LOCAL)
+
+    return build
 
 
 @pytest.fixture()
