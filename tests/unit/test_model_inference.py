@@ -23,6 +23,7 @@ from aigate.features import schema as feature_schema
 from aigate.models import evaluation as ev
 from aigate.models import inference as inf
 from aigate.models import train as tr
+from aigate.platform import WINDOWS
 from tests.unit.model_fixtures import make_corpus, write_frame_artifact
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -320,6 +321,12 @@ def test_default_model_bundle_is_versioned_and_other_products_are_ignored() -> N
 
 def test_default_model_bundle_loads_without_training() -> None:
     """Carga verificada y score real del bundle publicado, sin corpus ni `make train`."""
+    if WINDOWS:  # pragma: no cover - solo en Windows
+        # En Linux el checkout basta: git deja el fichero sin escritura de grupo ni otros, que es
+        # lo que exige el contrato de confianza. En Windows el ACL heredado de `D:\a\...` concede
+        # escritura a «usuarios autenticados» y el motor rechaza el bundle a propósito; endurecerlo
+        # es un paso de instalación, no del árbol de trabajo.
+        pytest.skip("el contrato de confianza exige un ACL endurecido, que el checkout no trae")
     bundle = inf.load_bundle(ROOT / "models" / "flow-classifier")
     assert bundle.threshold == pytest.approx(0.5)
     assert bundle.contract_id == inf.input_contract()["contract_id"]
