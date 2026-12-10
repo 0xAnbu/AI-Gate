@@ -162,24 +162,13 @@ def _execution(instance: Instance, action: str) -> tuple[int, str]:
 
 
 def connectivity() -> Probe:
-    """Alcance real del perímetro: el laboratorio E7 no tiene NAT ni forwarding (D-051)."""
+    """Alcance real del perímetro: ruta, forwarding, NAT y DNS del laboratorio (D-085)."""
     from . import lab
 
-    current = lab.namespace()
-    if not current.present:
+    if not lab.namespace().present:
         return Probe("NONE", "sin laboratorio: no hay perímetro")
-    route = subprocess.run(
-        ["ip", "netns", "exec", paths.NETNS, "ip", "route"],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-        stdin=subprocess.DEVNULL,
-    )
-    has_default = any(line.startswith("default") for line in route.stdout.splitlines())
-    if has_default:
-        return Probe("WARNING", "el laboratorio tiene ruta por defecto (egreso no previsto)")
-    return Probe("LAB_ONLY", f"solo {paths.LAB_SUBNET} y loopback")
+    egress = lab.egress()
+    return Probe(egress.state, egress.detail)
 
 
 def kernel_consistency() -> Probe:

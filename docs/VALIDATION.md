@@ -87,13 +87,11 @@ como evaluación independiente de un proveedor no visto (ver `docs/MODEL_CARD.md
 
 ## 6. Limitaciones experimentales (estado real)
 
-1. **Cliente de IA real (bloque F): no validado en este ciclo.** El laboratorio en namespace de
-   usuario no tiene egreso (por diseño, D-051) y el agente no dispone de `sudo` sin contraseña;
-   además, ejecutar un cliente real requiere credenciales de proveedor. Lo que sí está acreditado
-   es el mecanismo con el fixture de laboratorio (`agent_probe.py` + hijo) y con procesos reales
-   en cgroups. Para cerrarlo hace falta una decisión de alcance: habilitar egreso acotado a los
-   dominios del proveedor dentro del laboratorio, o aceptar la evidencia histórica de E3–E5
-   (capturas reales del corpus) como acreditación del comportamiento de clientes reales.
+1. **Cliente de IA real (bloque F): no validado.** El laboratorio en namespace de usuario no tenía
+   egreso; desde **D-085** el laboratorio gestionado sí lo tiene (ruta por defecto, DNS propio, ICMP
+   sin privilegios y NAT acotado), así que el bloqueo de infraestructura ha desaparecido: falta
+   ejecutar el cliente real con credenciales y medir. Lo que sí está acreditado es el mecanismo con
+   el fixture de laboratorio (`agent_probe.py` + hijo) y con procesos reales en cgroups.
 2. **Instalación**: el clon limpio se validó en este host, que **ya tenía** `zeek`, `nft`, `ip`,
    `tcpdump` y acceso a PyPI. No se probó un sistema operativo limpio; la dependencia de sistema
    no resuelta se reporta con instrucción accionable.
@@ -131,8 +129,10 @@ MCP o DLP; multiagente concurrente; administración remota o multiusuario; publi
   distribución distinta puede necesitar paquetes con otro nombre.
 * **Consola**: administración local por operador confiable; loopback, CORS y XSRF reducen
   superficie pero **no autentican** (D-058). El transporte `userns-lab` es solo de laboratorio.
-* **Egress**: si se habilita egreso en el laboratorio para el cliente real, el perímetro deja de
-  ser «sin NAT» y hay que volver a acreditar el aislamiento antes de afirmarlo.
+* **Egress**: el egreso está habilitado desde **D-085**. El perímetro ya no es «sin NAT»: lo que
+  garantiza el producto es que el namespace es la unidad de control y que nftables aplica la
+  política a las conexiones nuevas que salen por `veth-n-e7`, no que el agente no pueda salir.
+  Cualquier afirmación de aislamiento debe formularse en esos términos.
 
 ## 9. Instalación comprobada (E9.1)
 

@@ -1,30 +1,47 @@
 #!/usr/bin/env bash
 # Laboratorio de red (requiere sudo; lo ejecuta el operador, nunca la web).
-#   sudo scripts/lab_setup.sh up [--user NOMBRE]      # namespace del agente, veth local, regla ajena y FIXTURE del agente
-#   sudo scripts/lab_setup.sh status [--user NOMBRE]  # qué existe y qué procesos comparten el namespace
-#   sudo scripts/lab_setup.sh down [--user NOMBRE]    # solo si el namespace es de este laboratorio: mata sus procesos y lo borra
+#   sudo scripts/lab_setup.sh up [--user NOMBRE]      # namespace, veth, egreso (NAT+DNS), regla ajena y FIXTURE
+#   sudo scripts/lab_setup.sh status [--user NOMBRE]  # qué existe, qué procesos comparten el namespace y egreso
+#   sudo scripts/lab_setup.sh down [--user NOMBRE]    # solo si el namespace es de este laboratorio: revierte todo
 #
 # --user: cuenta ordinaria del agente y la consola (por defecto, quien invoca sudo).
 # Su sesión debe tener /run/user/<uid>. Ejecutar desde la misma copia protegida que el instalador.
 #
 # Topología: host veth-h-e7 10.203.7.1/30 <-> veth-n-e7 10.203.7.2/30 en el namespace
-# aigate-e7. Sin NAT ni ip_forward: solo un enlace local para llegar al fixture del host.
+# aigate-e7, con **egreso a Internet** (decisión D-085): ruta por defecto, DNS propio del
+# namespace, ICMP sin privilegios para el usuario del agente y NAT acotado en el host mediante una
+# tabla propia `inet aigate_e7`. No se reenvía tráfico hacia direcciones privadas (10/8, 172.16/12,
+# 192.168/16, 127/8, 169.254/16): el agente sale a Internet, no a la LAN del host.
+#
 # Dentro del namespace se crea la tabla ajena «inet lab_foreign» (AIGate no debe tocarla) y
 # se lanza fixtures/agent_probe.py (FIXTURE que representa al agente, con un hijo) como el
 # usuario que invocó sudo, sin privilegios. Su información queda en
 # /run/user/<uid>/aigate-e7/agent.json (pid y starttime que acredita el helper).
 #
-# A diferencia de lab_session.sh, no modifica ip_forward, NAT, /etc/netns ni el firewall del
-# host, y no ofrece ejecución libre: no forma parte de la interfaz que recibe la consola web.
+# A diferencia de lab_session.sh, no toca DOCKER-USER ni el ruleset del host más allá de su propia
+# tabla, no modifica las reglas del firewall del host y no ofrece ejecución libre: no forma parte de
+# la interfaz que recibe la consola web.
 #
 # Seguridad (root nunca escribe en /run/user): root nunca crea, escribe ni borra dentro de /run/user/<uid> (controlado por
 # el usuario; un enlace simbólico podría redirigir la escritura). Directorio, log y borrado se
 # hacen con la identidad del usuario. «down» solo actúa si el namespace contiene la tabla
-# testigo de este laboratorio y nunca borra una interfaz del host por nombre.
+# testigo de este laboratorio, restaura el valor previo de ip_forward y nunca borra una interfaz
+# del host por nombre ni una tabla nft que no lleve su comentario de propiedad.
 set -euo pipefail
 
 readonly NS="aigate-e7" VH="veth-h-e7" VN="veth-n-e7"
 readonly HOST_IP="10.203.7.1" NS_IP="10.203.7.2"
+readonly SUBNET="10.203.7.0/30"
+#: Tabla propia del egreso en el host (distinta de `inet aigate_policy`, que vive en el namespace)
+#: y testigo de propiedad: `down` no borra una tabla con este nombre sin este comentario.
+readonly EGRESS_TABLE="aigate_e7"
+readonly EGRESS_MARK="tabla de egreso del laboratorio: AI-Gate no debe tocarla"
+#: Estado host-side del laboratorio (valor previo de ip_forward). De root, no del usuario.
+readonly STATE_DIR="/run/aigate-e7"
+#: Destinos que no se reenvían: el agente sale a Internet, no a la LAN ni al propio host.
+readonly PRIVATE_NETS="10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16"
+#: Resolutores de reserva si /etc/resolv.conf solo apunta a loopback (systemd-resolved).
+readonly FALLBACK_DNS=("1.1.1.1" "9.9.9.9")
 readonly REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 die() { printf 'lab_setup: %s\n' "$*" >&2; exit 1; }
@@ -56,6 +73,95 @@ as_user() { setpriv --reuid="$USER_UID" --regid="$USER_GID" --init-groups --rese
 readonly MARK="regla ajena de laboratorio: AIGate no debe tocarla"
 lab_owned() { ip netns exec "$NS" nft list table inet lab_foreign 2>/dev/null | grep -qF "$MARK"; }
 
+# --- egreso -----------------------------------------------------------------------------------
+#
+# Sin egreso el producto no sirve para su propósito: un agente encerrado no puede hablar con su
+# proveedor. Con egreso, el perímetro sigue siendo el namespace y nftables sigue siendo el
+# mecanismo, pero el tráfico nuevo que sale por veth-n-e7 (incluido el de Internet) queda sujeto a
+# las reglas de `inet aigate_policy`: lo que se bloquea es lo que la política dice, no «todo».
+
+egress_owned() { nft list table inet "$EGRESS_TABLE" 2>/dev/null | grep -qF "$EGRESS_MARK"; }
+
+#: Resolutores para el namespace: los del host que no sean loopback (inalcanzables desde el
+#: namespace) y, si no queda ninguno, los de reserva.
+nameservers() {
+    local found=() line value
+    if [[ -r /etc/resolv.conf ]]; then
+        while read -r line value _; do
+            [[ $line == nameserver && -n ${value:-} ]] || continue
+            [[ $value == 127.* || $value == ::1 || $value == "0.0.0.0" ]] && continue
+            found+=("$value")
+        done </etc/resolv.conf
+    fi
+    if ((${#found[@]} == 0)); then
+        found=("${FALLBACK_DNS[@]}")
+    fi
+    printf '%s\n' "${found[@]}"
+}
+
+egress_up() {
+    local previous dns
+    ip netns exec "$NS" ip route add default via "$HOST_IP"
+
+    # DNS propio del namespace: `ip netns exec` monta este fichero sobre /etc/resolv.conf.
+    install -d -o root -g root -m 0755 "/etc/netns/$NS"
+    : >"/etc/netns/$NS/resolv.conf"
+    while read -r dns; do
+        printf 'nameserver %s\n' "$dns" >>"/etc/netns/$NS/resolv.conf"
+    done < <(nameservers)
+    chmod 0644 "/etc/netns/$NS/resolv.conf"
+
+    # ICMP sin privilegios: el agente corre como usuario ordinario, sin capacidades. El rango es
+    # por namespace y desaparece con él.
+    ip netns exec "$NS" sysctl -qw "net.ipv4.ping_group_range=$USER_GID $USER_GID"
+
+    install -d -o root -g root -m 0700 "$STATE_DIR"
+    previous="$(cat /proc/sys/net/ipv4/ip_forward)"
+    [[ $previous =~ ^[01]$ ]] || die "valor inesperado de ip_forward: $previous"
+    printf '%s\n' "$previous" >"$STATE_DIR/ip_forward.prev"
+    chmod 0600 "$STATE_DIR/ip_forward.prev"
+    sysctl -qw net.ipv4.ip_forward=1
+
+    nft -f - <<EOF
+table inet $EGRESS_TABLE {
+  comment "$EGRESS_MARK"
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    iifname "$VH" ip daddr { $PRIVATE_NETS } counter reject
+    iifname "$VH" counter accept
+    oifname "$VH" ct state established,related counter accept
+  }
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    ip saddr $NS_IP oifname != "$VH" masquerade
+  }
+}
+EOF
+    log "egreso listo: ruta por defecto, DNS ($(nameservers | paste -sd' ' -)), ICMP sin privilegios y NAT en $EGRESS_TABLE"
+}
+
+egress_down() {
+    local previous
+    if nft list table inet "$EGRESS_TABLE" >/dev/null 2>&1; then
+        if egress_owned; then
+            nft delete table inet "$EGRESS_TABLE"
+            log "tabla de egreso $EGRESS_TABLE retirada"
+        else
+            log "AVISO: la tabla inet $EGRESS_TABLE no es de este laboratorio; no se toca"
+        fi
+    fi
+    if [[ -r $STATE_DIR/ip_forward.prev ]]; then
+        previous="$(cat "$STATE_DIR/ip_forward.prev")"
+        if [[ $previous =~ ^[01]$ ]]; then
+            sysctl -qw "net.ipv4.ip_forward=$previous"
+            log "ip_forward restaurado a $previous"
+        fi
+    fi
+    rm -rf -- "/etc/netns/$NS" "$STATE_DIR"
+}
+
+# --- comandos ---------------------------------------------------------------------------------
+
 cmd_down() {
     if ns_exists; then
         [[ ${UP_CREATED:-0} == 1 ]] || lab_owned \
@@ -72,16 +178,19 @@ cmd_down() {
     fi
     as_user rm -rf -- "$RUN_DIR"
     ns_exists && die "el namespace $NS sigue existiendo"
+    egress_down
     if ip link show "$VH" >/dev/null 2>&1; then
         die "la interfaz $VH sigue en el host y no se borra automáticamente; si es del laboratorio: sudo ip link del $VH"
     fi
-    log "laboratorio de red eliminado (namespace, veth y fixture)"
+    log "laboratorio de red eliminado (namespace, veth, egreso y fixture)"
 }
 
 cmd_up() {
     ns_exists && die "el namespace $NS ya existe; ejecuta 'down' primero"
     ip link show "$VH" >/dev/null 2>&1 && die "la interfaz $VH ya existe"
     ip link show "$VN" >/dev/null 2>&1 && die "la interfaz $VN ya existe en el host"
+    nft list table inet "$EGRESS_TABLE" >/dev/null 2>&1 &&
+        die "la tabla inet $EGRESS_TABLE ya existe; ejecuta 'down' primero"
     [[ -d /run/user/$USER_UID ]] || die "/run/user/$USER_UID no existe (inicia sesión con ese usuario)"
     [[ -e $RUN_DIR || -L $RUN_DIR ]] && die "$RUN_DIR ya existe; ejecuta 'down' o retíralo como el usuario"
     as_user mkdir -m 0700 -- "$RUN_DIR"
@@ -106,6 +215,7 @@ table inet lab_foreign {
   }
 }
 EOF
+    egress_up
 
     # El fixture de la copia revisada se ejecuta como usuario ordinario, sin capacidades;
     # la redirección al log la abre ese mismo proceso, no root.
@@ -131,6 +241,14 @@ cmd_status() {
     for pid in $(ip netns pids "$NS"); do
         printf '  pid=%s uid=%s %s\n' "$pid" "$(stat -c %u "/proc/$pid")" "$(tr '\0' ' ' <"/proc/$pid/cmdline")"
     done
+    log "rutas del namespace: $(ip netns exec "$NS" ip route | paste -sd'|' -)"
+    log "DNS del namespace: $(tr '\n' ' ' <"/etc/netns/$NS/resolv.conf" 2>/dev/null || echo 'sin resolv.conf')"
+    log "ip_forward: $(cat /proc/sys/net/ipv4/ip_forward) · ICMP sin privilegios: $(ip netns exec "$NS" sysctl -n net.ipv4.ping_group_range)"
+    if nft list table inet "$EGRESS_TABLE" >/dev/null 2>&1; then
+        if egress_owned; then log "egreso: tabla inet $EGRESS_TABLE propia"; else log "AVISO: inet $EGRESS_TABLE no es de este laboratorio"; fi
+    else
+        log "egreso: SIN tabla de NAT (sin salida a Internet)"
+    fi
     ip netns exec "$NS" nft list ruleset
 }
 

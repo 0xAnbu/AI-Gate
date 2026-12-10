@@ -45,6 +45,13 @@ LAB_ALLOWED_PORT = 18080
 LAB_BLOCKED_PORT = 18443
 LAB_SUBNET = "10.203.7.0/30"
 AGENT = "lab-agent"
+#: Tabla propia del egreso en el host (D-085) y su comentario de propiedad, que `lab_setup.sh`
+#: escribe en el namespace de red del laboratorio. El test de consistencia impide que se separen.
+EGRESS_TABLE = "aigate_e7"
+EGRESS_MARK = "tabla de egreso del laboratorio: AI-Gate no debe tocarla"
+EGRESS_STATE = Path("/run/aigate-e7")
+NETNS_CONF = Path("/etc/netns")
+DNS_FALLBACK = ("1.1.1.1", "9.9.9.9")
 
 #: Helper privilegiado instalado por ``scripts/enforcer_install.sh`` (D-047).
 HELPER_WRAPPER = Path("/usr/local/libexec/aigate-enforcer")

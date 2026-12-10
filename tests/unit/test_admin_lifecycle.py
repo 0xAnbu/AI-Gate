@@ -270,6 +270,30 @@ def test_status_table_rejects_invented_states_and_aligns(capsys) -> None:
         report.table([report.Row("API", "RUNNIG", "")])
 
 
+def test_egress_is_classified_from_its_four_pieces() -> None:
+    """`INTERNET` exige ruta, forwarding, NAT y DNS; con la ruta a medias el aviso lo dice."""
+    from aigate.admin import lab
+
+    assert lab.egress_state(True, True, True, True)[0] == "INTERNET"
+    for missing in ((False, True, True), (True, False, True), (True, True, False)):
+        state, detail = lab.egress_state(True, *missing)
+        assert state == "WARNING", detail
+        assert "no sale" in detail
+    assert lab.egress_state(False, False, False, False)[0] == "LAB_ONLY"
+    assert {"LAB_ONLY", "INTERNET"} <= set(report.STATUSES)
+
+
+def test_egress_names_match_the_lab_script() -> None:
+    """La tabla, su comentario y el estado del host se nombran igual en los dos lados."""
+    script = (ROOT / "scripts" / "lab_setup.sh").read_text(encoding="utf-8")
+    assert f'readonly EGRESS_TABLE="{paths.EGRESS_TABLE}"' in script
+    assert paths.EGRESS_MARK in script
+    assert f'readonly STATE_DIR="{paths.EGRESS_STATE}"' in script
+    # El namespace del script es el mismo que comprueba el orquestador.
+    assert f'readonly NS="{paths.NETNS}"' in script
+    assert f'readonly HOST_IP="{paths.LAB_HOST_IP}"' in script
+
+
 def _context(tmp_path: Path):
     """Contexto mínimo para probar la resolución de cuenta y de checkout sin root."""
     from aigate.admin.context import Context

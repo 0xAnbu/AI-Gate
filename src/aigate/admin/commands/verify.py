@@ -96,6 +96,12 @@ def run(context: ctx.Context, options) -> int:
         )
         return 1
 
+    egress = lab.egress()
+    if egress.state == "INTERNET":
+        reporter.ok("Egreso", f"{egress.state}: {egress.detail}")
+    else:
+        reporter.fail("Egreso", f"{egress.state}: {egress.detail}")
+        failures += 1
     rows, flow_failures = _flow_rows(evidence)
     table([Row("AI-Gate", "RUNNING", "verificación funcional del laboratorio"), *rows])
     failures += flow_failures
