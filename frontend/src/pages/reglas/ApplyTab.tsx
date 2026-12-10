@@ -242,14 +242,13 @@ export function ApplyTab({
               />
             )}
             {/* El reconocimiento pertenece a la confirmación vigente; sin ella no se puede marcar. */}
-            <Checkbox
+            {!(confirmation === null || !confirmation.removesAll)&&<Checkbox
               label="Reconozco que esta operación retira todas las reglas instaladas del namespace."
               checked={acknowledged}
               onChange={onAcknowledge}
               testId="ack-rm"
               tourId="apply-ack-remove"
-              disabled={confirmation === null || !confirmation.removesAll}
-            />
+            />}
             {confirmation !== null && confirmation.removesAll ? (
               <Callout tone="warn">
                 La revisión deja el plan vacío: confirmar retira <strong>todas</strong> las reglas

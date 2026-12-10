@@ -15,9 +15,9 @@
   box-shadow: var(--shadow-sidebar);
   background-color: var(--color-background);
   background-image: var(--overlay-sidebar), var(--texture-sidebar);
-  background-size:
+  /* background-size:
     100% 100%,
-    var(--texture-size-sidebar);
+    var(--texture-size-sidebar); */
   background-position: center, var(--texture-position-sidebar);
   background-repeat: no-repeat;
 }
@@ -40,7 +40,7 @@
   color: var(--color-text-clip-solid);
   box-shadow: var(--shadow-brandmark);
   background-image: var(--overlay-brandmark), var(--texture-brandmark);
-  background-size: 100%, var(--texture-size-brandmark);
+  /*background-size: 100%, var(--texture-size-brandmark);*/
   background-position: center, var(--texture-position-brandmark);
   background-repeat: no-repeat;
 }
@@ -110,9 +110,9 @@
   color: var(--color-ink-nav-active);
   border-color: var(--color-line-badge);
   background-image: var(--overlay-nav-active), var(--texture-card-alt);
-  background-size:
+  /* background-size:
     100% 100%,
-    var(--texture-size-nav-active);
+    var(--texture-size-nav-active); */
   background-position: center, var(--texture-position-nav-active);
   background-repeat: no-repeat;
   box-shadow: var(--shadow-select-glow);
@@ -159,7 +159,7 @@
   border-radius: var(--radius-empty);
   font-size: var(--font-size-sm);
   background-image: var(--overlay-node), var(--texture-card-alt);
-  background-size: 100%, var(--texture-size-node);
+  /*background-size: 100%, var(--texture-size-node);*/
   background-position: center, var(--texture-position-node);
   background-repeat: no-repeat;
 }

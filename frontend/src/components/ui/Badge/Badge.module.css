@@ -13,7 +13,7 @@
   line-height: var(--line-height-tight);
   white-space: nowrap;
   background-image: var(--overlay-badge), var(--texture-badge);
-  background-size: 100%, var(--texture-size-badge);
+  /*background-size: 100%, var(--texture-size-badge);*/
   background-position: center, var(--texture-position-badge);
   background-repeat: no-repeat;
 }

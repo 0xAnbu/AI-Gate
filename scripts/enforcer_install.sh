@@ -18,6 +18,8 @@ set -euo pipefail
 readonly REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly LIB_ROOT="/usr/local/lib/aigate-enforcer"
 readonly LIB="$LIB_ROOT/aigate_enforcer"
+readonly PLATFORM_ROOT="$LIB_ROOT/aigate"
+readonly PLATFORM_LIB="$PLATFORM_ROOT/platform"
 readonly WRAPPER="/usr/local/libexec/aigate-enforcer"
 readonly CONF_DIR="/etc/aigate"
 readonly CONF="$CONF_DIR/enforcer.json"
@@ -25,7 +27,10 @@ readonly SUMS="$CONF_DIR/enforcer.sha256"
 readonly VERSION_FILE="$CONF_DIR/enforcer.version"
 readonly SUDOERS="/etc/sudoers.d/aigate-enforcer"
 readonly STATE="/var/lib/aigate-enforcer"
-readonly MODULES=(__init__ nft scope helper)
+readonly MODULES=(__init__ nft scope engine engine_nft helper)
+# ``aigate.platform`` es importado por el helper, el motor y el ámbito: se instala como paquete
+# propio para que el wrapper aislado (``python3 -IB``) no dependa de nada del sistema.
+readonly PLATFORM_MODULES=(__init__ locks winjob winproc)
 
 die() { printf 'enforcer_install: %s\n' "$*" >&2; exit 1; }
 log() { printf 'enforcer_install: %s\n' "$*"; }
@@ -81,8 +86,14 @@ cmd_install() {
     /usr/bin/python3 -I -c 'import os, sys; sys.exit(0 if sys.version_info >= (3, 12) and hasattr(os, "setns") and hasattr(os, "pidfd_open") else 1)' \
         || die "/usr/bin/python3 necesita >= 3.12 con os.setns y os.pidfd_open"
 
-    install -d -o root -g root -m 0755 "$LIB_ROOT" "$LIB" /usr/local/libexec "$CONF_DIR"
+    install -d -o root -g root -m 0755 "$LIB_ROOT" "$LIB" "$PLATFORM_LIB" /usr/local/libexec "$CONF_DIR"
     install -d -o root -g root -m 0700 "$STATE"
+    # El helper importa ``aigate.platform`` y el motor nft: se copian como paquete para que
+    # ``python3 -IB`` (modo aislado) los encuentre sin depender de nada instalado en el sistema.
+    install -o root -g root -m 0644 "$REPO/src/aigate/__init__.py" "$PLATFORM_ROOT/__init__.py"
+    for module in "${PLATFORM_MODULES[@]}"; do
+        install -o root -g root -m 0644 "$REPO/src/aigate/platform/$module.py" "$PLATFORM_LIB/$module.py"
+    done
     for module in "${MODULES[@]}"; do
         install -o root -g root -m 0644 "$REPO/src/aigate/enforcement/$module.py" "$LIB/$module.py"
     done
@@ -123,7 +134,8 @@ EOF
     install -o root -g root -m 0644 /dev/stdin "$VERSION_FILE" <<EOF
 {"git_head": "$sha", "enforcement_dirty_files": 0, "helper_version": "$code", "authorized_user": "$TARGET_USER", "installed_by": "$INVOKER"}
 EOF
-    (cd / && sha256sum "$WRAPPER" "$LIB"/*.py "$CONF" "$SUDOERS" "$VERSION_FILE") >"$SUMS"
+    (cd / && sha256sum "$WRAPPER" "$LIB"/*.py "$PLATFORM_ROOT/__init__.py" "$PLATFORM_LIB"/*.py \
+        "$CONF" "$SUDOERS" "$VERSION_FILE") >"$SUMS"
     chmod 0644 "$SUMS"
     log "instalado: $WRAPPER (usuario autorizado $TARGET_USER, uid $TARGET_UID; instalado por $INVOKER)"
     cmd_check
@@ -145,6 +157,10 @@ cmd_check() {
     local module differs=0
     for module in "${MODULES[@]}"; do
         cmp -s "$REPO/src/aigate/enforcement/$module.py" "$LIB/$module.py" || { differs=1; log "difiere del checkout: $module.py"; }
+    done
+    cmp -s "$REPO/src/aigate/__init__.py" "$PLATFORM_ROOT/__init__.py" || { differs=1; log "difiere del checkout: aigate/__init__.py"; }
+    for module in "${PLATFORM_MODULES[@]}"; do
+        cmp -s "$REPO/src/aigate/platform/$module.py" "$PLATFORM_LIB/$module.py" || { differs=1; log "difiere del checkout: platform/$module.py"; }
     done
     if [[ $differs == 0 ]]; then
         log "copia instalada idéntica al checkout ($REPO)"

@@ -416,3 +416,17 @@ def test_helper_version_identifies_the_privileged_modules(tmp_path) -> None:
     assert helper.code_version(tmp_path) == helper.HELPER_VERSION
     (tmp_path / "nft.py").write_bytes(b"# alterado\n")
     assert helper.code_version(tmp_path) != helper.HELPER_VERSION
+
+
+def test_the_installed_copy_fingerprints_like_the_checkout_without_the_other_platforms_modules(
+    tmp_path,
+):
+    """La copia instalada no lleva los módulos de la otra plataforma y aun así debe coincidir."""
+    checkout = Path(helper.__file__).resolve().parent
+    installed = tmp_path / "installed"
+    installed.mkdir()
+    uninstall = set(helper.CODE_MODULES) - set(helper.platform_modules())
+    assert uninstall, "cada plataforma tiene módulos que la otra no instala"
+    for name in helper.platform_modules():
+        (installed / name).write_bytes((checkout / name).read_bytes())
+    assert helper.code_version(installed) == helper.HELPER_VERSION

@@ -12,7 +12,7 @@
   line-height: var(--line-height-tight);
   white-space: nowrap;
   background-image: var(--overlay-chip), var(--texture-chip);
-  background-size: 100%, var(--texture-size-chip);
+  /*background-size: 100%, var(--texture-size-chip);*/
   background-position: center, var(--texture-position-chip);
   background-repeat: no-repeat;
 }

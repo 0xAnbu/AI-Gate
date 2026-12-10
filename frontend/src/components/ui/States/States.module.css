@@ -14,11 +14,11 @@
   font-size: var(--font-size-md);
   text-align: center;
   background-image: var(--overlay-empty), var(--texture-card-alt);
-  background-size: 100%, 600px;
-  background-position:
+  /*background-size: 100%, 600px;*/
+  /* background-position:
     center,
-    30% 60%;
-  background-repeat: no-repeat;
+    30% 60%; */
+  /* background-repeat: no-repeat; */
 }
 
 .callout {

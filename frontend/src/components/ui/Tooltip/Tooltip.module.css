@@ -44,7 +44,7 @@
   line-height: var(--line-height-snug);
   text-align: left;
   background: var(--overlay-pop);
-  transform: translateX(-50%);
+  transform: translate(-85%);
 }
 
 .hidden {

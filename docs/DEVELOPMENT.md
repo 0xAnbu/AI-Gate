@@ -69,7 +69,7 @@ no la instalada en el venv») y la repiten los arneses en cada arranque.
 | Comando | Qué hace |
 |---|---|
 | `make bundle` = `cd frontend && npm run build` | `tsc --noEmit` + `vite build` + `node scripts/build-manifest.mjs`. Escribe `frontend/dist/aigate-build.json` con el hash de cada fichero y la huella de las fuentes (`sources_sha256`) |
-| `make bundle-check` = `python -m aigate.api --check-bundle` | Integridad y vigencia **sin Node**: `0` íntegro y vigente · `3` ausente · `4` incoherente · `5` obsoleto |
+| `make bundle-check` = `.venv/bin/python -m aigate.api --check-bundle` (con el `.venv` del proyecto) | Integridad y vigencia **sin Node**: `0` íntegro y vigente · `3` ausente · `4` incoherente · `5` obsoleto |
 
 El manifiesto es la fuente de verdad de lo que se compiló: la API recalcula sus hashes antes de
 servir nada y rechaza con `503 frontend_incompatible` un artefacto incoherente

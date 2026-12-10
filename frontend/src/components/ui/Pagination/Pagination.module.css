@@ -22,7 +22,7 @@
   color: var(--color-ink-strong);
   background-color: var(--color-surface-field);
   background-image: var(--overlay-field), var(--texture-field);
-  background-size: 100%, var(--texture-size-field);
+  /*background-size: 100%, var(--texture-size-field);*/
   background-position: center, var(--texture-position-field);
 }
 

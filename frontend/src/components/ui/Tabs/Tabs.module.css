@@ -33,7 +33,7 @@
   border-color: var(--color-line-active);
   color: var(--color-ink-nav-active);
   background-image: var(--overlay-tab-active), var(--texture-chip);
-  background-size: 100%, 330px;
+  /*background-size: 100%, 330px;*/
   background-position:
     center,
     55% 9%;

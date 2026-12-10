@@ -6,6 +6,7 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  position: relative;
 }
 
 /* `help=` del baseline: el disparador de ayuda queda en el extremo derecho de la fila de la
@@ -51,7 +52,7 @@
   font-size: var(--font-size-md);
   background-color: var(--color-surface-field);
   background-image: var(--overlay-field), var(--texture-field);
-  background-size: 100%, var(--texture-size-field);
+  /*background-size: 100%, var(--texture-size-field);*/
   background-position: center, var(--texture-position-field);
   background-repeat: no-repeat;
 }
@@ -113,7 +114,7 @@
   cursor: pointer;
   background-color: var(--color-surface-field);
   background-image: var(--overlay-field), var(--texture-field);
-  background-size: 100%, var(--texture-size-field);
+  /*background-size: 100%, var(--texture-size-field);*/
   background-position: center, var(--texture-position-field);
   position: relative;
   overflow: hidden;

@@ -55,11 +55,11 @@
 
 .table tbody tr {
   background-image: var(--overlay-row), var(--texture-row);
-  background-size:
+  /* background-size:
     100% 100%,
-    var(--texture-size-row);
+    var(--texture-size-row); */
   background-position: center, var(--texture-position-row);
-  background-repeat: no-repeat;
+  background-repeat: round;
 }
 
 .table tbody tr:nth-child(2n) {
