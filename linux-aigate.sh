@@ -122,6 +122,22 @@ installed_entry() {
 # grupo u otros. El detalle de lo que ese clon introduce se revisa, además, en `update`
 # (`src/aigate/admin/gitops.py`), que valida sintaxis y calcula qué componentes cambian.
 
+#: ¿Creó este proceso la raíz administrativa? Solo entonces se retira al fallar, y solo si quedó
+#: vacía: una copia ya clonada se conserva (el siguiente intento la reutiliza verificándola).
+BOOTSTRAP_CREATED=0
+
+bootstrap_cleanup() {
+    ((BOOTSTRAP_CREATED)) || return 0
+    rmdir -- "$ADMIN_ROOT/releases" "$ADMIN_ROOT/state" "$ADMIN_ROOT/logs" "$ADMIN_ROOT" \
+        2>/dev/null || true
+    return 0
+}
+
+die_bootstrap() {
+    bootstrap_cleanup
+    die "$@"
+}
+
 # ¿La copia es la revisión esperada, está limpia y es de root sin permisos para terceros?
 verify_release() {
     local dir="$1" expected="$2" head dirty unsafe
@@ -147,7 +163,7 @@ verify_release() {
         return 1
     }
     [[ -x "$dir/linux-aigate.sh" ]] || {
-        say "$dir no contiene linux-aigate.sh"
+        say "$dir no publica linux-aigate.sh: la revisión resuelta no contiene el orquestador"
         return 1
     }
     [[ -d "$dir/src/aigate/admin" ]] || {
@@ -158,20 +174,21 @@ verify_release() {
 }
 
 bootstrap() {
-    ((EUID == 0)) || die "el bootstrap necesita root"
-    command -v git >/dev/null 2>&1 || die "falta git: 'sudo apt install git'"
+    ((EUID == 0)) || die_bootstrap "el bootstrap necesita root"
+    command -v git >/dev/null 2>&1 || die_bootstrap "falta git: 'sudo apt install git'"
     protected_path "$(dirname -- "$ADMIN_ROOT")" ||
-        die "el padre de $ADMIN_ROOT no es de root o es escribible por terceros"
+        die_bootstrap "el padre de $ADMIN_ROOT no es de root o es escribible por terceros"
 
     say "primera instalación: resolviendo origin/main"
     local resolved
     resolved="$(git ls-remote --heads -- "$ORIGIN" "$MAIN_REF" 2>/dev/null | cut -f1)" ||
-        die "no se pudo consultar $ORIGIN (¿sin red?)"
+        die_bootstrap "no se pudo consultar $ORIGIN (¿sin red?)"
     local revision
     revision="$(printf '%s\n' "$resolved" | head -n 1)"
     [[ $revision =~ ^[0-9a-f]{40}$ ]] ||
-        die "no se pudo resolver $MAIN_REF en $ORIGIN (respuesta: '$resolved')"
+        die_bootstrap "no se pudo resolver $MAIN_REF en $ORIGIN (respuesta: '$resolved')"
 
+    [[ -e $ADMIN_ROOT ]] || BOOTSTRAP_CREATED=1
     install -d -o root -g root -m 0755 "$ADMIN_ROOT" "$ADMIN_ROOT/releases" "$ADMIN_ROOT/logs"
     install -d -o root -g root -m 0755 "$ADMIN_ROOT/state"
 
@@ -179,7 +196,7 @@ bootstrap() {
     if [[ -d $target ]]; then
         # Instalación parcial o copia manipulada: se comprueba igual que una recién clonada.
         verify_release "$target" "$revision" ||
-            die "la copia existente de $revision no es apta; retírala con
+            die_bootstrap "la copia existente de $revision no es apta; retírala con
        'rm -rf $target' y repite el comando"
         say "reutilizo la copia protegida de $revision (verificada)"
     else
@@ -193,11 +210,13 @@ bootstrap() {
                 -- "$ORIGIN" "$staging"
         ) || {
             rm -rf -- "$staging"
-            die "no se pudo clonar $ORIGIN en $revision (revisa la red y el espacio en /opt)"
+            die_bootstrap "no se pudo clonar $ORIGIN en $revision (revisa la red y el espacio en /opt)"
         }
         verify_release "$staging" "$revision" || {
             rm -rf -- "$staging"
-            die "la copia clonada de $revision no es apta (motivo arriba); no se activa nada"
+            die_bootstrap "la copia clonada de $revision no es apta (motivo arriba); no se activa nada.
+       Si es la primera instalación, comprueba que origin/main ya publica linux-aigate.sh:
+       una rama publicada no se instala, el origen de las instalaciones es main"
         }
         mv -- "$staging" "$target"
     fi

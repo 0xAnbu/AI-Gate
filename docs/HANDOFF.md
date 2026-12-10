@@ -33,6 +33,15 @@ decisiones anteriores en [`docs/OPERATIONS.md`](OPERATIONS.md) y en las decision
 | Raíz del repositorio | Solo los scripts que lanza el operador: `linux-aigate.sh` y `windows-launcher.ps1`. El launcher interno se movió a `scripts/linux-launcher.sh` |
 | Integración | Rama `feature/orquestador-administrativo`; PR al final del ciclo |
 
+### Defectos encontrados en la primera ejecución real con root (2026-12-10)
+
+| Síntoma | Causa | Corrección |
+|---|---|---|
+| `up` abortaba con «la copia clonada … no es apta» | `origin/main` (`1be96b2`) todavía no publica el orquestador: la frontera de confianza hizo su trabajo | Mensaje explícito (una rama publicada no es origen de instalación y la primera instalación es desde `main`) y retirada de los directorios vacíos que dejó el bootstrap fallido. `up` funciona en cuanto el cambio esté en `main` |
+| El prompt de `shell` no llevaba el marcador | `PS1`/`PROMPT` por entorno no sobreviven a un rc que los redefine (zsh de Kali con tema propio) | Fichero de arranque por shell (`--init-file` en bash, `ZDOTDIR` en zsh) que carga la configuración del usuario y antepone `(aigate-e7)`; dos pruebas ejecutan bash y zsh de verdad y comprueban marcador **y** que la configuración propia se conserva |
+| `update` habría abortado con la política `r0001` aplicada | La regla era más estricta que el requisito: se exigía «sin política efectiva» siempre | Ahora solo se aborta cuando la continuidad **no** se puede garantizar (el enforcer cambia, hay recuperación pendiente o el vínculo es otro namespace); con el enforcer igual y el mismo namespace la actualización sigue y **verifica** al final que la revisión efectiva es la misma |
+| `curl`/`ping` fallaban dentro de `shell` | Comportamiento previsto de D-051: sin NAT no hay egreso, sin `resolv.conf` no hay DNS y sin capacidades no hay sockets raw | La cabecera de `shell` y la documentación lo dicen antes de que el operador lo descubra con un error |
+
 ### Verificación del orquestador (2026-12-10)
 
 | Comprobación | Procedencia | Resultado |

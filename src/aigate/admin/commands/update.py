@@ -18,7 +18,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from .. import components, enforcer, gitops, paths
+from .. import components, enforcer, gitops, lab, paths
 from .. import context as ctx
 from ..console import Console
 from ..runtime import AdminError
@@ -48,12 +48,12 @@ def run(context: ctx.Context, options) -> int:
         return 0
 
     _require_clean_workspace(instance)
-    _require_no_effective_policy(reporter, instance)
 
     staging = gitops.stage_release(layout, revision)
     reporter.ok("Copia protegida", f"{revision[:12]} clonada, verificada y validada")
     changes = gitops.component_changes(previous_release, staging)
     reporter.ok("Componentes", _describe_changes(changes))
+    effective = _require_policy_continuity(reporter, instance, changes)
     _authorize(context, instance, revision, changes, options)
 
     console = Console(layout, instance)
@@ -94,6 +94,8 @@ def run(context: ctx.Context, options) -> int:
         if not observed.compatible:
             raise AdminError("el helper no quedó compatible: " + "; ".join(observed.problems))
         reporter.ok("Enforcer", f"helper {observed.helper_version} verificado")
+        if effective is not None:
+            _verify_policy_survived(reporter, instance, effective)
 
         if was_running:
             console.start()
@@ -146,12 +148,20 @@ def _require_clean_workspace(instance) -> None:
         )
 
 
-def _require_no_effective_policy(reporter, instance) -> None:
+def _require_policy_continuity(reporter, instance, changes: dict[str, bool]) -> str | None:
+    """¿Se puede actualizar sin poner en riesgo la política que hay aplicada?
+
+    La tabla vive en el kernel del namespace y sobrevive a reiniciar la consola: si el enforcer no
+    cambia y el namespace es el mismo al que está vinculada, la política sigue aplicada y la
+    actualización no la toca. Se aborta cuando la continuidad **no** se puede garantizar: enforcer
+    nuevo (la semántica de las reglas puede cambiar), operación sin resolver o vínculo con otro
+    namespace. Devuelve la revisión efectiva que hay que volver a comprobar al final.
+    """
     try:
         response = enforcer.status(instance.authorized_user)
     except AdminError:
         reporter.skip("Política efectiva", "el helper no responde: sin política que conservar")
-        return
+        return None
     current = response.get("current") or {}
     recovery = current.get("recovery")
     if recovery or current.get("pending"):
@@ -160,14 +170,47 @@ def _require_no_effective_policy(reporter, instance) -> None:
             action="resuélvela desde la consola (docs/POLICY.md §10.7) antes de actualizar",
         )
     effective = current.get("effective") or {}
-    if effective.get("revision"):
+    revision = effective.get("revision")
+    if not revision:
+        reporter.ok("Política efectiva", "NONE")
+        return None
+    if changes.get("enforcer"):
         raise AdminError(
-            f"hay una política efectiva instalada ({effective['revision']}) y su continuidad no "
-            "se puede garantizar durante la actualización",
-            action="retírala desde la consola (cleanup) o ejecuta 'sudo ./linux-aigate.sh down' "
-            "y repite 'update'",
+            f"hay una política efectiva ({revision}) y esta actualización cambia el enforcer: su "
+            "continuidad no se puede garantizar",
+            action="retírala desde la consola (cleanup) o ejecuta 'sudo ./linux-aigate.sh down' y "
+            "repite 'update'",
         )
-    reporter.ok("Política efectiva", "NONE")
+    binding = (current.get("binding") or {}).get("netns_id")
+    live = lab.namespace().identity
+    if binding and live and str(binding) != live:
+        raise AdminError(
+            f"la política efectiva ({revision}) está vinculada a {binding} y el laboratorio actual "
+            f"es {live}",
+            action="recrea el laboratorio y resuelve el vínculo (rebind) antes de actualizar",
+        )
+    reporter.ok(
+        "Política efectiva",
+        f"{revision} sigue aplicada: el enforcer no cambia y el namespace es el mismo",
+    )
+    return str(revision)
+
+
+def _verify_policy_survived(reporter, instance, expected: str) -> None:
+    """La política que había aplicada tiene que seguir siendo la efectiva después de actualizar."""
+    try:
+        response = enforcer.status(instance.authorized_user)
+    except AdminError as error:
+        raise AdminError(
+            f"no se puede comprobar la política efectiva después de actualizar: {error.message}"
+        ) from error
+    effective = (response.get("current") or {}).get("effective") or {}
+    if effective.get("revision") != expected:
+        raise AdminError(
+            "la política efectiva cambió durante la actualización "
+            f"({expected} → {effective.get('revision') or 'ninguna'})"
+        )
+    reporter.ok("Política efectiva", f"{expected} sigue siendo la efectiva")
 
 
 def _describe_changes(changes: dict[str, bool]) -> str:

@@ -202,7 +202,7 @@ historiales, evidencias, datos y modelos.
 | `up --user NOMBRE` | Valida el sistema y la cuenta, instala o reutiliza la copia protegida y el checkout, sincroniza ambos en la misma revisión, prepara el entorno Python, compila el artefacto si no está vigente, instala y comprueba el helper, crea o reutiliza el laboratorio, arranca la API y la consola en segundo plano y comprueba su salud. Solo hace lo que falta |
 | `down` | Corta la consola, retira la tabla propia del helper, desmonta el laboratorio, retira el helper y su regla de sudoers con el instalador existente, limpia lo volátil y verifica que no queda nada operativo. Idempotente; si hay una operación de enforcement sin resolver, aborta y explica |
 | `update` | Actualiza desde `origin/main` de forma transaccional (staging, validación, autorización administrativa en la misma invocación, activación, verificación y vuelta atrás). No acepta ramas, commits, tags ni URLs |
-| `shell` | Terminal interactiva dentro del namespace `aigate-e7` con la identidad del usuario: entra en el namespace *antes* de abandonar los privilegios, carga su shell de inicio con su `HOME` y su `PATH`, y no implementa integraciones por programa |
+| `shell` | Terminal interactiva dentro del namespace `aigate-e7` con la identidad del usuario: entra en el namespace *antes* de abandonar los privilegios, carga su shell con su `HOME`, su `PATH` y sus aliases, marca el prompt con `(aigate-e7)` sin tocar tu configuración y no implementa integraciones por programa. Sin NAT ni DNS: `LAB_ONLY` |
 | `status` | Diagnóstico de 19 componentes con evidencia observada, solo lectura |
 | `verify` | Verificación funcional de los seis flujos del laboratorio contra la política efectiva, sin aplicar, restaurar ni eliminar nada |
 

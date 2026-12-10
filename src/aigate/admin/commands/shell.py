@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from pathlib import Path
 
 from .. import context as ctx
 from .. import enforcer, lab, paths, proc
@@ -24,6 +25,30 @@ from ..runtime import AdminError
 #: Shells que aceptan ``-l -i`` como shell de inicio interactiva.
 LOGIN_SHELLS = ("bash", "zsh", "sh", "dash", "ksh", "fish")
 INDICATOR = "(aigate-e7)"
+
+#: Fichero de arranque de bash: carga tu ``~/.bashrc`` y antepone el marcador en cada prompt.
+BASH_RC = """# AI-Gate: cargado por 'linux-aigate.sh shell'. No modifica tu configuración: la lee.
+[[ -r "${HOME}/.bashrc" ]] && source "${HOME}/.bashrc"
+aigate_perimeter_mark() {
+    case "${PS1}" in
+        "(aigate-e7)"*) ;;
+        *) PS1="(aigate-e7) ${PS1}" ;;
+    esac
+}
+PROMPT_COMMAND="aigate_perimeter_mark${PROMPT_COMMAND:+; ${PROMPT_COMMAND}}"
+aigate_perimeter_mark
+"""
+
+#: Fichero de arranque de zsh (``$ZDOTDIR/.zshrc``): el mismo contrato, con su hook nativo.
+ZSH_RC = """# AI-Gate: cargado por 'linux-aigate.sh shell'. No modifica tu configuración: la lee.
+[[ -r "${HOME}/.zshrc" ]] && source "${HOME}/.zshrc"
+aigate_perimeter_mark() {
+    [[ ${PROMPT} == "(aigate-e7)"* ]] || PROMPT="(aigate-e7) ${PROMPT}"
+}
+typeset -ga precmd_functions
+precmd_functions+=(aigate_perimeter_mark)
+aigate_perimeter_mark
+"""
 
 
 def run(context: ctx.Context, options) -> int:
@@ -48,16 +73,30 @@ def run(context: ctx.Context, options) -> int:
     _check_binding(reporter, instance, identity)
     reporter.ok("Perímetro", f"{paths.NETNS} {proc.display_netns(identity)}")
     reporter.ok("Usuario", f"{instance.authorized_user} (sin privilegios administrativos)")
-    reporter.ok("Conectividad", "LAB_ONLY (sin NAT ni forwarding, D-051)")
+    reporter.ok("Privilegios", "sin root ni capacidades: ping y sockets raw no están disponibles")
+    reporter.ok(
+        "Conectividad",
+        "LAB_ONLY: sin NAT, sin DNS y sin egreso (D-051); "
+        "un cliente de IA no alcanzará su proveedor",
+    )
     reporter.ok("Consola", console.url)
 
     uid, user = instance.authorized_uid, instance.authorized_user
+    shell = proc.pwd_shell(uid)
+    name = os.path.basename(shell)
+    wrapper = _wrapper(instance, name)
+    if wrapper is not None:
+        reporter.ok("Marcador", f"el prompt lleva {INDICATOR}; tu configuración no se modifica")
+    else:
+        reporter.warn(
+            "Marcador",
+            f"'{name}' no admite el prompt de AI-Gate: busca {INDICATOR} en las líneas de arriba",
+        )
     argv = ["ip", "netns", "exec", paths.NETNS]
     argv += proc.drop_privileges(uid, _gid(user))
-    argv += _environment(user, uid)
-    shell = proc.pwd_shell(uid)
+    argv += _environment(user, uid, wrapper)
     argv.append(shell)
-    argv += _login_arguments(shell)
+    argv += _shell_arguments(name, wrapper)
     context.journal.record(
         "shell", "open", revision=instance.revision, detail=f"{user} en {paths.NETNS}"
     )
@@ -120,18 +159,56 @@ def _check_binding(reporter, instance, identity: str | None) -> None:
     reporter.ok("Política efectiva", f"{revision} en este mismo namespace")
 
 
-def _environment(user: str, uid: int) -> list[str]:
+def _environment(user: str, uid: int, wrapper: Path | None) -> list[str]:
     values = proc.environment_for(uid, user) | {
         "TERM": os.environ.get("TERM", "xterm-256color"),
         "AIGATE_PERIMETER": paths.NETNS,
-        # Indicador identificativo sin tocar la configuración personal: se reevalúa en cada aviso
-        # de prompt, así que sobrevive a los rc que redefinan PS1.
+        # Indicador identificativo sin tocar la configuración personal: cada shell lo recibe por
+        # su propio mecanismo (fichero de arranque, o estas variables si no lo admite), y se
+        # reevalúa en cada prompt para sobrevivir a los rc que redefinan PS1/PROMPT.
         "PS1": f"{INDICATOR} \\u@\\h:\\w\\$ ",
-        "PROMPT_COMMAND": 'PS1="(aigate-e7) ${PS1#\\(aigate-e7\\) }"',
+        "PROMPT_COMMAND": f'aigate_perimeter_mark 2>/dev/null || PS1="{INDICATOR} $PS1"',
     }
+    if wrapper is not None:
+        values["ZDOTDIR"] = str(wrapper.parent)
     return [f"{key}={value}" for key, value in sorted(values.items())]
 
 
-def _login_arguments(shell: str) -> list[str]:
-    name = os.path.basename(shell)
+def _wrapper(instance, shell_name: str) -> Path | None:
+    """Escribe (como el usuario) el fichero de arranque que añade el marcador al prompt.
+
+    No se toca la configuración del usuario: el fichero vive en ``var/console/shell`` del checkout
+    y solo se usa en esta terminal.
+    """
+    template = {"bash": BASH_RC, "zsh": ZSH_RC}.get(shell_name)
+    if template is None:
+        return None
+    directory = instance.workspace / "var" / "console" / "shell"
+    target = directory / (".zshrc" if shell_name == "zsh" else "aigate-bashrc")
+    result = proc.run_as_user(
+        instance.authorized_uid,
+        _gid(instance.authorized_user),
+        instance.authorized_user,
+        [
+            "sh",
+            "-c",
+            'umask 077; mkdir -p -- "$1" && printf "%s" "$AIGATE_SHELL_RC" > "$2"',
+            "sh",
+            str(directory),
+            str(target),
+        ],
+        extra_env={"AIGATE_SHELL_RC": template},
+        timeout=60,
+    )
+    if result.returncode != 0 or not target.is_file():
+        return None
+    return target
+
+
+def _shell_arguments(name: str, wrapper: Path | None) -> list[str]:
+    """Argumentos de la shell: interactiva, con su configuración y con el marcador si se puede."""
+    if wrapper is not None and name == "bash":
+        return ["--init-file", str(wrapper), "-i"]
+    if wrapper is not None and name == "zsh":
+        return ["-i"]
     return ["-l", "-i"] if name in LOGIN_SHELLS else ["-i"]
