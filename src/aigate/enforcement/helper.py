@@ -119,16 +119,28 @@ CODE_MODULES: Final = (
     "helper.py",
 )
 
+# Módulos que este backend puede cargar de verdad. La huella se calcula SOLO sobre ellos: la
+# copia instalada en Linux no lleva los módulos de Windows (y al revés), así que hashear los
+# ausentes haría que la comprobación «helper vs checkout» fallara siempre por construcción.
+LINUX_MODULES: Final = ("nft.py", "scope.py", "engine.py", "engine_nft.py", "helper.py")
+WINDOWS_MODULES: Final = ("engine.py", "wfp.py", "winpipe.py", "winhelper.py", "helper.py")
+
+
+def platform_modules() -> tuple[str, ...]:
+    """Módulos con huella en esta plataforma (el backend que el helper carga)."""
+    return WINDOWS_MODULES if platform.WINDOWS else LINUX_MODULES
+
 
 def code_version(directory: Path | None = None) -> str:
     """Fingerprint of the privileged modules; installed copy vs. checkout under test.
 
-    Solo entran los módulos presentes: el servidor Windows no instala ``nft.py`` como
-    backend activo, pero su huella no puede depender de ficheros ausentes.
+    Entran los módulos de esta plataforma que estén presentes. Un módulo *necesario* que falte
+    en la copia instalada cambia la huella, así que una instalación incompleta se detecta; lo que
+    no entra es lo que esta plataforma nunca carga.
     """
     base = Path(__file__).resolve().parent if directory is None else directory
     digest = hashlib.sha256()
-    for name in CODE_MODULES:
+    for name in platform_modules():
         path = base / name
         if path.is_file():
             digest.update(name.encode() + b"\0" + path.read_bytes())
