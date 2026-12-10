@@ -11,7 +11,7 @@
 |---|---|---|
 | PoC de seguridad de red para Linux: gateway experimental que observa tráfico, lo evalúa con un motor de políticas y aplica decisiones con nftables dentro de un perímetro de laboratorio | Vigente | `docs/POLICY.md`, `docs/VALIDATION.md` |
 | Interfaz **única**: un servidor sirve la API versionada `/api/v1/**` y el SPA compilado en el mismo origen y puerto `127.0.0.1:8501` | Vigente | `src/aigate/api/app.py`, `src/aigate/api/frontend.py`; `tests/unit/test_api_frontend.py` |
-| Ejecución ordinaria: usuario normal, sólo loopback, sin Node en runtime | Vigente | `linux-launcher.sh`, `tests/unit/test_distribution_bundle.py` |
+| Ejecución ordinaria: usuario normal, sólo loopback, sin Node en runtime | Vigente | `scripts/linux-launcher.sh`, `tests/unit/test_distribution_bundle.py` |
 | La consola heredada (motor anterior con selectores internos) se retiró en la migración al cliente React | Histórico | ADR-09 en `docs/refactor/DECISIONS.md`; `tests/unit/test_architecture_dependencies.py` |
 | Enforcement real acreditado dentro de un laboratorio userns sin sudo (kernel y nftables reales) | Vigente | `scripts/userns_lab.py`, `tests/unit/test_dashboard_userns.py` |
 | Matriz de paridad V/F/Q/S/X | 68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED | `docs/refactor/MIGRATION_MATRIX.md` |
@@ -170,7 +170,7 @@ Fronteras del cliente en `frontend/tests/`:
 | Objetivo | Comando real | Qué hace |
 |---|---|---|
 | `linux-aigate.sh` | `sudo ./linux-aigate.sh up|down|update|shell|status|verify` | Ciclo de vida del producto: copia protegida de root en `/opt`, helper, laboratorio, consola como usuario y verificaciones. Orquestador en `src/aigate/admin/`; detalle en `docs/OPERATIONS.md` |
-| `make up` | `bash linux-launcher.sh` | `.venv`, dependencias, estado de demo, verificación del artefacto y arranque del servidor único en `http://127.0.0.1:8501`. Opciones: `--port N`, `--no-demo`, `--force-demo`, `--prepare`. Sin sudo y sin reglas de red |
+| `make up` | `bash scripts/linux-launcher.sh` | `.venv`, dependencias, estado de demo, verificación del artefacto y arranque del servidor único en `http://127.0.0.1:8501`. Opciones: `--port N`, `--no-demo`, `--force-demo`, `--prepare`. Sin sudo y sin reglas de red |
 | `make dashboard` | `python -m aigate.api [--port N]` | API `/api/v1` + SPA compilado en un proceso. Exige `frontend/dist` |
 | `make bundle` | `cd frontend && npm run build` | Compila el SPA y escribe `dist/aigate-build.json` (hashes por fichero + huella de fuentes). Node sólo aquí |
 | `make bundle-check` | `.venv/bin/python -m aigate.api --check-bundle` | Integridad y vigencia sin Node: `0` íntegro · `3` ausente · `4` incoherente · `5` obsoleto |

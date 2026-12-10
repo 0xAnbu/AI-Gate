@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Instalación y arranque en un comando: consola única de AIGate, como usuario ordinario.
 #
-#   bash linux-launcher.sh [--port N] [--no-demo] [--force-demo] [--prepare]
+#   bash scripts/linux-launcher.sh [--port N] [--no-demo] [--force-demo] [--prepare]
 #
 # `--prepare` es el modo interno que usa `linux-aigate.sh` (el punto de entrada administrativo):
 # hace todo lo anterior y termina sin arrancar el servidor, para que el orquestador instale el
@@ -40,7 +40,8 @@
 # de este checkout ya responde en el puerto, no arranca una segunda instancia.
 set -euo pipefail
 
-REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# El script vive en scripts/: la raíz del checkout es su directorio padre.
+REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO
 readonly VENV="$REPO/.venv"
 readonly PY="$VENV/bin/python"
@@ -69,7 +70,7 @@ Instalación y arranque en un comando: .venv, datos públicos de demo y consola 
 usuario ordinario y sin reglas de red.
 
 Uso:
-  bash linux-launcher.sh [--port N] [--no-demo] [--force-demo]
+  bash scripts/linux-launcher.sh [--port N] [--no-demo] [--force-demo]
 
 Opciones:
   --port N        puerto de la consola en 127.0.0.1 (1024-65535, por defecto 8501)
@@ -79,8 +80,8 @@ Opciones:
   -h, --help      esta ayuda
 
 Ejemplos:
-  bash linux-launcher.sh                  # instalación + demo + consola
-  bash linux-launcher.sh --port 8502      # si 8501 está ocupado
+  bash scripts/linux-launcher.sh                  # instalación + demo + consola
+  bash scripts/linux-launcher.sh --port 8502      # si 8501 está ocupado
 EOF
 }
 
@@ -224,7 +225,7 @@ check_system_tools() {
        $(system_hint)
        Zeek 9.x procede del repositorio oficial de Zeek, no del paquete de Kali
        (docs/DECISIONS.md). Si solo quieres abrir la consola sin demo:
-       bash linux-launcher.sh --no-demo"
+       bash scripts/linux-launcher.sh --no-demo"
     fi
 }
 
@@ -253,7 +254,7 @@ prepare_demo() {
     fi
     [[ -f $DEMO_SCRIPT ]] || die "no encuentro scripts/demo_walkthrough.py en esta revisión: la
        demo de extremo a extremo aún no está disponible aquí. Para abrir solo la consola:
-       bash linux-launcher.sh --no-demo"
+       bash scripts/linux-launcher.sh --no-demo"
     local args=(prepare)
     if ((FORCE_DEMO)); then args+=(--force); fi
     log "preparando datos públicos de demo en var/demo/ (scripts/demo_walkthrough.py ${args[*]})"
@@ -323,7 +324,7 @@ check_port() {
         if command -v curl >/dev/null 2>&1 &&
             curl -sS -m 2 -o /dev/null "http://127.0.0.1:$PORT$HEALTH_PATH" 2>/dev/null; then
             die "el puerto $PORT responde por HTTP pero no puedo identificar el proceso que
-       escucha. Elige otro puerto: bash linux-launcher.sh --port 8502"
+       escucha. Elige otro puerto: bash scripts/linux-launcher.sh --port 8502"
         fi
         return 0
     fi
@@ -337,7 +338,7 @@ check_port() {
     name="$(cat "/proc/$pid/comm" 2>/dev/null || printf 'desconocido')"
     die "el puerto $PORT ya está ocupado por el proceso $pid ($name).
        Opciones:
-         · otro puerto:  bash linux-launcher.sh --port 8502
+         · otro puerto:  bash scripts/linux-launcher.sh --port 8502
          · ver quién escucha:  ss -ltnp 'sport = :$PORT'"
 }
 

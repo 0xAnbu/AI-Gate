@@ -17,7 +17,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SHIM = ROOT / "linux-aigate.sh"
-LAUNCHER = ROOT / "linux-launcher.sh"
+LAUNCHER = ROOT / "scripts" / "linux-launcher.sh"
 NON_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="estas comprobaciones exigen no ser root")
 
 

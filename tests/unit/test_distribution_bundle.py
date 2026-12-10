@@ -402,7 +402,7 @@ def test_the_server_refuses_an_incoherent_artifact(tmp_path: Path) -> None:
 
 
 def test_linux_launcher_starts_the_single_server_without_node() -> None:
-    script = (REPO / "linux-launcher.sh").read_text(encoding="utf-8")
+    script = (REPO / "scripts" / "linux-launcher.sh").read_text(encoding="utf-8")
     assert 'exec "$PY" -m aigate.api' in script
     assert not (REPO / "src" / "aigate" / "dashboard").exists()
     assert 'HEALTH_PATH="/api/v1/system/health"' in script

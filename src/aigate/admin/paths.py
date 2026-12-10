@@ -64,8 +64,9 @@ ENFORCER_MODULES = (
 )
 ENFORCER_PLATFORM_MODULES = ("__init__", "locks", "winjob", "winproc")
 
-#: Scripts reutilizados (relativos a la raíz de la revisión).
-LAUNCHER = "linux-launcher.sh"
+#: Scripts reutilizados (relativos a la raíz de la revisión). En la raíz del repositorio solo vive
+#: lo que el operador lanza directamente (`linux-aigate.sh`); el resto es mecanismo interno.
+LAUNCHER = "scripts/linux-launcher.sh"
 ENFORCER_INSTALL = "scripts/enforcer_install.sh"
 LAB_SETUP = "scripts/lab_setup.sh"
 LAB_DEMO = "scripts/lab_demo.py"

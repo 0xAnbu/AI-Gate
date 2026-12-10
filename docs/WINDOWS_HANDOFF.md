@@ -41,7 +41,7 @@ contratos:
 | Procesamiento | Zeek | Zeek offline; alternativa PCAP→`conn.log` | `aigate.capture.pcap2conn` |
 | Enforcement | nftables | WFP (Fwpuclnt) | `WfpEngine` / `NftEngine` |
 | Operaciones privilegiadas | helper con `sudo` (stdin/stdout JSON) | helper por Named Pipe | `helper.Enforcer` común |
-| Instalación | `linux-launcher.sh` | `windows-launcher.ps1` (+ `scripts/windows/*.ps1`) |
+| Instalación | `scripts/linux-launcher.sh` | `windows-launcher.ps1` (+ `scripts/windows/*.ps1`) |
 | Consola | motor heredado | servidor único (API + SPA) | misma |
 
 Criterio de diseño: **un solo núcleo de estado** (`aigate.enforcement.helper.Enforcer`: token
@@ -106,7 +106,7 @@ Linux contra nftables real.
 
 Requisitos: Windows 11 x86-64, Python 3.14 en `PATH`, PowerShell 5.1 o 7.
 
-Un solo comando, como usuario ordinario (equivalente a `linux-launcher.sh`): crea el
+Un solo comando, como usuario ordinario (equivalente a `scripts/linux-launcher.sh`): crea el
 entorno Python si falta o está incompleto, prepara el demostrador si el almacén no tiene
 revisiones y arranca la consola; si ya responde la de este checkout, no duplica.
 

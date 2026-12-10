@@ -261,7 +261,7 @@ Comprobado el 2026-12-07 (Entrega 9):
 
 - Base integrada `main` = `4f5460695ef4c4e62d986fad499e6c83dd7053be` (merge de E8) con CI verde
   (run 47844257373); rama de trabajo `entrega-9-validacion-demo`.
-- `bash linux-launcher.sh` (`make up`) instala y arranca la consola en `127.0.0.1:8501`
+- `bash scripts/linux-launcher.sh` (`make up`) instala y arranca la consola en `127.0.0.1:8501`
   como usuario ordinario; verificado desde un `git clone` local sin `.venv` ni `var/`, con `/` y
   `/api/v1/system/health` a `200` y segunda ejecución idempotente.
 - `python scripts/demo_walkthrough.py prepare` genera la demo pública desde una captura real de laboratorio
@@ -283,7 +283,7 @@ Comprobado el 2026-12-09 (cierre de la migración de la consola):
 
 - Rama de entrega `refactor/react-controlled-migration-pr` en `afd8a31`; CI real
   (run 48400374829 en `8e737ef`) con 8 jobs, ubuntu y windows, y E2E con Chromium real.
-- Una sola interfaz: `bash linux-launcher.sh` (`make up`) deja el servidor único en
+- Una sola interfaz: `bash scripts/linux-launcher.sh` (`make up`) deja el servidor único en
   `http://127.0.0.1:8501` (API `/api/v1` + SPA compilada en `frontend/dist`). Health real:
   `GET /api/v1/system/health` (devuelve `instance_id`); no hay endpoint de salud fuera de `/api/v1`.
 - El artefacto se compila con `make bundle` (`npm run build`, escribe

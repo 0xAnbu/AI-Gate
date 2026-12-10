@@ -29,6 +29,8 @@ decisiones anteriores en [`docs/OPERATIONS.md`](OPERATIONS.md) y en las decision
 | Verificación sin privilegios | `make check` en verde; 26 pruebas nuevas del orquestador (estado, lock, revisiones, confianza, flujos, puerta de entrada) |
 | Verificación funcional real de `verify` | **Ejecutada**: los seis flujos E7 con helper instalado y kernel real (ver «Verificación del orquestador») |
 | Verificación privilegiada de `up`/`down`/`update`/`shell` | **No ejecutada en este puesto**: la cuenta `kali` no tiene `sudo` y el bootstrap exige root. Queda pendiente en un entorno administrado |
+| Modos de invocación | Soportados los dos: `sudo ./linux-aigate.sh …` (operador con sudo) y `./linux-aigate.sh …` desde una shell de root, donde `up --user NOMBRE` es obligatorio la primera vez |
+| Raíz del repositorio | Solo los scripts que lanza el operador: `linux-aigate.sh` y `windows-launcher.ps1`. El launcher interno se movió a `scripts/linux-launcher.sh` |
 | Integración | Rama `feature/orquestador-administrativo`; PR al final del ciclo |
 
 ### Verificación del orquestador (2026-12-10)
@@ -89,7 +91,7 @@ conserva en las secciones siguientes y en `docs/PROJECT_STATUS.md`.
 | C — Corpus y errores | Integridad verificada (98/0) y análisis FP/FN por condición con denominadores | `scripts/model_error_report.py`, `docs/evidence/e9/model-errors.json`, `docs/VALIDATION.md` §5 |
 | D — Demo pública | Captura real en namespace de usuario (veth + servidores propios) → Zeek → manifiesto v2 + inventario → 11 features → ML opcional → eventos E6 → consola; `clean` solo de lo propio | `scripts/demo_walkthrough.py`, `tests/integration/test_demo_walkthrough.py`, `docs/DEMO.md` |
 | E — Integración web | Demo visible con chip `LAB_DEMO · LABORATORIO`, panel «Contexto de ejecución» con chip de estado; navegador real (Chromium/CDP) y regresión del recorrido E8 20/20 | `src/aigate/dashboard/{services,traffic}.py`, `docs/evidence/e9/*.webp` |
-| G — E9.1 | `bash linux-launcher.sh` (`make up`): dependencias, `.venv`, almacenes, demo y consola en loopback como usuario ordinario; idempotente | `linux-launcher.sh`, `Makefile`, `README.md` |
+| G — E9.1 | `bash scripts/linux-launcher.sh` (`make up`): dependencias, `.venv`, almacenes, demo y consola en loopback como usuario ordinario; idempotente | `scripts/linux-launcher.sh`, `Makefile`, `README.md` |
 | H — Evidencias | Sanitizadas, sin PCAP privados, credenciales ni líneas de comandos sensibles | `docs/evidence/e9/` |
 
 ## QUÉ HACE E8 (integrado; histórico)
@@ -262,7 +264,7 @@ Medido en Chromium: tinta del número 328–371 dentro de su caja 328–372; sin
 | `unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh` | kernel real, sin sudo | dos scopes `VERIFIED` en el mismo namespace con miembros disjuntos, proceso ajeno excluido, `NOT_RUNNING` al terminar |
 | `unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough --out /tmp/e9-e8-userns.json` | kernel real + nft real | `PASS 20/20`; `helper_version` `e4bb55d55e63d4c1` |
 | `.venv/bin/python scripts/sanitize_dataset.py verify` | corpus privado (agregado) | 98 manifiestos v2, 0 fallos |
-| `bash linux-launcher.sh` en `git clone` local sin `.venv`/`var/` | checkout limpio | consola `200` en `127.0.0.1:8501`; segunda pasada idempotente (1 solo proceso `aigate.api`) |
+| `bash scripts/linux-launcher.sh` en `git clone` local sin `.venv`/`var/` | checkout limpio | consola `200` en `127.0.0.1:8501`; segunda pasada idempotente (1 solo proceso `aigate.api`) |
 | Chromium headless vía CDP contra la consola arrancada | navegador real | vista Tráfico, chip `CONTEXTO VERIFIED`, bloque de contexto abierto; capturas `docs/evidence/e9/{traffic,execution-context}.webp` |
 | `.venv/bin/python scripts/model_error_report.py` | artefacto E5 | tabla por condición con denominadores (`docs/VALIDATION.md` §5) |
 
@@ -432,7 +434,7 @@ Este bloque sirve para reproducir el recorrido en otro laboratorio; no repetir K
 
 Instalación y arranque (E9.1):
 
-- Comando **único** publicado: `bash linux-launcher.sh` (equivale a `make up`). Es el que
+- Comando **único** publicado: `bash scripts/linux-launcher.sh` (equivale a `make up`). Es el que
   debe figurar en README y en cualquier guion de publicación; no crear otro instalador.
 - Opciones estables: `--port N`, `--no-demo`, `--force-demo`. Sin sudo, sin reglas de red, sin
   abrir la consola fuera de loopback. La preparación privilegiada sigue siendo el paso aparte de
@@ -537,7 +539,7 @@ cambio de arquitectura de enforcement.
 cd /home/kali/Development/Firewall/AI-Gate
 git status --short --branch && git log --oneline -3
 make check
-bash linux-launcher.sh          # consola 200 en http://127.0.0.1:8501 (Ctrl-C al terminar)
+bash scripts/linux-launcher.sh          # consola 200 en http://127.0.0.1:8501 (Ctrl-C al terminar)
 python scripts/demo_walkthrough.py prepare && python scripts/demo_walkthrough.py clean
 unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough --out /tmp/e9-e8.json | tail -3
 unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh

@@ -3,7 +3,7 @@
 Guía de operación del producto. Todo el ciclo de vida —instalación, arranque, laboratorio con
 enforcement, terminal bajo el perímetro, diagnóstico, verificación, actualización y parada— se
 gobierna con **un único punto de entrada administrativo**: `linux-aigate.sh`. Los scripts internos
-(`linux-launcher.sh`, `scripts/enforcer_install.sh`, `scripts/lab_setup.sh`, `scripts/lab_demo.py`)
+(`scripts/linux-launcher.sh`, `scripts/enforcer_install.sh`, `scripts/lab_setup.sh`, `scripts/lab_demo.py`)
 siguen existiendo y se reutilizan, pero el operador no necesita conocerlos ni ejecutarlos.
 
 ## 1. Interfaz
@@ -20,7 +20,19 @@ sudo ./linux-aigate.sh down             # parada ordenada y desmontaje de recurs
 
 `kali` es un ejemplo: la cuenta la elige el operador. **La primera vez** `up` exige `--user`; a
 partir de ahí el usuario autorizado queda registrado en la raíz administrativa (`0600`, de root) y
-no hay que repetirlo. Todos los comandos salvo `--help` se ejecutan con `sudo`.
+no hay que repetirlo. Todos los comandos salvo `--help` se ejecutan como root.
+
+### Dos formas de invocarlo (las dos soportadas)
+
+| Modo | Comando | Cuenta autorizada |
+|---|---|---|
+| Operador con sudo | `sudo ./linux-aigate.sh up --user kali` | la que invoca sudo (o `--user`, que debe coincidir) |
+| Shell de root (`sudo -i`, consola de administración, Ansible con `become`) | `./linux-aigate.sh up --user kali` | **`--user` es obligatorio** la primera vez: root no es una cuenta autorizable y no hay invocador de sudo del que deducirla |
+
+Después de la primera instalación las dos formas son indistinguibles para el resto de órdenes
+(`down`, `update`, `shell`, `status`, `verify`): usan la cuenta registrada, sea quien sea root.
+La consola, los agentes y las herramientas de desarrollo se ejecutan siempre como esa cuenta
+ordinaria; el modo de invocación no cambia los privilegios de ningún proceso del producto.
 
 La nomenclatura multiplataforma se mantiene: `linux-aigate.sh` es el punto de entrada en Linux y
 `windows-aigate.ps1` será su equivalente cuando exista. Esta entrega no añade funcionalidad Windows ni
@@ -48,7 +60,7 @@ por programa).
 | Linux con `systemd` | El laboratorio usa network namespaces y nftables; la identidad de ejecución (opcional) usa unidades del gestor de usuario |
 | `git`, `ip` (iproute2), `nft`, `ss`, `tcpdump`, `zeek` 9.x | Se comprueban antes de arrancar; el comando **no** los instala |
 | `/usr/bin/python3` ≥ 3.14 | Ejecuta el orquestador (misma versión que exige el producto) y el helper, con la biblioteca estándar y en modo aislado (`-IB`); el helper instalado admite 3.12 o superior |
-| Python ≥ 3.14 con `venv` | Entorno del producto; lo crea `linux-launcher.sh` como el usuario autorizado |
+| Python ≥ 3.14 con `venv` | Entorno del producto; lo crea `scripts/linux-launcher.sh` como el usuario autorizado |
 | Node ≥ 22 y `npm` | Solo para **construir** el artefacto del frontend cuando falta o no está vigente |
 | `/opt` de root y no escribible por terceros | Raíz administrativa protegida |
 | Cuenta ordinaria con `/run/user/<uid>` | Ejecuta la consola, el fixture del agente y los agentes reales |
@@ -90,7 +102,7 @@ flowchart TB
     CMD --> EN[enforcer: helper y huellas]
     CMD --> LA[lab: namespace, veth, cgroups, flujos]
     CMD --> CM[components: sondas de solo lectura]
-    CO --> L[linux-launcher.sh]
+    CO --> L[scripts/linux-launcher.sh]
     EN --> I[scripts/enforcer_install.sh]
     LA --> S[scripts/lab_setup.sh]
     LA --> D[scripts/lab_demo.py]
@@ -115,13 +127,16 @@ a `/opt` con la revisión y por eso se puede actualizar y revertir como una unid
 | `aigate.admin.lab` | Crear/reutilizar/desmontar el laboratorio, identidad del namespace, cgroups, seis flujos | Aplicar o restaurar políticas |
 | `aigate.admin.components` | Sondas de solo lectura (dependencias, artefacto, sudoers, kernel, conectividad) y compilación del frontend | Cambiar configuración |
 | `aigate.admin.report` | Tablas y pasos con el vocabulario de estados cerrado | Decidir estados |
-| `linux-launcher.sh` | Preparar entorno Python, artefacto, almacenes y demo; servir la consola (también `--prepare`, uso interno) | Nada privilegiado |
+| `scripts/linux-launcher.sh` | Preparar entorno Python, artefacto, almacenes y demo; servir la consola (también `--prepare`, uso interno) | Nada privilegiado |
 | `scripts/enforcer_install.sh` | Helper de root, configuración, sudoers sin argumentos, huellas, versión | Ejecución genérica |
 | `scripts/lab_setup.sh` | Namespace `aigate-e7`, veth, tabla testigo ajena, fixture del agente | Tocar el ruleset del host |
 | `scripts/lab_demo.py` | `preflight`/`verify`/`run`/`extract` como usuario contra el helper | Privilegios; `verify` no muta |
 | `src/aigate/enforcement/helper.py` | Único escritor del kernel en el namespace fijado | Conexiones ni procesos |
 
 ## 5. Gestión de privilegios
+
+El modo de invocación (operador con sudo o shell de root) no cambia estos límites: solo cambia de
+dónde sale la cuenta autorizada la primera vez.
 
 | Identidad | Qué ejecuta |
 |---|---|
@@ -317,8 +332,8 @@ cliente real exige una decisión de egreso explícita que reabra la acreditació
 No forman parte de la operativa habitual; el operador no las necesita.
 
 ```bash
-bash linux-launcher.sh                 # consola de desarrollo como usuario, sin privilegios
-bash linux-launcher.sh --prepare       # todo lo anterior sin arrancar (lo usa el orquestador)
+bash scripts/linux-launcher.sh                 # consola de desarrollo como usuario, sin privilegios
+bash scripts/linux-launcher.sh --prepare       # todo lo anterior sin arrancar (lo usa el orquestador)
 make check                             # ruff + formato + pytest
 make bundle                            # compila el artefacto del frontend (Node, solo construir)
 make bundle-check                      # integridad y vigencia del artefacto: 0/3/4/5
@@ -337,8 +352,8 @@ Esta entrega cambia la interfaz operativa del producto; lo que sigue queda regis
 
 | Decisión anterior | Lo que decía | Cómo queda |
 |---|---|---|
-| **D-065** (instalador de un comando, sin privilegios) | El instalador público era uno solo, como usuario ordinario, y la preparación privilegiada del laboratorio era un paso administrativo **separado** | Se mantiene la separación **interna** de responsabilidades y la prohibición de ejecutar la consola como root, pero el ciclo de vida lo coordina un único punto de entrada **administrativo**: `linux-aigate.sh`. `linux-launcher.sh` pasa a ser su mecanismo interno y la vía de desarrollo |
-| **Contrato de E10** («un comando publicado: `bash linux-launcher.sh`; no crear otro instalador») | Un único comando público, sin sudo | `linux-aigate.sh` es ahora la interfaz pública de operación (con sudo); `linux-launcher.sh` sigue existiendo, sin duplicar lógica, como su paso interno de preparación y como consola de desarrollo |
+| **D-065** (instalador de un comando, sin privilegios) | El instalador público era uno solo, como usuario ordinario, y la preparación privilegiada del laboratorio era un paso administrativo **separado** | Se mantiene la separación **interna** de responsabilidades y la prohibición de ejecutar la consola como root, pero el ciclo de vida lo coordina un único punto de entrada **administrativo**: `linux-aigate.sh`. `scripts/linux-launcher.sh` pasa a ser su mecanismo interno y la vía de desarrollo |
+| **Contrato de E10** («un comando publicado: `bash scripts/linux-launcher.sh`; no crear otro instalador») | Un único comando público, sin sudo | `linux-aigate.sh` es ahora la interfaz pública de operación (con sudo); `scripts/linux-launcher.sh` sigue existiendo, sin duplicar lógica, como su paso interno de preparación y como consola de desarrollo |
 | **D-047** (instalar y actualizar solo desde un clon revisado de root bajo `/opt`, procedimiento manual) | Procedimiento manual documentado en `docs/HANDOFF.md` | La frontera de confianza se **conserva y se automatiza**: origen constante, revisión resuelta una vez, verificación de propiedad/permisos/`HEAD`/sintaxis, staging, activación por puntero, autorización administrativa en la misma invocación y vuelta atrás. El procedimiento manual sigue siendo válido como recuperación |
 | **D-051** (laboratorio sin NAT ni forwarding) | Sin egreso | Se mantiene y se **documenta y comprueba** en `shell`/`status`/`verify`: ejecutar un cliente de IA no demuestra conectividad con su proveedor |
 | **P-41** (separar la autoridad del operador y la del agente) | Pendiente y fuera de alcance | Sin cambios: no se afirma aislamiento frente a un agente que comparte la identidad del operador, y esta entrega no lo resuelve |

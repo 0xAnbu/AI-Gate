@@ -19,11 +19,16 @@ usuario, gana el usuario; si choca con el código, gana el código y este ficher
 |---|---|
 | `sudo ./linux-aigate.sh up --user NOMBRE` | **operación del producto**: copia protegida, dependencias, artefacto, helper, laboratorio, consola; ver `docs/OPERATIONS.md` |
 | `sudo ./linux-aigate.sh status` · `verify` · `down` · `update` · `shell` | diagnóstico, verificación funcional, desmontaje, actualización y terminal en el perímetro |
-| `make up` = `bash linux-launcher.sh` | preparación y arranque de la consola como usuario ordinario (lo usa el orquestador; vía de desarrollo) |
-| `bash linux-launcher.sh` | el mismo script (no dupliques lógica en otro sitio); opciones: `--port N`, `--no-demo`, `--force-demo`, `--prepare` |
+| `make up` = `bash scripts/linux-launcher.sh` | preparación y arranque de la consola como usuario ordinario (lo usa el orquestador; vía de desarrollo) |
+| `bash scripts/linux-launcher.sh` | el mismo script (no dupliques lógica en otro sitio); opciones: `--port N`, `--no-demo`, `--force-demo`, `--prepare` |
 | `pwsh -File windows-launcher.ps1` | equivalente Windows (delega en `scripts/windows/`); acreditado solo por CI con `-WhatIf` |
 | `make dashboard` | `python -m aigate.api` — API + SPA compilada; exige `frontend/dist` construido |
 | `make dashboard-lab` | la consola dentro del laboratorio userns sin sudo (`127.0.0.1:8599`) |
+
+El punto de entrada funciona **con sudo y desde una shell de root**; desde root, la primera vez
+exige `up --user NOMBRE` (root no es una cuenta autorizable). En la raíz del repositorio solo viven
+los scripts que el operador lanza directamente: `linux-aigate.sh` y `windows-launcher.ps1`; todo lo
+demás es mecanismo interno y vive en `scripts/`.
 
 ## Verificación
 

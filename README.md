@@ -126,8 +126,10 @@ aigate/
 ├── fixtures/               # agent_probe.py, fixture_server.py, prompts/, workspace/, policy/, enforcement/
 ├── frontend/               # cliente React/TypeScript: src/, e2e/ (montajes), tests/, dist/ (artefacto)
 ├── models/                 # bundles de modelo serializados (privados, ignorados por Git)
-├── scripts/                # operativos: launcher, laboratorios userns, demo, captura y windows/
+├── scripts/                # mecanismo interno: launcher, laboratorios userns, demo, captura y windows/
+│   └── linux-launcher.sh   # preparación y arranque de la consola como usuario (lo usa linux-aigate.sh)
 ├── src/aigate/
+│   ├── admin/              # orquestador administrativo del ciclo de vida (solo root, stdlib)
 │   ├── api/                # servidor único: app, routes/, schemas/, security, frontend, contract, errors
 │   ├── application/        # casos de uso: facade (Console), services/, config, capabilities, ports
 │   ├── capture/            # manifiestos v1/v2, inventario, integridad, procedencia, captura Windows
@@ -137,7 +139,6 @@ aigate/
 │   ├── models/             # entrenamiento, evaluación e inferencia
 │   ├── platform/           # costura de plataforma: bloqueos, elevación, job objects, procesos
 │   └── policy/             # reglas, motor, eventos, almacén, api y CLI (python -m aigate.policy)
-│   └── admin/             # orquestador administrativo del ciclo de vida (solo root, stdlib)
 ├── tests/
 │   ├── unit/               # API, capa de aplicación, dominio, contrato, fronteras y distribución
 │   └── integration/        # demo de extremo a extremo (walkthrough público)
@@ -145,9 +146,8 @@ aigate/
 ├── .github/workflows/tests.yml
 ├── .pre-commit-config.yaml
 ├── AGENTS.md               # reglas operativas para agentes
-├── linux-aigate.sh         # punto de entrada administrativo único: up, down, update, shell, status, verify
-├── linux-launcher.sh       # preparación y arranque de la consola como usuario (lo usa linux-aigate.sh)
-├── windows-launcher.ps1    # equivalente Windows del launcher (delega en scripts/windows/)
+├── linux-aigate.sh         # ÚNICO script de Linux que lanza el operador: up, down, update, shell, status, verify
+├── windows-launcher.ps1    # comando del operador en Windows (delega en scripts/windows/)
 ├── Makefile
 ├── pyproject.toml
 ├── requirements.txt
@@ -155,6 +155,11 @@ aigate/
 ├── README.md
 └── LICENSE
 ```
+
+En la raíz solo viven los scripts que el operador lanza directamente: `linux-aigate.sh` en Linux y
+`windows-launcher.ps1` en Windows (mientras no exista `windows-aigate.ps1`). Todo lo demás es
+mecanismo interno y vive en `scripts/`.
+
 
 
 ## Operación: un único punto de entrada
@@ -184,7 +189,9 @@ sudo ./linux-aigate.sh down
 ```
 
 `kali` es un ejemplo: `--user` solo es obligatorio la primera vez y después el usuario autorizado
-queda registrado de forma persistente (0600, de root). La consola, los agentes y las herramientas de
+queda registrado de forma persistente (0600, de root). Funciona igual **desde una terminal con sudo
+y desde una shell de root**: con sudo, la cuenta autorizada es la que invoca sudo; desde una shell de
+root hay que indicarla con `up --user NOMBRE`, porque no hay cuenta implícita que autorizar. La consola, los agentes y las herramientas de
 desarrollo se ejecutan siempre como ese usuario ordinario, **nunca como root**; `root` solo prepara
 lo que exige privilegios (copia protegida en `/opt`, helper de enforcement, namespace del
 laboratorio). `down` no desinstala: conserva código, dependencias, revisiones, políticas,
@@ -220,8 +227,8 @@ que pueda hablar con su proveedor; `status` lo informa como `LAB_ONLY`.
 El mecanismo interno sigue disponible para desarrollar y depurar, sin sudo y sin reglas de red:
 
 ```bash
-bash linux-launcher.sh                 # .venv, demo pública y consola en http://127.0.0.1:8501
-bash linux-launcher.sh --prepare       # todo lo anterior sin arrancar (lo usa linux-aigate.sh)
+bash scripts/linux-launcher.sh                 # .venv, demo pública y consola en http://127.0.0.1:8501
+bash scripts/linux-launcher.sh --prepare       # todo lo anterior sin arrancar (lo usa linux-aigate.sh)
 make up                                # exactamente el mismo script (no duplica lógica)
 ```
 
@@ -284,7 +291,7 @@ disponible.
 | Captura y procesamiento | tcpdump/tshark + Zeek | Pktmon → PCAP → Zeek (`pcap2conn` si no hay Zeek) |
 | Enforcement | nftables | WFP |
 | Helper | `sudo` + JSON por stdin/stdout | Named Pipe con ACL explícita |
-| Instalación | `linux-launcher.sh` | `windows-launcher.ps1` |
+| Instalación | `scripts/linux-launcher.sh` | `windows-launcher.ps1` |
 
 ## Tutoriales interactivos
 

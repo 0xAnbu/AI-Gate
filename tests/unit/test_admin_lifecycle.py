@@ -209,7 +209,7 @@ def test_component_changes_tells_what_must_be_refreshed(tmp_path: Path) -> None:
 
 
 def test_dependencies_fingerprint_matches_the_launcher() -> None:
-    """``linux-launcher.sh`` y ``components`` deben calcular la misma huella de dependencias."""
+    """``scripts/linux-launcher.sh`` y ``components`` comparten la huella de dependencias."""
     expected = subprocess.run(
         [
             "bash",
@@ -268,6 +268,75 @@ def test_status_table_rejects_invented_states_and_aligns(capsys) -> None:
     assert "RUNNING" in printed[2] and "pid 1" in printed[2]
     with pytest.raises(ValueError):
         report.table([report.Row("API", "RUNNIG", "")])
+
+
+def _context(tmp_path: Path):
+    """Contexto mínimo para probar la resolución de cuenta y de checkout sin root."""
+    from aigate.admin.context import Context
+
+    layout = paths.Layout(tmp_path / "raiz")
+    return Context(
+        layout=layout,
+        command="up",
+        journal=runtime.Journal(layout),
+        reporter=report.Reporter("prueba"),
+        log=tmp_path / "operacion.log",
+    )
+
+
+def test_root_shell_must_name_the_authorized_account(tmp_path: Path, monkeypatch) -> None:
+    """Sin `sudo` no hay cuenta implícita: root no es autorizable y `--user` es obligatorio."""
+    from aigate.admin.context import resolve_user
+
+    monkeypatch.setenv("AIGATE_INVOKED_BY", "root")
+    with pytest.raises(runtime.AdminError) as error:
+        resolve_user(_context(tmp_path), None, create=True)
+    assert "--user" in error.value.action
+    assert "shell de root" in error.value.action
+
+
+def test_sudo_invoker_is_the_implicit_account(tmp_path: Path, monkeypatch) -> None:
+    import pwd
+
+    from aigate.admin.context import resolve_user
+
+    account = pwd.getpwuid(os.getuid())
+    monkeypatch.setenv("AIGATE_INVOKED_BY", account.pw_name)
+    assert resolve_user(_context(tmp_path), None, create=True) == (account.pw_name, account.pw_uid)
+
+
+def test_registered_account_wins_over_the_invoker(tmp_path: Path, monkeypatch) -> None:
+    import pwd
+
+    from aigate.admin.context import resolve_user
+
+    context = _context(tmp_path)
+    context.instance = runtime.Instance(
+        authorized_user="operador", authorized_uid=4242, workspace=Path("/tmp/x"), revision="b" * 40
+    )
+    monkeypatch.setenv("AIGATE_INVOKED_BY", "root")
+    assert resolve_user(context, None, create=False) == ("operador", 4242)
+    try:
+        pwd.getpwnam("nobody")
+    except KeyError:  # pragma: no cover - el sistema no tiene `nobody`
+        pytest.skip("el sistema no tiene la cuenta nobody")
+    with pytest.raises(runtime.AdminError):
+        resolve_user(context, "nobody", create=False)
+
+
+def test_workspace_resolution_accepts_this_checkout(tmp_path: Path, monkeypatch) -> None:
+    import pwd
+
+    from aigate.admin.context import resolve_workspace
+
+    if paths.normalize_origin(gitops.origin_of(ROOT)) != paths.normalize_origin(paths.ORIGIN):
+        pytest.skip("el checkout de pruebas no viene del origen aprobado")
+    monkeypatch.setenv("AIGATE_INVOKED_FROM", str(ROOT))
+    account = pwd.getpwuid(os.getuid())
+    resolved = resolve_workspace(_context(tmp_path), account.pw_name, os.getuid())
+    assert resolved == ROOT
+    with pytest.raises(runtime.AdminError):  # el árbol tiene otro dueño del autorizado
+        resolve_workspace(_context(tmp_path), account.pw_name, os.getuid() + 1)
 
 
 def test_usage_surface_is_the_six_commands_only() -> None:

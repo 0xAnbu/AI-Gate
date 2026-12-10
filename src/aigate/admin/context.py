@@ -151,7 +151,8 @@ def resolve_user(context: Context, requested: str | None, *, create: bool) -> tu
             return entry.pw_name, entry.pw_uid
     raise AdminError(
         "no hay usuario autorizado registrado",
-        action="indica la cuenta ordinaria: 'sudo ./linux-aigate.sh up --user NOMBRE'",
+        action="indica la cuenta ordinaria: 'sudo ./linux-aigate.sh up --user NOMBRE' "
+        "(también desde una shell de root: './linux-aigate.sh up --user NOMBRE')",
     )
 
 

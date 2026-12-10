@@ -8,6 +8,11 @@
 #   sudo ./linux-aigate.sh status               diagnóstico integral
 #   sudo ./linux-aigate.sh verify               verificación funcional del laboratorio
 #
+# Sirve igual desde una terminal con `sudo ./linux-aigate.sh …` (operador con sudo) y desde una
+# shell de root: en el primer caso la cuenta autorizada es la que invoca sudo; en el segundo hay
+# que indicarla con `up --user NOMBRE`, porque no hay cuenta implícita que autorizar. El resto de
+# órdenes usan la cuenta ya registrada.
+#
 # Este fichero es solo la PUERTA: no contiene la lógica del ciclo de vida. Su trabajo es
 # (1) exigir root real, (2) resolver la copia administrativa protegida y (3) ejecutar el
 # orquestador que vive en ella. Ningún fichero modificable por el operador o por el agente se
@@ -49,9 +54,11 @@ Uso:
   sudo ./linux-aigate.sh verify             Verificación funcional de los flujos del laboratorio.
   ./linux-aigate.sh --help                  Esta ayuda (no requiere privilegios).
 
-`up`, `down`, `update`, `shell`, `status` y `verify` se ejecutan con sudo. `up --user` es
-obligatorio la primera vez; después el usuario autorizado queda registrado de forma persistente
-y no hace falta repetirlo.
+`up`, `down`, `update`, `shell`, `status` y `verify` se ejecutan como root: con
+`sudo ./linux-aigate.sh …` desde la cuenta del operador o con `./linux-aigate.sh …` desde una
+shell de root. `up --user` es obligatorio la primera vez —también desde una shell de root, porque
+root no es una cuenta autorizable—; después el usuario autorizado queda registrado de forma
+persistente y no hace falta repetirlo.
 
 La consola, los agentes y las herramientas de desarrollo se ejecutan siempre como el usuario
 ordinario autorizado, nunca como root. El laboratorio E7 no tiene NAT ni forwarding: su
@@ -151,12 +158,7 @@ verify_release() {
 }
 
 bootstrap() {
-    local operator="${SUDO_USER:-}"
     ((EUID == 0)) || die "el bootstrap necesita root"
-    [[ -n $operator && $operator != root ]] ||
-        die "ejecuta 'sudo ./linux-aigate.sh up --user NOMBRE' desde la cuenta del operador
-       (desde una shell de root no hay usuario que autorizar)"
-
     command -v git >/dev/null 2>&1 || die "falta git: 'sudo apt install git'"
     protected_path "$(dirname -- "$ADMIN_ROOT")" ||
         die "el padre de $ADMIN_ROOT no es de root o es escribible por terceros"
@@ -242,9 +244,11 @@ main() {
     require_real_root
 
     # Contexto de la invocación: de dónde y con qué cuenta se ejecutó. Se fija aquí (no se hereda)
-    # para que `up` pueda registrar el checkout ordinario en la primera instalación.
+    # para que `up` pueda registrar el checkout ordinario en la primera instalación y para el
+    # registro de auditoría. Desde una shell de root no hay cuenta que sudo pueda aportar: el
+    # propietario es `root` y la cuenta ordinaria se indica con `up --user NOMBRE`.
     export AIGATE_INVOKED_FROM="$PWD"
-    export AIGATE_INVOKED_BY="${SUDO_USER:-}"
+    export AIGATE_INVOKED_BY="${SUDO_USER:-root}"
 
     local entry
     if entry="$(installed_entry)"; then
