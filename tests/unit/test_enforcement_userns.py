@@ -1,8 +1,9 @@
-"""E7/E7.1 con kernel y nftables reales, sin sudo, en un namespace de usuario.
+"""Laboratorio de red con kernel y nftables reales, sin sudo, en un namespace de usuario.
 
-Ejecuta ``scripts/e7_userns_lab.py`` bajo ``unshare -rnm``: topología de dos namespaces con
+Ejecuta ``scripts/lab_userns.py`` bajo ``unshare -rnm``: topología de dos namespaces con
 veth, fixture HTTP en dos puertos, FIXTURE del agente con un hijo, tabla ajena y el núcleo
-privilegiado usado a través de la fachada de E8, más los escenarios adversos del correctivo.
+privilegiado usado a través de la fachada de la consola web, más los escenarios adversos del
+correctivo.
 Se omite (con motivo) donde el sistema no permite namespaces de usuario sin privilegios o
 falta ``nft`` (p. ej. runners con AppArmor ``apparmor_restrict_unprivileged_userns``). No
 sustituye a la validación con sudo.
@@ -50,7 +51,7 @@ def lab(tmp_path_factory) -> dict:
             "-rnm",
             "--fork",
             sys.executable,
-            str(ROOT / "scripts/e7_userns_lab.py"),
+            str(ROOT / "scripts/lab_userns.py"),
             "--out",
             str(out),
         ],

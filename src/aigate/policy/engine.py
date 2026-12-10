@@ -11,9 +11,9 @@ bloqueo determinista → reglas ML → política por defecto (ALLOW con registro
   bloquear y dejar pasar, o activar una regla explícita de ``REVIEW`` (D-042). Una duda
   solo entre ALLOW y ALERT conserva la decisión respaldada y queda en ``missing_evidence``.
 * Una regla ML sin clasificación disponible se omite (D-039) y queda registrado.
-* E6 no produce efectos de red: ``enforcement.state`` es siempre ``not_applied`` y el
-  ámbito nunca está verificado en vivo. La traducibilidad para E7 se expone aparte y no
-  autoriza a aplicar.
+* El motor de políticas no produce efectos de red: ``enforcement.state`` es siempre
+  ``not_applied`` y el ámbito nunca está verificado en vivo. La traducibilidad para el
+  laboratorio de red se expone aparte y no autoriza a aplicar.
 """
 
 from __future__ import annotations
@@ -40,12 +40,15 @@ DEFAULT_REASON: Final = "sin regla coincidente: política por defecto ALLOW con 
 NOT_APPLIED: Final = "not_applied"
 UNIT: Final = "eventos (flujos completados)"
 
-#: Tabla «selector observado | decisión posible | mecanismo aplicable por E7 | limitación».
+#: Tabla «selector observado | decisión posible | mecanismo aplicable por el laboratorio de
+#: red | limitación».
 SELECTOR_TABLE: Final[tuple[dict[str, str], ...]] = (
     {
         "selector": "scope agent:<nombre>",
         "decision": "condición previa de cualquier regla de agente",
-        "mechanism": "E7 verifica en vivo namespace/cgroup del agente y descendientes",
+        "mechanism": (
+            "el laboratorio de red verifica en vivo namespace/cgroup del agente y descendientes"
+        ),
         "limitation": "historical/declared/external no acreditan pertenencia actual; sin "
         "verificación no hay efecto de red",
     },
@@ -206,7 +209,9 @@ def _selector_limits(rule: Rule) -> list[str]:
         limits.append("ML: solo ALERT/REVIEW, sin efecto de red (D-039)")
     other = [d for d in m.direction if d != OUTBOUND]
     if other:
-        limits.append(f"direction {other}: E7 solo controla conexiones nuevas salientes")
+        limits.append(
+            f"direction {other}: el laboratorio de red solo controla conexiones nuevas salientes"
+        )
     return limits
 
 
@@ -216,7 +221,9 @@ def _conditions(rule: Rule, verdict: str) -> dict[str, Any]:
     m = rule.match.to_dict()
     return {
         "agent": rule.agent,
-        "requires": f"E7 verifica en vivo el namespace/cgroup de agent:{rule.agent}",
+        "requires": (
+            f"el laboratorio de red verifica en vivo el namespace/cgroup de agent:{rule.agent}"
+        ),
         "hook": "output, ct state new (conexiones iniciadas en el namespace)",
         "verdict": verdict,
         **{k: m[k] for k in ("dst_net", "protocol", "dst_port") if k in m},
@@ -241,7 +248,7 @@ def _exception_obstacles(higher: Rule, block: Rule, limits: list[str]) -> list[s
 
 
 def assess_revision(rules: Sequence[Rule], revision_id: str | None) -> dict[str, Any]:
-    """Applicability of the **whole** revision for E7, considering precedence and exceptions."""
+    """Applicability of the **whole** revision in the lab, with precedence and exceptions."""
     enabled = sorted((r for r in rules if r.enabled), key=Rule.sort_key)
     limits = {r.id: _selector_limits(r) for r in enabled}
     entries: dict[str, dict[str, Any]] = {}
@@ -301,8 +308,8 @@ def assess_revision(rules: Sequence[Rule], revision_id: str | None) -> dict[str,
                     entry["conditions"] = _conditions(rule, "drop")
                     if not rule.match.direction:
                         entry["limitations"].append(
-                            "sin dirección: E7 solo hará cumplir conexiones nuevas salientes; "
-                            "el resto queda en monitorización"
+                            "sin dirección: el laboratorio de red solo hará cumplir conexiones "
+                            "nuevas salientes; el resto queda en monitorización"
                         )
                     for exception in entry["exceptions"]:
                         exception_for.setdefault(exception, []).append(rule.id)
@@ -353,7 +360,7 @@ def assess_revision(rules: Sequence[Rule], revision_id: str | None) -> dict[str,
 
 
 def _check_plan(plan: Mapping[str, Any]) -> None:
-    """Invariantes que E7 consume; un fallo aquí es un defecto del motor, no del operador."""
+    """Invariantes que consume el laboratorio de red; un fallo aquí es defecto del motor."""
     by_id = {e["rule_id"]: e for e in plan["rules"]}
     order = plan["install_order"]
     for position, rule_id in enumerate(order):
@@ -484,7 +491,7 @@ def evaluate_event(
 def _enforcement(
     event: Event, basis: str, winner: Rule | None, plan_by_rule: Mapping[str, Any]
 ) -> dict[str, Any]:
-    impediments = ["E6 no aplica cambios de red: estado efectivo sin aplicar"]
+    impediments = ["el motor de políticas no aplica cambios de red: estado efectivo sin aplicar"]
     entry = plan_by_rule.get(winner.id) if winner and basis == "rule" else None
     translatable = bool(entry and entry["status"] == "translatable")
     if basis == "missing_evidence":
@@ -497,11 +504,12 @@ def _enforcement(
     if translatable and event.direction != OUTBOUND:
         translatable = False
         impediments.append(
-            f"dirección {event.direction}: E7 solo controla conexiones nuevas salientes"
+            f"dirección {event.direction}: el laboratorio de red solo controla "
+            "conexiones nuevas salientes"
         )
     impediments.append(
         f"ámbito pendiente de acreditar en vivo (procedencia {event.scope.provenance}): "
-        "E7 debe comprobar perímetro y pertenencia antes de aplicar"
+        "el laboratorio de red debe comprobar perímetro y pertenencia antes de aplicar"
     )
     if event.historical:
         impediments.append(
@@ -602,7 +610,8 @@ def simulate(
     ]
     if any(e.historical for e in events):
         limitations.append(
-            "eventos históricos: la simulación no prueba conectividad; E7 lo demostrará"
+            "eventos históricos: la simulación no prueba conectividad; "
+            "el laboratorio de red lo demostrará"
         )
     return {
         "mode": "SIMULATE",

@@ -47,6 +47,38 @@
   transform: translate(-85%);
 }
 
+/* Burbuja de un control que no recibe eventos (botón o selector deshabilitado). */
+.hintRoot {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* El control deshabilitado no recibe el puntero: lo recibe el envoltorio, que es quien abre la
+ * burbuja. Sin esto no llegaría ni el `title` nativo ni un `mouseenter` propio. */
+.hintRoot > :disabled {
+  pointer-events: none;
+}
+
+.bubble.hint {
+  left: 50%;
+  max-width: 320px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  white-space: pre-line;
+}
+
+.bubble.hint[data-align='start'] {
+  left: 0;
+  transform: none;
+}
+
+.open {
+  visibility: visible;
+  opacity: 1;
+}
+
 .hidden {
   position: absolute;
   width: 1px;

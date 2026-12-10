@@ -74,7 +74,7 @@ def available_sources(cfg: ConsoleConfig) -> list[Source]:
     ]
     if cfg.uploads_dir.is_dir():
         sources += [
-            Source("upload", p.name, f"Fichero cargado · {p.name}", "eventos E6 subidos")
+            Source("upload", p.name, f"Fichero cargado · {p.name}", "eventos subidos")
             for p in sorted(cfg.uploads_dir.iterdir())
             if _UPLOAD_RE.match(p.name)
         ]
@@ -92,7 +92,7 @@ def available_sources(cfg: ConsoleConfig) -> list[Source]:
 
 
 def store_upload(cfg: ConsoleConfig, filename: str, data: bytes) -> Source:
-    """Validate an uploaded E6 events file and keep it in the controlled uploads directory.
+    """Validate an uploaded events file and keep it in the controlled uploads directory.
 
     Solo JSON/JSONL/YAML de eventos (nunca artefactos Joblib ni código); tamaño máximo
     :data:`UPLOAD_MAX_BYTES`; nombre por contenido, no el del navegador.
@@ -111,10 +111,10 @@ def store_upload(cfg: ConsoleConfig, filename: str, data: bytes) -> Source:
         try:
             events = load_events(tmp)
         except (EvidenceError, ValueError, UnicodeDecodeError) as error:
-            raise ConsoleError(f"contenido no válido como eventos E6: {error}") from error
+            raise ConsoleError(f"contenido no válido como eventos: {error}") from error
         if not events:
             raise ConsoleError("el fichero no contiene eventos")
         os.replace(tmp, cfg.uploads_dir / name)
     finally:
         Path(tmp).unlink(missing_ok=True)
-    return Source("upload", name, f"Fichero cargado · {name}", "eventos E6 subidos")
+    return Source("upload", name, f"Fichero cargado · {name}", "eventos subidos")

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { causeLabel, modelBasis, staleReasons, type Simulation } from '../src/api/simulation';
 import { SimulationTab, type SimulationTabProps } from '../src/pages/reglas/SimulationTab';
+import { pickOption } from './select';
 
 /**
  * La pestaña «Simulación» de F20–F22, sin red.
@@ -38,7 +39,9 @@ const SIMULATION: Simulation = {
         change: 'action',
       },
     ],
-    limitations: ['eventos históricos: la simulación no prueba conectividad; E7 lo demostrará'],
+    limitations: [
+      'eventos históricos: la simulación no prueba conectividad; el laboratorio de red lo demostrará',
+    ],
   },
   plan: {
     revision: 'draft',
@@ -98,9 +101,14 @@ function props(overrides: Partial<SimulationTabProps> = {}): SimulationTabProps 
     ],
     sourceId: 'demo',
     onSelectSource: () => undefined,
+    revisions: [{ id: 'r0001', message: 'base' }],
+    head: 'r0001',
     bases: ['head', 'empty'],
     base: 'head',
     onSelectBase: () => undefined,
+    onUpload: () => undefined,
+    uploading: false,
+    uploadNotice: null,
     simulation: SIMULATION,
     stale: [],
     recomputed: 'operator',
@@ -141,7 +149,7 @@ describe('F20 · impacto, huellas y estado del modelo', () => {
 
     expect(
       screen.getByText(
-        'eventos históricos: la simulación no prueba conectividad; E7 lo demostrará',
+        'eventos históricos: la simulación no prueba conectividad; el laboratorio de red lo demostrará',
       ),
     ).toBeInTheDocument();
     expect(
@@ -279,9 +287,9 @@ describe('F21 · obsolescencia e invalidación', () => {
     );
 
     // Cambiar un control de la vista no relanza nada: se sigue viendo el resultado viejo.
-    await user.selectOptions(screen.getByLabelText('Fuente de datos'), 'otra');
-    await user.selectOptions(screen.getByLabelText('Revisión base'), 'empty');
-    await user.click(screen.getByRole('switch', { name: /modelo E5/ }));
+    await pickOption(user, screen.getByLabelText('Fuente de datos'), 'otra');
+    await pickOption(user, screen.getByLabelText('Revisión base'), 'empty');
+    await user.click(screen.getByRole('switch', { name: /modelo de clasificación/ }));
     expect(onRun).not.toHaveBeenCalled();
     expect(onRefresh).not.toHaveBeenCalled();
 

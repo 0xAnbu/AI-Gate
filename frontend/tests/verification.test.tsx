@@ -385,7 +385,7 @@ describe('panel de verificación', () => {
       '/api/v1/operations': { body: operationsList },
     });
 
-    renderApp(['/reglas?tab=Aplicaci%C3%B3n']);
+    renderApp(['/reglas?tab=aplicacion']);
     await userEvent.click(await screen.findByText('Previsualizar aplicación'));
     await userEvent.click(
       await screen.findByRole('button', { name: 'Confirmar operación de red' }),
@@ -403,7 +403,7 @@ describe('panel de verificación', () => {
       '/api/v1/operations': { body: operationsList },
     });
 
-    renderApp(['/reglas?tab=Aplicaci%C3%B3n']);
+    renderApp(['/reglas?tab=aplicacion']);
 
     const verdicts = await screen.findByTestId('verify-verdicts');
     expect(verdicts).toHaveTextContent('bloqueo verificado');
@@ -425,7 +425,7 @@ describe('panel de verificación', () => {
       '/api/v1/operations': { body: operationsList },
     });
 
-    renderApp(['/reglas?tab=Aplicaci%C3%B3n']);
+    renderApp(['/reglas?tab=aplicacion']);
     // La segunda evidencia de la lista es la que trae `helper_error` como cadena.
     await screen.findByTestId('verify-verdicts');
     await userEvent.click(await screen.findByTestId('vf-select-e0001aaaaaaaaaaaaaaa'));
@@ -463,7 +463,7 @@ describe('panel de verificación', () => {
       '/api/v1/verification': { body: unverified },
     });
 
-    renderApp(['/reglas?tab=Aplicaci%C3%B3n']);
+    renderApp(['/reglas?tab=aplicacion']);
     const button = await screen.findByTestId('vf-run');
     await userEvent.click(button);
 
@@ -493,7 +493,7 @@ describe('panel de verificación', () => {
       },
     });
 
-    renderApp(['/reglas?tab=Aplicaci%C3%B3n']);
+    renderApp(['/reglas?tab=aplicacion']);
     await userEvent.click(await screen.findByTestId('vf-run'));
 
     await waitFor(() =>

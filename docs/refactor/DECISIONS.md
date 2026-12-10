@@ -208,7 +208,7 @@
   1. La ejecución ordinaria (`bash linux-launcher.sh`, `pwsh -File windows-launcher.ps1`,
      `make up`, `make dashboard`, `python -m aigate.api`) arranca **un solo servidor**: API
      versionada + SPA compilada, mismo origen y puerto. `make dashboard-lab` sigue apuntando al
-     laboratorio userns (`scripts/e8_userns_lab.py serve`), que ahora sirve también el servidor
+     laboratorio userns (`scripts/userns_lab.py serve`), que ahora sirve también el servidor
      único dentro del namespace.
   2. El paquete `aigate.dashboard` (adaptadores `services`/`operations`/`verification`, `_compat`,
      `__main__`) **se elimina**. Sus consumidores importan los casos de uso de

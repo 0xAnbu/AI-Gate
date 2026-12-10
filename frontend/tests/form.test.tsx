@@ -11,6 +11,7 @@ import { RangeSlider } from '../src/components/ui/Form/RangeSlider';
 import { Select } from '../src/components/ui/Form/Select';
 import { TextInput } from '../src/components/ui/Form/TextInput';
 import { Toggle } from '../src/components/ui/Form/Toggle';
+import { pickOption, closeOptions, openOptions } from './select';
 
 describe('TextInput', () => {
   it('asocia la etiqueta al campo y emite cada cambio', async () => {
@@ -97,9 +98,15 @@ describe('Select', () => {
     );
 
     const select = screen.getByLabelText('Tipo (nivel de precedencia)');
-    expect(select).toHaveValue('blacklist');
-    expect(screen.getAllByRole('option')).toHaveLength(2);
-    await user.selectOptions(select, 'whitelist');
+    const options = await openOptions(user, select);
+    expect(options.map((option) => option.dataset.value)).toEqual(['whitelist', 'blacklist']);
+    // La opción vigente es la única marcada: el `Select` no guarda el valor en otro sitio.
+    expect(options.map((option) => option.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'true',
+    ]);
+    await closeOptions(user, select);
+    await pickOption(user, select, 'whitelist');
     expect(onChange).toHaveBeenCalledWith('whitelist');
   });
 });
@@ -184,6 +191,50 @@ describe('Toggle', () => {
     expect(toggle).toHaveAttribute('title', 'sin bundle');
     await user.click(toggle);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('declara los cuatro estados posibles', () => {
+    const { rerender } = render(
+      <Toggle label="Evidencia ML" checked={false} onChange={() => {}} />,
+    );
+
+    // Apagado interactivo.
+    expect(screen.getByRole('switch', { name: 'Evidencia ML' })).toHaveAttribute(
+      'data-state',
+      'off',
+    );
+    // Encendido interactivo.
+    rerender(<Toggle label="Evidencia ML" checked onChange={() => {}} />);
+    expect(screen.getByRole('switch', { name: 'Evidencia ML' })).toHaveAttribute(
+      'data-state',
+      'on',
+    );
+    // Encendido no interactivo: el candado y el borde discontinuo lo dicen sin depender del color.
+    rerender(<Toggle label="Evidencia ML" checked onChange={() => {}} disabled />);
+    const locked = screen.getByRole('switch', { name: 'Evidencia ML' });
+    expect(locked).toHaveAttribute('data-state', 'on-locked');
+    expect(locked).toHaveTextContent('no disponible');
+    // Apagado no interactivo.
+    rerender(<Toggle label="Evidencia ML" checked={false} onChange={() => {}} disabled />);
+    expect(screen.getByRole('switch', { name: 'Evidencia ML' })).toHaveAttribute(
+      'data-state',
+      'off-locked',
+    );
+  });
+
+  it('no cambia el nombre accesible cuando está deshabilitado y publica el motivo', () => {
+    render(
+      <Toggle
+        label="Evidencia ML"
+        checked
+        onChange={() => {}}
+        disabled
+        disabledReason="Sin bundle desplegado."
+      />,
+    );
+
+    const toggle = screen.getByRole('switch', { name: 'Evidencia ML' });
+    expect(toggle).toHaveAccessibleDescription('Sin bundle desplegado.');
   });
 });
 

@@ -150,7 +150,7 @@ def _text(command: str, result: Any) -> str:
             lines.append(f"{e['rule_id']:<16} {e['action']:<6} {e['status']:<13} {e['mechanism']}")
             lines.extend(f"    limitación: {x}" for x in e["limitations"])
             lines.extend(f"    conflicto: {c['reason']}" for c in e["conflicts"])
-        lines.append(f"orden de instalación (E7): {result['install_order']}")
+        lines.append(f"orden de instalación (laboratorio de red): {result['install_order']}")
     elif command == "selectors":
         for row in result:
             lines.append(
@@ -202,7 +202,9 @@ def build_parser() -> argparse.ArgumentParser:
     restore.add_argument("--expect-head")
     restore.add_argument("-m", "--message")
     restore.add_argument("--expect-version", type=int)
-    plan = sub.add_parser("plan", help="Aplicabilidad de la revisión completa para E7")
+    plan = sub.add_parser(
+        "plan", help="Aplicabilidad de la revisión completa en el laboratorio de red"
+    )
     plan.add_argument("--ref", default="head")
     sub.add_parser("selectors", help="Tabla selector | decisión | mecanismo | limitación")
     for name in ("monitor", "simulate"):
@@ -219,7 +221,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--processed", default=str(PROCESSED_ROOT))
         p.add_argument("--manifest", help="Manifiesto v2 de la sesión (ámbito histórico)")
         p.add_argument("--agent", help="Nombre de política del agente del perímetro")
-        p.add_argument("--model", help="Bundle E5 (omitido: sin clasificación ML)")
+        p.add_argument("--model", help="Bundle ML (omitido: sin clasificación ML)")
     return parser
 
 

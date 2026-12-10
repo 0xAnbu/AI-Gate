@@ -1,0 +1,685 @@
+{
+  "synthetic": "FIXTURE SINTÉTICO: cinco rondas de las mismas sondas del laboratorio (aigate-e7, 10.203.7.2 -> 10.203.7.1), con instante y puerto de origen distintos en cada ronda. No procede de capturas ni de agentes LLM reales; existe para que la tabla de eventos tenga más de una página (25 por página).",
+  "events": [
+    {
+      "event_id": "lab-agent-18080-a",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225600.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41000,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18080,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: agente de laboratorio en el netns aigate-e7 (10.203.7.2)"
+      }
+    },
+    {
+      "event_id": "lab-agent-18443-a",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225601.5,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41002,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: agente de laboratorio en el netns aigate-e7 (10.203.7.2)"
+      }
+    },
+    {
+      "event_id": "lab-child-18443-a",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225603.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41004,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: hijo del agente, mismo netns aigate-e7"
+      }
+    },
+    {
+      "event_id": "lab-agent-tls-nosni",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225605.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41006,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "ssl"
+      ],
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: TLS sin SNI desde el agente"
+      }
+    },
+    {
+      "event_id": "lab-external-18443",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225606.5,
+      "orig_h": "10.203.7.1",
+      "orig_p": 52000,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "internal",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": null,
+        "provenance": "external",
+        "evidence": "FIXTURE: proceso de referencia en el host, fuera del perímetro"
+      }
+    },
+    {
+      "event_id": "lab-agent-dns",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225608.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 53530,
+      "resp_h": "10.203.7.1",
+      "resp_p": 53,
+      "proto": "udp",
+      "direction": "outbound",
+      "service": [
+        "dns"
+      ],
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "declared",
+        "evidence": "FIXTURE: ámbito declarado sin manifiesto"
+      }
+    },
+    {
+      "event_id": "lab-agent-18080-a-r2",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225660.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41002,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18080,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: agente de laboratorio en el netns aigate-e7 (10.203.7.2)"
+      }
+    },
+    {
+      "event_id": "lab-agent-18443-a-r2",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225661.5,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41004,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: agente de laboratorio en el netns aigate-e7 (10.203.7.2)"
+      }
+    },
+    {
+      "event_id": "lab-child-18443-a-r2",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225663.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41006,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: hijo del agente, mismo netns aigate-e7"
+      }
+    },
+    {
+      "event_id": "lab-agent-tls-nosni-r2",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225665.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41008,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "ssl"
+      ],
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: TLS sin SNI desde el agente"
+      }
+    },
+    {
+      "event_id": "lab-external-18443-r2",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225666.5,
+      "orig_h": "10.203.7.1",
+      "orig_p": 52002,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "internal",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": null,
+        "provenance": "external",
+        "evidence": "FIXTURE: proceso de referencia en el host, fuera del perímetro"
+      }
+    },
+    {
+      "event_id": "lab-agent-dns-r2",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225668.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 53532,
+      "resp_h": "10.203.7.1",
+      "resp_p": 53,
+      "proto": "udp",
+      "direction": "outbound",
+      "service": [
+        "dns"
+      ],
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "declared",
+        "evidence": "FIXTURE: ámbito declarado sin manifiesto"
+      }
+    },
+    {
+      "event_id": "lab-agent-18080-a-r3",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225720.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41004,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18080,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: agente de laboratorio en el netns aigate-e7 (10.203.7.2)"
+      }
+    },
+    {
+      "event_id": "lab-agent-18443-a-r3",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225721.5,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41006,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: agente de laboratorio en el netns aigate-e7 (10.203.7.2)"
+      }
+    },
+    {
+      "event_id": "lab-child-18443-a-r3",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225723.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41008,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: hijo del agente, mismo netns aigate-e7"
+      }
+    },
+    {
+      "event_id": "lab-agent-tls-nosni-r3",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225725.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41010,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "ssl"
+      ],
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: TLS sin SNI desde el agente"
+      }
+    },
+    {
+      "event_id": "lab-external-18443-r3",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225726.5,
+      "orig_h": "10.203.7.1",
+      "orig_p": 52004,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "internal",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": null,
+        "provenance": "external",
+        "evidence": "FIXTURE: proceso de referencia en el host, fuera del perímetro"
+      }
+    },
+    {
+      "event_id": "lab-agent-dns-r3",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225728.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 53534,
+      "resp_h": "10.203.7.1",
+      "resp_p": 53,
+      "proto": "udp",
+      "direction": "outbound",
+      "service": [
+        "dns"
+      ],
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "declared",
+        "evidence": "FIXTURE: ámbito declarado sin manifiesto"
+      }
+    },
+    {
+      "event_id": "lab-agent-18080-a-r4",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225780.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41006,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18080,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: agente de laboratorio en el netns aigate-e7 (10.203.7.2)"
+      }
+    },
+    {
+      "event_id": "lab-agent-18443-a-r4",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225781.5,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41008,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: agente de laboratorio en el netns aigate-e7 (10.203.7.2)"
+      }
+    },
+    {
+      "event_id": "lab-child-18443-a-r4",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225783.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41010,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: hijo del agente, mismo netns aigate-e7"
+      }
+    },
+    {
+      "event_id": "lab-agent-tls-nosni-r4",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225785.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41012,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "ssl"
+      ],
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: TLS sin SNI desde el agente"
+      }
+    },
+    {
+      "event_id": "lab-external-18443-r4",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225786.5,
+      "orig_h": "10.203.7.1",
+      "orig_p": 52006,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "internal",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": null,
+        "provenance": "external",
+        "evidence": "FIXTURE: proceso de referencia en el host, fuera del perímetro"
+      }
+    },
+    {
+      "event_id": "lab-agent-dns-r4",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225788.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 53536,
+      "resp_h": "10.203.7.1",
+      "resp_p": 53,
+      "proto": "udp",
+      "direction": "outbound",
+      "service": [
+        "dns"
+      ],
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "declared",
+        "evidence": "FIXTURE: ámbito declarado sin manifiesto"
+      }
+    },
+    {
+      "event_id": "lab-agent-18080-a-r5",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225840.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41008,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18080,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: agente de laboratorio en el netns aigate-e7 (10.203.7.2)"
+      }
+    },
+    {
+      "event_id": "lab-agent-18443-a-r5",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225841.5,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41010,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: agente de laboratorio en el netns aigate-e7 (10.203.7.2)"
+      }
+    },
+    {
+      "event_id": "lab-child-18443-a-r5",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225843.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41012,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: hijo del agente, mismo netns aigate-e7"
+      }
+    },
+    {
+      "event_id": "lab-agent-tls-nosni-r5",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225845.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 41014,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "outbound",
+      "service": [
+        "ssl"
+      ],
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "historical",
+        "evidence": "FIXTURE: TLS sin SNI desde el agente"
+      }
+    },
+    {
+      "event_id": "lab-external-18443-r5",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225846.5,
+      "orig_h": "10.203.7.1",
+      "orig_p": 52008,
+      "resp_h": "10.203.7.1",
+      "resp_p": 18443,
+      "proto": "tcp",
+      "direction": "internal",
+      "service": [
+        "http"
+      ],
+      "http_host": "fixture",
+      "scope": {
+        "agent": null,
+        "provenance": "external",
+        "evidence": "FIXTURE: proceso de referencia en el host, fuera del perímetro"
+      }
+    },
+    {
+      "event_id": "lab-agent-dns-r5",
+      "origin": {
+        "kind": "synthetic",
+        "source": "fixtures/policy/events-lab-wide.json"
+      },
+      "ts": 1767225848.0,
+      "orig_h": "10.203.7.2",
+      "orig_p": 53538,
+      "resp_h": "10.203.7.1",
+      "resp_p": 53,
+      "proto": "udp",
+      "direction": "outbound",
+      "service": [
+        "dns"
+      ],
+      "scope": {
+        "agent": "lab-agent",
+        "provenance": "declared",
+        "evidence": "FIXTURE: ámbito declarado sin manifiesto"
+      }
+    }
+  ]
+}

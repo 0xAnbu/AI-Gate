@@ -1,4 +1,4 @@
-"""QA de E4: duplicados por tipo y rangos sobre la tabla construida."""
+"""QA del artefacto de features: duplicados por tipo y rangos sobre la tabla construida."""
 
 from __future__ import annotations
 

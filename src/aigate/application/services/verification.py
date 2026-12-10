@@ -1,6 +1,6 @@
-"""Verificación independiente de conectividad desde la consola (E8, C06).
+"""Verificación independiente de conectividad desde la consola web.
 
-Reutiliza las sondas del laboratorio E7 (:mod:`aigate.enforcement.demo`): el FIXTURE
+Reutiliza las sondas del laboratorio de red (:mod:`aigate.enforcement.demo`): el FIXTURE
 ``fixtures/agent_probe.py`` dentro del namespace del agente (él y su hijo hacen conexiones
 **nuevas**) y un control externo en el namespace del host hacia la **misma** IP y puerto.
 Destino, puertos y socket del agente salen de la configuración del servidor
@@ -156,7 +156,7 @@ def probe_round(lab: demo.LabConfig) -> dict[str, dict[str, Any]]:
 
 
 def expectations(console: Console, revision: str | None) -> dict[str, dict[str, Any]]:
-    """E6 decision and installed-plan membership for the fixed lab attempts."""
+    """Policy-engine decision and installed-plan membership for the fixed lab attempts."""
     lab = console.cfg.lab()
     out: dict[str, dict[str, Any]] = {}
     if revision is None:
@@ -169,7 +169,7 @@ def expectations(console: Console, revision: str | None) -> dict[str, dict[str, 
         event_from_dict(
             {
                 "event_id": f"lab-{name}",
-                "origin": {"kind": "synthetic", "source": "sonda E8 (FIXTURE)"},
+                "origin": {"kind": "synthetic", "source": "sonda de la consola (FIXTURE)"},
                 "orig_h": "10.203.7.2",
                 "resp_h": lab.host_ip,
                 "resp_p": port,

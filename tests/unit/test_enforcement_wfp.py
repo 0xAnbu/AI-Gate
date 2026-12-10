@@ -1,4 +1,4 @@
-"""E7: motor WFP — plan, transacción y verificación con un doble del adaptador.
+"""Laboratorio de red: motor WFP — plan, transacción y verificación con un doble del adaptador.
 
 ``Fwpuclnt.dll`` se sustituye por un doble en memoria que reproduce lo único que el motor
 usa de verdad: mutaciones solo dentro de una transacción, estado por sublayer y un

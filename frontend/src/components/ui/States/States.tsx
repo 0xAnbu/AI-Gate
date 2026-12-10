@@ -51,7 +51,7 @@ export function ErrorState({ title, detail, code }: NoticeProps & { readonly cod
   );
 }
 
-/** Funcionalidad todavía no disponible en esta entrega (`callout warn`). */
+/** Funcionalidad todavía no disponible en esta versión (`callout warn`). */
 export function UnsupportedState({ title, detail }: NoticeProps) {
   return (
     <div className={cx(styles.callout, styles.warn)} role="status">

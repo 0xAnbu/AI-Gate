@@ -1,9 +1,7 @@
-import { useId, useState } from 'react';
-
 import { Callout } from '../../components/ui/Callout/Callout';
 import type { MonitorResult, SourceOut } from '../../api/traffic';
 import { Absent } from '../../components/ui/Absent/Absent';
-import { Icon } from '../../components/ui/Icon/Icon';
+import { Dropzone } from '../../components/ui/Dropzone/Dropzone';
 import { Select } from '../../components/ui/Form/Select';
 import { Toggle } from '../../components/ui/Form/Toggle';
 import { KeyValue } from '../../components/ui/KeyValue/KeyValue';
@@ -38,7 +36,7 @@ export interface SourcePanelProps {
   readonly onSelectRef: (ref: string) => void;
   readonly manifestAgent: boolean;
   readonly onManifestAgent: (value: boolean) => void;
-  /** Score estadístico E5 como evidencia complementaria (`use_model` del baseline). */
+  /** Score estadístico del modelo de clasificación como evidencia complementaria (`use_model` del baseline). */
   readonly useModel: boolean;
   readonly onUseModel: (value: boolean) => void;
   /** Intervalo observado de la fuente, ya formateado; `null` = sin timestamps. */
@@ -80,8 +78,6 @@ export function SourcePanel({
   uploading,
   uploadNotice,
 }: SourcePanelProps) {
-  const uploadId = `upload-${useId()}`;
-  const [over, setOver] = useState(false);
   const refOptions = [
     { value: 'head', label: 'HEAD guardado' },
     ...revisions.map((id) => ({ value: id, label: id })),
@@ -125,19 +121,19 @@ export function SourcePanel({
         />
       ) : null}
       {/*
-        Evidencia ML del modelo E5 (`use_model` del baseline, `state.use_model`). El baseline
+        Evidencia ML del modelo de clasificación (`use_model` del baseline, `state.use_model`). El baseline
         deshabilitaba el interruptor cuando no había bundle, consultando el directorio del
         servidor; aquí la disponibilidad la declara el propio motor en la respuesta de MONITOR
         (`ml.states` / `ml.reasons`), así que el control es real y el estado —incluido «absent»—
         se lee del cálculo, nunca se supone.
       */}
       <Toggle
-        label="Evidencia ML (modelo E5)"
+        label="Evidencia ML (modelo de clasificación)"
         checked={useModel}
         onChange={onUseModel}
         testId="use-model"
         tourId="source-use-model"
-        help="Score estadístico complementario: no acredita identidad ni bloquea (D-039). Si el bundle E5 no está instalado, el motor publica el estado «absent» y MONITOR sigue siendo determinista."
+        help="Score estadístico complementario: no acredita identidad ni bloquea (D-039). Si el bundle ML no está instalado, el motor publica el estado «absent» y MONITOR sigue siendo determinista."
       />
       <Select
         label="Revisión evaluada (MONITOR)"
@@ -148,56 +144,16 @@ export function SourcePanel({
         help="MONITOR usa revisiones guardadas; el borrador se evalúa en Reglas → Simulación."
       />
       {/*
-        Zona de arrastre del baseline (`aigate.css:504` y `.drop` del prototipo): borde
-        discontinuo, textura textil y acción explícita. El `input` real cubre la zona con opacidad
-        0 —sigue siendo el control, con su etiqueta y su foco de teclado— para que el fichero se
-        cargue por el mismo camino que antes (`POST /sources/upload`).
+        Zona de arrastre del baseline: la misma pieza que usa Reglas → Simulación, para que cargar
+        eventos sea un solo camino (`POST /sources/upload`) en toda la consola.
       */}
-      <div
-        className={styles.dropzone}
-        data-testid="upload-dropzone"
-        data-over={over ? 'true' : undefined}
-        data-uploading={uploading ? 'true' : undefined}
-        onDragOver={(event) => {
-          event.preventDefault();
-          if (!uploading) setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setOver(false);
-          const file = event.dataTransfer.files[0];
-          if (!uploading && file !== undefined) onUpload(file);
-        }}
-      >
-        <input
-          id={uploadId}
-          className={styles.dropzoneInput}
-          type="file"
-          accept=".json,.jsonl,.yaml,.yml"
-          disabled={uploading}
-          aria-labelledby={`${uploadId}-label`}
-          data-testid="upload-events"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file !== undefined) onUpload(file);
-          }}
-        />
-        <span className={styles.dropzoneBody}>
-          <span className={styles.dropzoneIcon} aria-hidden="true">
-            <Icon name="upload" size={18} />
-          </span>
-          <span className={styles.dropzoneText}>
-            <span className={styles.dropzoneTitle} id={`${uploadId}-label`}>
-              Cargar eventos E6 (JSON, JSONL o YAML, máx. 5 MiB)
-            </span>
-            <span className={styles.dropzoneHint}>Arrastra el fichero aquí o pulsa «Examinar»</span>
-          </span>
-        </span>
-        <span className={styles.dropzoneButton} aria-hidden="true">
-          Examinar
-        </span>
-      </div>
+      <Dropzone
+        testId="upload-dropzone"
+        inputTestId="upload-events"
+        title="Cargar eventos (JSON, JSONL o YAML, máx. 5 MiB)"
+        disabled={uploading}
+        onFile={onUpload}
+      />
       {uploadNotice === null ? null : (
         <Callout
           tone={

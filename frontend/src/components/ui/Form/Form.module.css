@@ -30,10 +30,46 @@
   color: var(--color-alert);
 }
 
+/* Campo inválido (`error=` del contrato): borde discontinuo y fondo marcado, además del mensaje.
+ * El trazo discontinuo es la señal que no depende del color. */
+.control[aria-invalid='true'],
+.multi[aria-invalid='true'],
+.selectTrigger[aria-invalid='true'] {
+  border-style: dashed;
+  border-color: var(--color-block-border);
+  background-color: var(--color-block-surface);
+}
+
 .error {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 5px 8px;
+  border-left: 3px solid var(--color-block-border);
+  border-radius: var(--radius-2xs);
+  background: var(--color-block-surface);
   color: var(--color-block);
   font-size: var(--font-size-xs-plus);
   line-height: var(--line-height-snug);
+}
+
+.errorMark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-heavy);
+  line-height: 1;
+}
+
+.errorWord {
+  font-weight: var(--font-weight-bold);
 }
 
 .hint {
@@ -72,21 +108,40 @@
   cursor: not-allowed;
 }
 
-.select {
-  position: relative;
-  padding-right: 32px;
-  cursor: pointer;
-  appearance: none;
-}
-
-.selectWrap {
+/* Selector simple (`st.selectbox`): disparador propio y desplegable con los tokens del sistema. */
+.selectRoot {
   position: relative;
   display: block;
+  min-width: 0;
+}
+
+.selectTrigger {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+  padding-right: 32px;
+}
+
+.selectTrigger:disabled {
+  cursor: not-allowed;
+}
+
+.selectTrigger[data-open='true'] {
+  border-color: var(--color-focus);
+  box-shadow: var(--shadow-focus-ring);
+}
+
+.selectValue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Caret del prototipo (`.selwrap::after`). */
-.selectWrap::after {
-  content: '';
+.selectCaret {
   position: absolute;
   top: 50%;
   right: 12px;
@@ -96,6 +151,10 @@
   border-bottom: 1.6px solid var(--color-ink-muted);
   transform: translateY(-70%) rotate(45deg);
   pointer-events: none;
+}
+
+.selectTrigger[data-open='true'] .selectCaret {
+  transform: translateY(-30%) rotate(225deg);
 }
 
 /* Multiselect: la caja del campo con las etiquetas en una sola fila desplazable. */
@@ -223,8 +282,14 @@
 }
 
 .option:hover,
+.optionActive,
 .option[aria-selected='true'] {
   background: #4a1a2a;
+}
+
+/* El resaltado del teclado necesita un filo: el color solo no basta para ver dónde está el foco. */
+.optionActive {
+  box-shadow: inset 0 0 0 1px var(--color-line-active);
 }
 
 /* Casilla del prototipo (`.ms-pop label::before`). */
@@ -247,9 +312,16 @@
   background: #a8c8f5;
 }
 
-/* Interruptor (`st.toggle`). */
+/* Interruptor (`st.toggle`).
+ *
+ * Cuatro estados, y cada uno se distingue por más de un canal, no solo por el color:
+ *  - `on`: pista rellena y pulsador a la derecha;
+ *  - `off`: pista vacía y pulsador a la izquierda;
+ *  - `on-locked` / `off-locked`: el mismo estado + candado visible, borde discontinuo y trazo
+ *    tramado en la pista, de modo que «no interactivo» se lee sin depender del matiz. */
 .toggle {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 9px;
   align-items: center;
   border: 0;
@@ -257,13 +329,40 @@
   color: var(--color-ink-note);
   font-size: var(--font-size-sm-plus);
   font-weight: var(--font-weight-semibold);
+  text-align: left;
   background: none;
   cursor: pointer;
 }
 
 .toggle:disabled {
-  opacity: var(--opacity-disabled);
   cursor: not-allowed;
+}
+
+.toggleLabel {
+  min-width: 0;
+}
+
+/* Candado + «no disponible»: señal de no interactivo independiente del color. */
+.toggleLock {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 1px 6px 1px 5px;
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
+}
+
+.toggleReason {
+  flex: 1 0 100%;
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-snug);
 }
 
 .track {
@@ -289,14 +388,47 @@
     background var(--transition-fast);
 }
 
-.toggle[aria-checked='true'] .track {
+.toggle[data-state='on'] .track,
+.toggle[data-state='on-locked'] .track {
   border-color: var(--color-line-active);
   background: var(--color-selection-surface);
 }
 
-.toggle[aria-checked='true'] .knob {
+.toggle[data-state='on'] .knob,
+.toggle[data-state='on-locked'] .knob {
   background: var(--color-primary-strong);
   transform: translateX(18px);
+}
+
+/* No interactivo: trama diagonal en la pista y borde discontinuo. La posición del pulsador y el
+ * relleno de la pista siguen diciendo si está encendido o apagado. */
+.toggle[data-state='on-locked'] .track,
+.toggle[data-state='off-locked'] .track {
+  border-style: dashed;
+  border-color: var(--color-line-strong);
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-line-strong) 0 1px,
+    transparent 1px 5px
+  );
+}
+
+.toggle[data-state='on-locked'] .track {
+  background-color: var(--color-selection-surface);
+}
+
+.toggle[data-state='on-locked'] .knob {
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+}
+
+.toggle[data-state='off-locked'] .knob {
+  background: var(--color-ink-subtle);
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+}
+
+.toggle[data-state='on-locked'],
+.toggle[data-state='off-locked'] {
+  color: var(--color-ink-subtle);
 }
 
 /* Intervalo de tiempo: dos pulgares sobre una pista. */
@@ -316,6 +448,20 @@
   border-radius: var(--radius-pill);
   background: var(--overlay-progress-track);
   background-color: var(--overlay-progress-track);
+}
+
+/* Tramo entre los dos tiradores: el intervalo que de verdad se está mirando. Se distingue de los
+ * extremos por color y por el filo, no solo por el matiz, y lleva sus dos topes redondeados para
+ * que se lea como una ventana y no como un relleno continuo. */
+.railFill {
+  position: absolute;
+  top: 50%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-strong);
+  box-shadow: 0 0 0 1px var(--color-line-active);
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 .thumb {

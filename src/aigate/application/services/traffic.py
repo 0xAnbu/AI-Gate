@@ -1,8 +1,9 @@
 """Carga de tráfico, MONITOR, agregación, filtros de dominio y replay.
 
-No reimplementa E5: las decisiones las produce :func:`aigate.policy.api.run_monitor`; aquí
-solo se elige la fuente, se guarda su identidad (huella + procedencia) y se preparan las
-vistas de lectura (facetas, filtros, reproducción temporal) sobre esas decisiones.
+No reimplementa el clasificador ML: las decisiones las produce
+:func:`aigate.policy.api.run_monitor`; aquí solo se elige la fuente, se guarda su identidad
+(huella + procedencia) y se preparan las vistas de lectura (facetas, filtros, reproducción
+temporal) sobre esas decisiones.
 """
 
 from __future__ import annotations
@@ -83,7 +84,7 @@ def _fingerprint(events: list[Event]) -> str:
 
 
 def model_path(cfg: ConsoleConfig, use_model: bool) -> Path | None:
-    """Only the fixed E5 bundle directory may be loaded (its trust contract applies)."""
+    """Only the fixed ML bundle directory may be loaded (its trust contract applies)."""
     return cfg.model_dir if use_model else None
 
 

@@ -1,4 +1,6 @@
-"""E8: casos de uso de la consola sobre E5/E6/E7.1, sin interfaz ni privilegios."""
+"""Consola web: casos de uso sobre el clasificador ML, el motor de políticas y el laboratorio
+de red, sin interfaz ni privilegios.
+"""
 
 from __future__ import annotations
 

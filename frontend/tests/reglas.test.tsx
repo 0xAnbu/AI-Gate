@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { pickOption } from './select';
 import { DRAFT, jsonResponse, renderApp, requestedPaths, stubApi } from './support';
 
 describe('vista Reglas · cabecera', () => {
@@ -41,7 +42,7 @@ describe('vista Reglas · cabecera', () => {
 describe('vista Reglas · pestañas en la URL', () => {
   it('abre la pestaña que nombra la URL', async () => {
     stubApi();
-    renderApp(['/reglas?tab=Simulación']);
+    renderApp(['/reglas?tab=simulacion']);
 
     expect(await screen.findByRole('tab', { name: 'Simulación' })).toHaveAttribute(
       'aria-selected',
@@ -62,7 +63,7 @@ describe('vista Reglas · pestañas en la URL', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('tab', { name: 'Historial' }));
-    expect(router.state.location.search).toBe('?tab=Historial');
+    expect(router.state.location.search).toBe('?tab=historial');
 
     await user.click(screen.getByRole('tab', { name: 'Borrador y reglas' }));
     expect(router.state.location.search).toBe('');
@@ -87,7 +88,7 @@ describe('vista Reglas · pestañas en la URL', () => {
     const first = await screen.findByRole('tab', { name: 'Borrador y reglas' });
     first.focus();
     await user.keyboard('{ArrowRight}');
-    expect(router.state.location.search).toBe('?tab=Simulaci%C3%B3n');
+    expect(router.state.location.search).toBe('?tab=simulacion');
   });
 });
 
@@ -293,7 +294,7 @@ describe('iconos y controles del baseline', () => {
 
   it('simulación, aplicación e historial conservan los iconos de sus acciones', async () => {
     stubApi();
-    renderApp(['/reglas?tab=Simulación']);
+    renderApp(['/reglas?tab=simulacion']);
     expect(
       (await screen.findByTestId('sim-run')).querySelector('[data-icon="science"]'),
     ).not.toBeNull();
@@ -301,7 +302,7 @@ describe('iconos y controles del baseline', () => {
 
   it('aplicación: previsualizar, revertir, retirar, consultar y verificar con sus iconos', async () => {
     stubApi();
-    renderApp(['/reglas?tab=Aplicación']);
+    renderApp(['/reglas?tab=aplicacion']);
 
     expect(
       (await screen.findByTestId('ap-preview')).querySelector('[data-icon="eye"]'),
@@ -314,7 +315,7 @@ describe('iconos y controles del baseline', () => {
 
   it('historial: restaurar como revisión nueva lleva el icono del baseline', async () => {
     stubApi();
-    renderApp(['/reglas?tab=Historial']);
+    renderApp(['/reglas?tab=historial']);
 
     expect(
       (await screen.findByTestId('rs-open')).querySelector('[data-icon="history"]'),
@@ -326,7 +327,7 @@ describe('pestaña Simulación', () => {
   it('ejecuta la simulación y publica impacto, plan y vigencia', async () => {
     const user = userEvent.setup();
     stubApi();
-    renderApp(['/reglas?tab=Simulación']);
+    renderApp(['/reglas?tab=simulacion']);
 
     expect(
       await screen.findByText(
@@ -347,11 +348,11 @@ describe('pestaña Simulación', () => {
   it('declara obsoleto el resultado cuando cambia la base elegida', async () => {
     const user = userEvent.setup();
     stubApi();
-    renderApp(['/reglas?tab=Simulación']);
+    renderApp(['/reglas?tab=simulacion']);
 
     await user.click(await screen.findByRole('button', { name: 'Simular borrador' }));
     await screen.findByTestId('sim-summary');
-    await user.selectOptions(screen.getByLabelText('Revisión base'), 'r0001');
+    await pickOption(user, screen.getByLabelText('Revisión base'), 'r0001');
 
     expect(
       await screen.findByText('Resultado OBSOLETO: cambió la revisión base. Vuelve a simular.'),
@@ -362,7 +363,7 @@ describe('pestaña Simulación', () => {
 describe('pestaña Aplicación', () => {
   it('no ofrece aplicar sin helper y dice por qué', async () => {
     stubApi();
-    renderApp(['/reglas?tab=Aplicación']);
+    renderApp(['/reglas?tab=aplicacion']);
 
     expect(
       await screen.findByText(/APPLY no disponible: consulta el estado del helper/),
@@ -397,7 +398,7 @@ describe('pestaña Aplicación', () => {
         },
       },
     });
-    renderApp(['/reglas?tab=Aplicación']);
+    renderApp(['/reglas?tab=aplicacion']);
 
     expect(await screen.findByText('Comprobaciones previas (G.1)')).toBeInTheDocument();
     expect(screen.getByText('sin ámbito fijado')).toBeInTheDocument();
@@ -408,11 +409,13 @@ describe('pestaña Aplicación', () => {
 describe('pestaña Historial', () => {
   it('lista las revisiones y su diferencia con el borrador', async () => {
     stubApi();
-    renderApp(['/reglas?tab=Historial']);
+    renderApp(['/reglas?tab=historial']);
 
     const table = await screen.findByRole('table', { name: 'Revisiones' });
     expect(within(table).getByText('r0002')).toBeInTheDocument();
-    expect(within(table).getByText('E9: bloqueo del endpoint de prueba')).toBeInTheDocument();
+    expect(
+      within(table).getByText('demo de extremo a extremo: bloqueo del endpoint de prueba'),
+    ).toBeInTheDocument();
     expect(within(table).getByText('d61cd88c652bd1a4')).toBeInTheDocument();
     expect(await screen.findByText('Sin diferencias')).toBeInTheDocument();
     expect(screen.getByText('Ninguna operación de red registrada.')).toBeInTheDocument();
@@ -443,9 +446,9 @@ describe('pestaña Historial', () => {
         },
       },
     });
-    renderApp(['/reglas?tab=Historial']);
+    renderApp(['/reglas?tab=historial']);
 
-    await user.selectOptions(await screen.findByLabelText('hasta'), 'r0002');
+    await pickOption(user, await screen.findByLabelText('hasta'), 'r0002');
     expect(await screen.findByText('blk-demo-blocked')).toBeInTheDocument();
     expect(requestedPaths().some((path) => path.includes('/revisions/diff'))).toBe(true);
   });
@@ -717,7 +720,12 @@ describe('borrador y revisiones (F16/F17)', () => {
     });
     renderApp(['/reglas']);
 
-    await user.click(await screen.findByRole('button', { name: 'Guardar revisión' }));
+    // El botón se habilita cuando la vista tiene el borrador y su diferencia con HEAD; además, un
+    // botón deshabilitado con motivo va envuelto en una burbuja, así que se vuelve a consultar.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Guardar revisión' })).toBeEnabled(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Guardar revisión' }));
     const dialog = await screen.findByRole('dialog', { name: 'Guardar revisión' });
     expect(within(dialog).getByText('r0002')).toBeInTheDocument();
     expect(within(dialog).getByText('+1 · −0 · ~0')).toBeInTheDocument();
@@ -749,7 +757,10 @@ describe('borrador y revisiones (F16/F17)', () => {
     });
     renderApp(['/reglas']);
 
-    await user.click(await screen.findByRole('button', { name: 'Guardar revisión' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Guardar revisión' })).toBeEnabled(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Guardar revisión' }));
     const dialog = await screen.findByRole('dialog', { name: 'Guardar revisión' });
     await user.type(within(dialog).getByLabelText('Mensaje de la revisión'), 'mensaje conservado');
     await user.click(within(dialog).getByRole('button', { name: 'Guardar revisión' }));
@@ -769,10 +780,10 @@ describe('borrador y revisiones (F16/F17)', () => {
     stubApi({
       '/api/v1/revisions/r0002/restore': { body: { revision: { id: 'r0003', parent: 'r0002' } } },
     });
-    renderApp(['/reglas?tab=Historial']);
+    renderApp(['/reglas?tab=historial']);
 
     await screen.findByRole('table', { name: 'Revisiones' });
-    await user.selectOptions(screen.getByLabelText('Comparar desde'), 'r0001');
+    await pickOption(user, screen.getByLabelText('Comparar desde'), 'r0001');
     await waitFor(() =>
       expect(requestedPaths().some((path) => path.includes('/revisions/diff?old=r0001'))).toBe(
         true,
@@ -876,7 +887,7 @@ describe('umbral ML y un solo diálogo (H-1, L-1)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Nueva regla' }));
     const dialog = await screen.findByRole('dialog', { name: 'Regla del borrador' });
-    await user.selectOptions(within(dialog).getByLabelText('Tipo (nivel de precedencia)'), 'ml');
+    await pickOption(user, within(dialog).getByLabelText('Tipo (nivel de precedencia)'), 'ml');
     fireEvent.change(within(dialog).getByTestId('ed-id'), { target: { value: 'ml-x' } });
     fireEvent.change(within(dialog).getByTestId('ed-reason'), { target: { value: 'umbral' } });
     fireEvent.change(within(dialog).getByTestId('ed-ml'), { target: { value: '0.7' } });
@@ -887,7 +898,7 @@ describe('umbral ML y un solo diálogo (H-1, L-1)', () => {
     expect(mutations()[0]?.body).toMatchObject({ kind: 'ml', match: { ml_score_min: 0.7 } });
 
     // Y se precarga al editar una regla existente que lo tiene escalar.
-    await user.selectOptions(screen.getByTestId('r-selected'), 'ml-existente');
+    await pickOption(user, screen.getByTestId('r-selected'), 'ml-existente');
     await user.click(screen.getByRole('button', { name: 'Editar' }));
     const editor = await screen.findByTestId('rule-editor');
     const threshold = within(editor).getByTestId('ed-ml');

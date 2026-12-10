@@ -21,7 +21,7 @@
 | Demo pública desde captura real | `LAB_DEMO`: 1 sesión, 4 flujos, 11 features, ML `ok` con el bundle instalado, idempotente |
 | Instalación y arranque (E9.1) | `E9.1_DONE` en clon limpio sobre host con dependencias de sistema; consola 200 en loopback |
 | cgroups v2 | `CGROUPS_DONE`: CG01–CG05, CG09, CG10 en kernel real; CG06–CG08, CG11, CG12, CG14 en árbol falso/consola; CG13 = recorrido E8 20/20 |
-| Regresión del enforcement | `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough` → `PASS 20/20`, helper `e4bb55d55e63d4c1` |
+| Regresión del enforcement | `unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough` → `PASS 20/20`, helper `e4bb55d55e63d4c1` |
 | Corpus privado | Íntegro: `sanitize_dataset.py verify` → 98 manifiestos, 0 fallos |
 | **Cliente de IA real (bloque F)** | **No validado**: el laboratorio userns no tiene egreso (D-051), no hay `sudo` sin contraseña y hacen falta credenciales de proveedor. Requiere decisión de alcance |
 | `E9_DONE` completo | **No declarado**: depende del punto anterior (`docs/VALIDATION.md` §6) |
@@ -40,8 +40,8 @@ conserva en las secciones siguientes y en `docs/PROJECT_STATUS.md`.
 |---|---|---|
 | A — Base y correctivos | Base E8 resuelta (`4f54606`, CI verde) y contrastada con el helper instalado (`HELPER_VERSION` = `e4bb55d55e63d4c1` en ambos). A.2 comprobado sin cambios: `verification.is_current` ya distingue evidencia vigente de histórica (`rules.py`, badge «histórica: el estado cambió o no se ha consultado») | `docs/HANDOFF.md`, `docs/VALIDATION.md` |
 | B — cgroups v2 (obligatorio) | Contrato `schema_version: 1`, detección, lanzamiento en scope transitorio de systemd de usuario y observación actual por `/proc`; CLI y panel en la consola | `src/aigate/execution/`, `scripts/…` no, CLI `python -m aigate.execution`, `tests/unit/test_execution_identity.py`, `tests/unit/test_dashboard_execution.py`, `docs/PROCESS_IDENTITY.md` |
-| C — Corpus y errores | Integridad verificada (98/0) y análisis FP/FN por condición con denominadores | `scripts/e9_model_errors.py`, `docs/evidence/e9/model-errors.json`, `docs/VALIDATION.md` §5 |
-| D — Demo pública | Captura real en namespace de usuario (veth + servidores propios) → Zeek → manifiesto v2 + inventario → 11 features → ML opcional → eventos E6 → consola; `clean` solo de lo propio | `scripts/e9_demo.py`, `tests/integration/test_e9_demo.py`, `docs/DEMO.md` |
+| C — Corpus y errores | Integridad verificada (98/0) y análisis FP/FN por condición con denominadores | `scripts/model_error_report.py`, `docs/evidence/e9/model-errors.json`, `docs/VALIDATION.md` §5 |
+| D — Demo pública | Captura real en namespace de usuario (veth + servidores propios) → Zeek → manifiesto v2 + inventario → 11 features → ML opcional → eventos E6 → consola; `clean` solo de lo propio | `scripts/demo_walkthrough.py`, `tests/integration/test_demo_walkthrough.py`, `docs/DEMO.md` |
 | E — Integración web | Demo visible con chip `LAB_DEMO · LABORATORIO`, panel «Contexto de ejecución» con chip de estado; navegador real (Chromium/CDP) y regresión del recorrido E8 20/20 | `src/aigate/dashboard/{services,traffic}.py`, `docs/evidence/e9/*.webp` |
 | G — E9.1 | `bash linux-launcher.sh` (`make up`): dependencias, `.venv`, almacenes, demo y consola en loopback como usuario ordinario; idempotente | `linux-launcher.sh`, `Makefile`, `README.md` |
 | H — Evidencias | Sanitizadas, sin PCAP privados, credenciales ni líneas de comandos sensibles | `docs/evidence/e9/` |
@@ -109,7 +109,7 @@ una vez ya ejecutado; esa comprobación no hace seguro invocar un script no conf
 src/aigate/dashboard/{__init__,__main__,app,traffic,rules,services,operations,verification,theme,state}.py
 src/aigate/dashboard/{aigate.css,assets.json,static/{cloth,rose,metric-cloth}.webp}
 Makefile (dashboard, dashboard-comp|at, dashboard-lab)  pyproject.toml (package-data)
-scripts/e8_userns_lab.py  scripts/extract_abrigo_assets.py  fixtures/policy/events-lab-e7.json
+scripts/userns_lab.py  scripts/extract_abrigo_assets.py  fixtures/policy/events-lab-e7.json
 src/aigate/policy/store.py (C02)  src/aigate/policy/__main__.py (--expect-version)
 src/aigate/enforcement/demo.py (counters/start_servers públicos; el helper instalado no cambia)
 tests/unit/test_dashboard_{operations,services,ui,userns}.py  tests/unit/test_policy_store.py
@@ -125,11 +125,11 @@ cambios en E8).
 | Comando | Procedencia | Resultado |
 |---|---|---|
 | `make check` en `aebd615` | base | 308 passed |
-| `unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py --out /tmp/e8-e71-userns.json` + `e7_demo.py extract` | kernel real, sin sudo | 19/19, escenarios conformes, `helper_version` `e4bb55d55e63d4c1` |
+| `unshare -rnm --fork .venv/bin/python scripts/lab_userns.py --out /tmp/e8-e71-userns.json` + `lab_demo.py extract` | kernel real, sin sudo | 19/19, escenarios conformes, `helper_version` `e4bb55d55e63d4c1` |
 | `pytest -q tests/unit/test_policy_*.py` | unitarias | 54 passed |
 | `pytest -q tests/unit/test_dashboard_*.py` | unitarias, AppTest, userns | 25 passed |
 | `make check` | todo | Ruff y formato correctos, **334 passed** |
-| `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out /tmp/e8-userns-walkthrough.json` | kernel real, sin sudo | **E8 recorrido: PASS (20/20)** |
+| `unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough --out /tmp/e8-userns-walkthrough.json` | kernel real, sin sudo | **E8 recorrido: PASS (20/20)** |
 | `scripts/extract_abrigo_assets.py AIGate-Abrigo-v3.html --check` | HTML del usuario | `ASSETS_OK` |
 | Chromium contra `make dashboard-lab` (puente 127.0.0.1:8599) | navegador real, kernel real en userns | H.1 completo: línea base → reglas → simulación → guardar → previsualizar → aplicar → excepción y bloqueo verificados + control externo → rollback → recuperación; capturas `docs/evidence/e8/01`–`16` |
 | `make dashboard` (sin helper) + sondas `curl` | usuario `kali`, loopback | `docs/evidence/e8/web-security.txt`: 101 mismo origen; 403 Host/Origin ajenos; API de agentes 403; `make dashboard --address 0.0.0.0` rechazado |
@@ -205,13 +205,13 @@ Medido en Chromium: tinta del número 328–371 dentro de su caja 328–372; sin
 | Comando | Procedencia | Resultado |
 |---|---|---|
 | `.venv/bin/python -m pytest -q` (`make check`) | unitario/integración | Ruff y formato correctos; suite completa en verde (incluye 16 pruebas nuevas de identidad/ejecución y 5 de integración de la demo) |
-| `python scripts/e9_demo.py prepare` (×2) y `clean` | captura real de laboratorio | `{"ok": true, "events": 4, "sessions": 1, "flows": 4, "features": true, "ml": "ok"}`; segunda ejecución reutiliza sin recapturar |
+| `python scripts/demo_walkthrough.py prepare` (×2) y `clean` | captura real de laboratorio | `{"ok": true, "events": 4, "sessions": 1, "flows": 4, "features": true, "ml": "ok"}`; segunda ejecución reutiliza sin recapturar |
 | `unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh` | kernel real, sin sudo | dos scopes `VERIFIED` en el mismo namespace con miembros disjuntos, proceso ajeno excluido, `NOT_RUNNING` al terminar |
-| `unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out /tmp/e9-e8-userns.json` | kernel real + nft real | `PASS 20/20`; `helper_version` `e4bb55d55e63d4c1` |
+| `unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough --out /tmp/e9-e8-userns.json` | kernel real + nft real | `PASS 20/20`; `helper_version` `e4bb55d55e63d4c1` |
 | `.venv/bin/python scripts/sanitize_dataset.py verify` | corpus privado (agregado) | 98 manifiestos v2, 0 fallos |
 | `bash linux-launcher.sh` en `git clone` local sin `.venv`/`var/` | checkout limpio | consola `200` en `127.0.0.1:8501`; segunda pasada idempotente (1 solo proceso `aigate.api`) |
 | Chromium headless vía CDP contra la consola arrancada | navegador real | vista Tráfico, chip `CONTEXTO VERIFIED`, bloque de contexto abierto; capturas `docs/evidence/e9/{traffic,execution-context}.webp` |
-| `.venv/bin/python scripts/e9_model_errors.py` | artefacto E5 | tabla por condición con denominadores (`docs/VALIDATION.md` §5) |
+| `.venv/bin/python scripts/model_error_report.py` | artefacto E5 | tabla por condición con denominadores (`docs/VALIDATION.md` §5) |
 
 Fallos corregidos en el ciclo (detalle en `docs/VALIDATION.md` §4): expansión de variables de
 `systemd-run` que corrompía el argv (`--expand-environment=no` obligatorio), UID real frente a
@@ -254,7 +254,7 @@ coincide byte a byte; las tres capturas del host están vacías con código de s
 **Intento del 2026-12-07 (12:28Z)**: no válido, sin efectos. `kali` (uid 1001, propietario del
 checkout, ejecuta la consola) **no tiene sudo**; `gh0st.byt3` (uid 1000, grupo sudo) **no puede leer
 `/home/kali`**. El procedimiento anterior suponía que quien invoca sudo es también el usuario de la
-consola: el instalador rechazó `gh0st.byt3` (nombre con punto), `e7_lab.sh` buscó `/run/user/1000`,
+consola: el instalador rechazó `gh0st.byt3` (nombre con punto), `lab_setup.sh` buscó `/run/user/1000`,
 los `tee` de `gh0st.byt3` no podían escribir en `/tmp/e8-priv` (0700 de `kali`) y, en zsh sin
 `pipefail`, los `| tee` imprimieron `EXIT=0` sobre fallos. Comprobado después como `kali`: no existen
 `/etc/aigate`, `/usr/local/libexec/aigate-enforcer`, `/etc/sudoers.d/aigate-enforcer`,
@@ -265,7 +265,7 @@ aquel intento es la de una entrada vacía: no prueba nada sobre el ruleset del h
 `/etc/aigate`, helper, estado, namespace ni veth). K0 correcto (`BASE_OK`, `dirty=0`,
 `RUNTIME_DIR_OK`, head `7e95d0f`). K2 se ejecutó **antes** de A1 (helper ausente: esperado). A1 se
 ejecutó desde una **shell de root**: sin `SUDO_UID`, los scripts exigían «sudo desde un usuario
-ordinario» y no hicieron nada. `COLLISION_RUNDIR` era real: `e7_demo.py preflight` creaba
+ordinario» y no hicieron nada. `COLLISION_RUNDIR` era real: `lab_demo.py preflight` creaba
 `/run/user/1001/aigate-e7/preflight-store` (defecto: corregido; ahora usa un temporal y el resto se
 retiró). En A3, `FOREIGN_OK` comparó dos ficheros vacíos de comandos fallidos: el bloque nuevo solo
 compara capturas con `EXIT=0` (y la de la tabla testigo no vacía). Dato real: `nft -s list ruleset`
@@ -319,7 +319,7 @@ sudo git -C "$R" log -1 --format='HEAD=%H %s'
 sudo git -C "$R" status --porcelain --untracked-files=all
 cap_host host-before
 sudo "$R/scripts/enforcer_install.sh" install --user kali > "$A/install.log" 2>&1; echo "install EXIT=$?"; cat "$A/install.log"
-sudo "$R/scripts/e7_lab.sh" up --user kali > "$A/lab-up.log" 2>&1; echo "lab-up EXIT=$?"; cat "$A/lab-up.log"
+sudo "$R/scripts/lab_setup.sh" up --user kali > "$A/lab-up.log" 2>&1; echo "lab-up EXIT=$?"; cat "$A/lab-up.log"
 cap_foreign foreign-before
 sudo "$R/scripts/enforcer_install.sh" check > "$A/check.log" 2>&1; echo "check EXIT=$?"; cat "$A/check.log"
 # Criterio: ningún COLLISION_*, SHA revisado, estado Git vacío y capturas/comandos con EXIT=0;
@@ -329,9 +329,9 @@ sudo "$R/scripts/enforcer_install.sh" check > "$A/check.log" 2>&1; echo "check E
 
 # === K2 (kali, SIN sudo; SudoTransport + helper root) — solo después de A1 ======
 cd /home/kali/Development/Firewall/AI-Gate; U=/tmp/e8-priv
-.venv/bin/python scripts/e7_demo.py preflight > "$U/preflight.log" 2>&1; echo "preflight EXIT=$?"; tail -3 "$U/preflight.log"
-.venv/bin/python scripts/e7_demo.py run --out "$U/e7-privileged.json" > "$U/run.log" 2>&1; echo "run EXIT=$?"; tail -25 "$U/run.log"
-.venv/bin/python scripts/e7_demo.py extract "$U/e7-privileged.json" > "$U/extract.json"; echo "extract EXIT=$?"
+.venv/bin/python scripts/lab_demo.py preflight > "$U/preflight.log" 2>&1; echo "preflight EXIT=$?"; tail -3 "$U/preflight.log"
+.venv/bin/python scripts/lab_demo.py run --out "$U/e7-privileged.json" > "$U/run.log" 2>&1; echo "run EXIT=$?"; tail -25 "$U/run.log"
+.venv/bin/python scripts/lab_demo.py extract "$U/e7-privileged.json" > "$U/extract.json"; echo "extract EXIT=$?"
 # E8 en el navegador, con almacén y registro propios del ensayo:
 AIGATE_POLICY_STORE="$U/policy" AIGATE_CONSOLE_DIR="$U/console" make dashboard
 #   http://127.0.0.1:8501 → docs/DASHBOARD.md §10, pasos 2–9; Ctrl-C al terminar.
@@ -346,10 +346,10 @@ cap_foreign foreign-after; cap_host host-after
 } > "$A/after.txt"; cat "$A/after.txt"
 sudo cat /etc/aigate/enforcer.version > "$A/enforcer.version"; echo "version EXIT=$?"; cat "$A/enforcer.version"
 sudo cat /var/lib/aigate-enforcer/lab-agent.json > "$A/helper-state.json"; echo "state EXIT=$?"
-sudo "$R/scripts/e7_lab.sh" status --user kali > "$A/lab-status.txt" 2>&1; echo "status EXIT=$?"
+sudo "$R/scripts/lab_setup.sh" status --user kali > "$A/lab-status.txt" 2>&1; echo "status EXIT=$?"
 # Si after.txt dice OWN_TABLE_PRESENT: antes de bajar el laboratorio, kali retira el filtro desde la
 # consola (Reglas → Aplicación → «Retirar filtro AIGate») y se repite el bloque de after.txt.
-sudo "$R/scripts/e7_lab.sh" down --user kali > "$A/lab-down.log" 2>&1; echo "lab-down EXIT=$?"; cat "$A/lab-down.log"
+sudo "$R/scripts/lab_setup.sh" down --user kali > "$A/lab-down.log" 2>&1; echo "lab-down EXIT=$?"; cat "$A/lab-down.log"
 cap_host host-final
 {
   ip netns list | awk '{print $1}' | grep -qx aigate-e7 && echo NETNS_STILL_PRESENT || echo NETNS_GONE
@@ -388,7 +388,7 @@ Instalación y arranque (E9.1):
 
 Demo y datos:
 
-- `python scripts/e9_demo.py prepare|clean`: escribe solo `var/demo/` y la copia de eventos en
+- `python scripts/demo_walkthrough.py prepare|clean`: escribe solo `var/demo/` y la copia de eventos en
   `var/console/uploads`; procedencia `LAB_DEMO`; `ml` opcional. `docs/DEMO.md` es el runbook.
 - El corpus privado (`data/raw`, `data/processed`, `data/manifests`, `models/`) sigue sin
   versionarse; `sanitize_dataset.py verify` es la comprobación de integridad.
@@ -441,7 +441,7 @@ autorización para distribuir recursos gráficos.
 | E9-C04 | Resuelto | Evidencias históricas (C01, E7.1 19/19) etiquetadas como tales; nada histórico se presenta como bloqueo actual |
 | E9-C05 | Parcial | Demo y consola acreditan el mecanismo con tráfico real de laboratorio; el cliente LLM real sigue pendiente (decisión de egreso) |
 | E9-C06 | Resuelto | `sanitize_dataset.py verify` → 98/0; nada se reprocesó ni se renombró |
-| E9-C07 | Resuelto | `scripts/e9_demo.py` desde PCAP real, PCAPNG demostrado con `editcap` y reproceso |
+| E9-C07 | Resuelto | `scripts/demo_walkthrough.py` desde PCAP real, PCAPNG demostrado con `editcap` y reproceso |
 | E9-C08 | Registrado | D-059: derechos de las texturas no confirmados; se mantiene local y se documenta como bloqueo de publicación para E10 |
 | E9-C09 | Resuelto | P-26–P-40 resueltas (D-047–D-060), P-30 sustituida, P-41 fuera de E9; D-061–D-066 solo para lo aprobado en el prompt de E9 |
 
@@ -485,8 +485,8 @@ cd /home/kali/Development/Firewall/AI-Gate
 git status --short --branch && git log --oneline -3
 make check
 bash linux-launcher.sh          # consola 200 en http://127.0.0.1:8501 (Ctrl-C al terminar)
-python scripts/e9_demo.py prepare && python scripts/e9_demo.py clean
-unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out /tmp/e9-e8.json | tail -3
+python scripts/demo_walkthrough.py prepare && python scripts/demo_walkthrough.py clean
+unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough --out /tmp/e9-e8.json | tail -3
 unshare -rnm --fork bash docs/evidence/e9/cgroups-identity.sh
 python -m aigate.execution verify --record var/console/execution.json   # 0 acreditado, 1 no, 3 sin soporte
 .venv/bin/python scripts/sanitize_dataset.py verify
@@ -509,7 +509,7 @@ git status --short --branch
 make check
 ip netns list                        # vacío salvo aigate-e7 durante el ensayo
 sysctl net.ipv4.ip_forward           # 0 (E7/E8 no lo cambian)
-pgrep -fa 'e8_userns_lab|aigate.api'   # laboratorio userns: kill <pid de "serve"> lo limpia todo
+pgrep -fa 'userns_lab|aigate.api'   # laboratorio userns: kill <pid de "serve"> lo limpia todo
 ```
 
 ## Reglas para no romper el estado
@@ -517,7 +517,7 @@ pgrep -fa 'e8_userns_lab|aigate.api'   # laboratorio userns: kill <pid de "serve
 - No leer ni copiar ficheros de credenciales; no publicar PCAP, logs, artefactos, `var/policy/` ni
   `var/console/`.
 - No editar `/etc/aigate/*`, `/var/lib/aigate-enforcer` ni la copia instalada a mano: reinstalar.
-- No ampliar la regla sudoers ni dar argumentos al helper; no exponer `scripts/e7_lab.sh` a la web.
+- No ampliar la regla sudoers ni dar argumentos al helper; no exponer `scripts/lab_setup.sh` a la web.
 - No usar `AIGATE_ENFORCER_TRANSPORT=userns-lab` fuera del laboratorio en namespace de usuario (la
   consola lo rechaza).
 - No borrar `inet aigate_policy` a mano sin comprobar su comentario `aigate-enforcer agent=…`.

@@ -15,7 +15,7 @@ function fileOf(name: string, bytes: number): File {
 }
 
 describe('límites de la carga', () => {
-  it('acepta los formatos de eventos E6 por debajo del límite', () => {
+  it('acepta los formatos de eventos del contrato por debajo del límite', () => {
     for (const name of ['eventos.json', 'eventos.jsonl', 'eventos.yaml', 'eventos.yml']) {
       expect(checkUploadFile(fileOf(name, 1024))).toBeNull();
     }

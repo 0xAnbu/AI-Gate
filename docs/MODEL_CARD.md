@@ -1,7 +1,7 @@
-# MODEL CARD — AIGate · clasificador de flujos (Entrega 5)
+# MODEL CARD — AIGate · clasificador de flujos
 
-> Todas las cifras proceden de `models/flow-classifier/evaluation.json` (privado, ignorado por Git),
-> generado el 2026-12-05 por `make train` sobre el artefacto E4 con huella
+> Todas las cifras proceden de `models/flow-classifier/evaluation.json` (versionado en el
+> repositorio junto al modelo), generado el 2026-12-05 por `make train` sobre el artefacto de features con huella
 > `037c8daab91979df6633e1a08d7116414b8b63704d2ad2e75de81f9c4b141db1`. Un segundo entrenamiento con la
 > misma asignación dio el mismo `model.joblib` byte a byte y el mismo `evaluation.json` (salvo el
 > campo `assignment.source`).
@@ -19,14 +19,14 @@
 | Asignación | `ca26e21aa3eabe69436da9588daa9f437e048158ffdf2870179b6050ed510f0d` (`splits.tsv` en el bundle) |
 | Protocolo | v1, semilla `20261205` (`aigate.models.evaluation.Protocol`) |
 | Entorno | Python 3.14.8, scikit-learn 1.9.1, NumPy 2.5.4, pandas 3.1.1, SciPy 1.18.1, joblib 1.6.0 |
-| Código | Base `aeac639` + cambios E5 sin commitear (`src_modified: true` en `metadata.json`) |
+| Código | Base `aeac639` + cambios del clasificador ML sin commitear (`src_modified: true` en `metadata.json`) |
 
 ## 2. Uso previsto y no previsto
 
 **Previsto:** puntuar, tras su cierre, un flujo de `conn.log` capturado en el perímetro del
 laboratorio (`veth-h-s01`, `10.203.1.2/32`), con sus ventanas de 60 s, para estimar si **se parece**
 a los flujos de las sesiones de agente de este experimento. Sirve como señal estadística
-«agent-like» con umbral explícito para monitorización, alerta o revisión en E6.
+«agent-like» con umbral explícito para monitorización, alerta o revisión en el motor de políticas.
 
 **No previsto:** decidir sobre una conexión en curso o antes de que exista, identificar el proceso,
 el proveedor o el autor de un flujo, garantizar exclusividad de «mi agente», ni justificar por sí
@@ -54,7 +54,7 @@ solo un bloqueo. El modelo no tiene efectos de red.
    `strategy="prior"`), regresión logística (`log1p → StandardScaler → LogisticRegression`) y random
    forest; cada uno con pesos uniformes y por sesión (6 combinaciones). Cada transformador y estimador
    se ajusta solo con el train de su fold; los pesos se pasan al escalado y al estimador; no hay
-   `class_weight`. `log1p` responde a las colas medidas en E4 (`packets_per_second` hasta ≈90.909),
+   `class_weight`. `log1p` responde a las colas medidas en el artefacto de features (`packets_per_second` hasta ≈90.909),
    no a resultados del modelo. Hiperparámetros fijados a priori, sin búsqueda (§4.1).
 3. **Umbral:** rejilla 0,05…0,95; máximo F1 con igual contribución por sesión sobre scores fuera de
    fold de desarrollo; desempate: menor FPR ponderada, más cercano a 0,5, menor umbral.
@@ -241,8 +241,8 @@ protocolo, tipo ICMP y direcciones; la dirección por sí sola no decide:
 | B | `icmp`, `id.orig_p = 3`, `id.resp_p = 3`, IPv4 host → namespace, `inbound` | 7 |
 
 **Tipo ICMP del grupo A (D-040):** son **solicitudes de router (ICMPv6 tipo 133)**, no anuncios
-(134) como decía E4. Zeek pone en `id.orig_p` el tipo del originador y en `id.resp_p` el tipo
-contraparte; E4 leyó el 134 de `id.resp_p`. `tcpdump -r` de la sesión N-01 muestra
+(134) como decía la extracción de features. Zeek pone en `id.orig_p` el tipo del originador y en `id.resp_p` el tipo
+contraparte; la extracción de features leyó el 134 de `id.resp_p`. `tcpdump -r` de la sesión N-01 muestra
 `ICMP6, router solicitation` hacia `ff02::2`. B es «destino inalcanzable, puerto UDP 53». El error
 era solo de documentación: ninguna feature, etiqueta ni regla de procedencia usa el tipo ICMP, así
 que recuentos, artefacto y modelo no cambian.
@@ -281,7 +281,7 @@ Sobre las mismas filas las variaciones de F1 son ≤ 0,002 y las de FPR ≤ 0,02
 una sola partición permite distinguir. La subida de FPR ponderada de «todo» (0,212) a «sin A» (0,247)
 viene casi entera de las filas evaluadas: el mismo modelo «todo» medido sin esas filas ya da 0,243,
 porque los flujos A (entre ellos la sesión N-01 completa) se clasificaban bien. Retirar filas **no**
-recalcula las ventanas E4: esto mide incluir esos flujos como ejemplos, no quitar el tráfico antes de
+recalcula las ventanas del artefacto de features: esto mide incluir esos flujos como ejemplos, no quitar el tráfico antes de
 agregar. **Decisión (D-038):** D-036 se mantiene sin regla de filtrado; el modelo canónico se
 entrena con todos los flujos.
 
@@ -383,7 +383,7 @@ La zona 0,5–0,8 acierta la mitad de las veces. Las fracciones heredan la preva
 Conclusión: discrimina bien dentro de lo medido, pero no sirve como mecanismo autónomo de decisión
 (D-039).
 
-## 13. Recomendación para E6
+## 13. Recomendación para el motor de políticas
 
 **Afirmación que sostiene la evidencia:** en este laboratorio, sobre flujos completados de las tres
 tareas medidas, el score separa bien las sesiones de agente de los controles (ROC-AUC de test 0,963),
@@ -396,9 +396,9 @@ proveedor no visto.
   UI como estimación. Nunca `BLOCK`, y nunca `ALLOW` frente a una regla determinista.
 - No presentar el score como «es mi agente» ni como probabilidad.
 - Tratar `ModelNotFoundError` e `IncompatibleModelError` como «sin clasificación ML»: la política
-  continúa sin la regla ML y lo registra; nunca reentrenar desde E6.
+  continúa sin la regla ML y lo registra; nunca reentrenar desde el motor de políticas.
 
-**Contrato para E6:**
+**Contrato para el motor de políticas:**
 
 ```python
 from aigate.models.inference import (
@@ -416,7 +416,7 @@ result = predict(bundle, frame)  # frame: DataFrame con MODEL_FEATURES, en ese o
 ```
 
 CLI: `python -m aigate.models.inference --input flows.tsv` (exit 2 = modelo ausente,
-3 = incompatible, 4 = entrada inválida) y `--describe`. E6 no necesita etiquetas ni el artefacto E4.
+3 = incompatible, 4 = entrada inválida) y `--describe`. El motor de políticas no necesita etiquetas ni el artefacto de features.
 
 ## 14. Reproducción
 

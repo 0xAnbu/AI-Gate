@@ -1,4 +1,5 @@
-"""Traducción tipada de un plan E6 a una transacción nftables y verificación del resultado.
+"""Traducción tipada de un plan del motor de políticas a una transacción nftables y
+verificación del resultado.
 
 Solo biblioteca estándar: este módulo se instala también en el lado privilegiado
 (``/usr/local/lib/aigate-enforcer``) y no puede depender del entorno del usuario.

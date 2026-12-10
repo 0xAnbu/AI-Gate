@@ -30,7 +30,7 @@ import {
   type RecomputeCause,
   type Simulation,
 } from '../../api/simulation';
-import { RULES_TABS, paramForTab, tabFromParam } from '../../app/navigation';
+import { RULES_TABS, paramForTab, tabFromParam, tabLabel } from '../../app/navigation';
 import { Button } from '../../components/ui/Button/Button';
 import { Callout } from '../../components/ui/Callout/Callout';
 import { Chip } from '../../components/ui/Chip/Chip';
@@ -52,6 +52,7 @@ import {
   useValidation,
 } from '../../hooks/useRules';
 import { useVerificationEvidence } from '../../hooks/useVerification';
+import { useSourceUpload } from '../../hooks/useSourceUpload';
 import { useMonitor, useSources } from '../../hooks/useTraffic';
 import { TOUR_ACTION_EVENT, type TourActionDetail } from '../../features/tours/targets';
 import { diffSummary, enabledCounts, shortDigest } from '../../presentation/rules';
@@ -110,6 +111,7 @@ export function ReglasPage() {
   const draft = draftQuery.data ?? null;
   const revisions = revisionsQuery.data ?? [];
   const revisionIds = revisions.map((revision) => revision.id);
+  const sourceIds = (sources.data ?? []).map((item) => item.id);
 
   const diffDraft = useDiff('head', 'draft');
   const validation = useValidation(draft?.rules, draft?.version ?? 0);
@@ -148,6 +150,8 @@ export function ReglasPage() {
   const [simulation, setSimulation] = useState<Simulation | null>(null);
   const [simCause, setSimCause] = useState<RecomputeCause | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
+  // Cargar eventos es un estado de la vista de simulación: la fuente creada pasa a ser la elegida.
+  const upload = useSourceUpload(sourceIds, (created) => setSimSourceId(created.id));
   const [applyTarget, setApplyTarget] = useState('');
   // Cadena de aplicación: la confirmación preparada en el servidor y el reconocimiento explícito.
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -361,7 +365,7 @@ export function ReglasPage() {
         <LoadingState label="Consultando el esquema de reglas…" />
       );
     }
-    if (tab === 'Borrador y reglas') {
+    if (tab === 'borrador') {
       return (
         <DraftTab
           draft={draft}
@@ -398,13 +402,18 @@ export function ReglasPage() {
         />
       );
     }
-    if (tab === 'Simulación') {
+    if (tab === 'simulacion') {
       return (
         <SimulationTab
           sources={sources.data ?? []}
           sourceId={source?.id ?? ''}
           onSelectSource={setSimSourceId}
           bases={['head', 'empty', ...revisionIds]}
+          revisions={revisions}
+          head={draft.head}
+          onUpload={upload.upload}
+          uploading={upload.uploading}
+          uploadNotice={upload.notice}
           base={simBase}
           onSelectBase={setSimBase}
           correlation={correlation}
@@ -421,7 +430,7 @@ export function ReglasPage() {
         />
       );
     }
-    if (tab === 'Aplicación') {
+    if (tab === 'aplicacion') {
       return (
         <div className={styles.gridHistory}>
           <div className={styles.column}>
@@ -610,7 +619,7 @@ export function ReglasPage() {
         label="Secciones de Reglas"
         tourId="rules-tabs"
       />
-      <div role="tabpanel" aria-label={tab}>
+      <div role="tabpanel" aria-label={tabLabel(tab)}>
         {body()}
       </div>
       <PageFooter

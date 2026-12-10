@@ -69,6 +69,11 @@ STATUSES = {"EQUIVALENT", "PARTIAL", "LOST"}
 #: Rutas de sustituto que no son módulos de prueba pero sí evidencia ejecutable.
 SUBSTITUTE_ROOTS = ("tests/", "frontend/tests/", "frontend/src/", "frontend/e2e/")
 
+#: Módulos renombrados después del baseline: ruta declarada en el mapa histórico → ruta actual.
+RENAMED = {
+    "tests/integration/test_e9_demo.py": "tests/integration/test_demo_walkthrough.py",
+}
+
 
 def _section_lines() -> list[str]:
     lines = DOCUMENT.read_text(encoding="utf-8").splitlines()
@@ -128,7 +133,8 @@ def test_declared_substitutes_exist(row: dict[str, str]) -> None:
     assert paths != [], f"{row['module']} no declara ningún sustituto"
     for relative in paths:
         assert relative.startswith(SUBSTITUTE_ROOTS), f"sustituto fuera de las raíces: {relative}"
-        assert (ROOT / relative).exists(), f"el sustituto declarado no existe: {relative}"
+        current = RENAMED.get(relative, relative)
+        assert (ROOT / current).exists(), f"el sustituto declarado no existe: {relative}"
 
 
 @pytest.mark.parametrize("row", _rows(), ids=lambda row: row["module"])

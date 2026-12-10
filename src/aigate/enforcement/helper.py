@@ -1,4 +1,5 @@
-"""Lado privilegiado de E7: aplica planes tipados en el ámbito autorizado del agente.
+"""Lado privilegiado del laboratorio de red: aplica planes tipados en el ámbito autorizado
+del agente.
 
 Dos despliegues del mismo núcleo, con el mismo contrato de petición y respuesta:
 
@@ -15,11 +16,12 @@ Solo usa la biblioteca estándar. Superficie aceptada (nada más):
   en Linux; ``enforcer.json`` del directorio de estado en Windows). El ámbito, la interfaz
   del perímetro, la identidad del agente y el directorio de estado salen **solo** de esa
   configuración, nunca de la petición;
-* ``revision``: id, huellas y entradas tipadas del plan E6 (sin texto del backend);
+* ``revision``: id, huellas y entradas tipadas del plan del motor de políticas (sin texto del
+  backend);
 * ``agent_process``: ``{pid, starttime}`` que se acredita contra el kernel;
 * ``expected_effective`` (token ``{epoch, generation, revision, digest}``) y ``request_id``.
 
-Invariante común (E7.1): toda operación, también ``status`` y la recuperación automática,
+Invariante común: toda operación, también ``status`` y la recuperación automática,
 empieza fijando el ámbito configurado (namespace de red en Linux, identidad de seguridad en
 Windows) y rechazando el del host; ninguna escritura ocurre si ese ámbito no es el
 **vinculado** al estado persistido (o no hay nada vinculado) ni si existe un estado propio
@@ -74,14 +76,14 @@ _KEYS: Final[dict[str, frozenset[str]]] = {
     "cleanup": _BASE | {"expected_effective"},
     "rebind": _BASE | {"agent_process", "expected_effective"},
 }
-#: Acción recomendada por código; E8 la muestra al operador.
+#: Acción recomendada por código; la consola web la muestra al operador.
 ACTIONS: Final[dict[str, str]] = {
     "stale_request": "refrescar el estado, revisar los cambios y confirmar de nuevo",
     "request_id_conflict": "generar un request_id nuevo para una petición distinta",
     "recovery_required": "consultar status.current.recovery y seguir su acción",
     "netns_changed": "si el laboratorio se recreó, acreditar el agente en el nuevo namespace y "
     "ejecutar rebind; después aplicar la revisión deseada",
-    "legacy_unbound": "acreditar el agente y ejecutar rebind (estado previo a E7.1 sin namespace)",
+    "legacy_unbound": "acreditar el agente y ejecutar rebind (estado previo, sin namespace)",
     "foreign_table": "inet aigate_policy no es de AIGate: retirarla o renombrarla fuera de AIGate",
     "restore_unverified": "aplicar una revisión o cleanup y comprobar status.kernel_consistent",
     "no_history": "no hay revisión efectiva anterior; aplicar una revisión guardada",
@@ -262,7 +264,7 @@ def new_state() -> dict[str, Any]:
 
 
 def migrate_state(raw: dict[str, Any]) -> dict[str, Any]:
-    """Read format 1 (E7) or 2 (E7.1). Format 1 never recorded a namespace: no binding.
+    """Read format 1 or 2. Format 1 never recorded a namespace: no binding.
 
     Nada se descarta: efectiva, historial, pendiente y diario se conservan. Los
     ``request_id`` antiguos no tenían huella: cualquier reutilización será conflicto.

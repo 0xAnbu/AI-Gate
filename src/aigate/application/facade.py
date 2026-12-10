@@ -71,7 +71,7 @@ class Console:
             "unresolved": unresolved,
         }
 
-    # -- contexto de ejecución (cgroups v2, B.7 de E9) --
+    # -- contexto de ejecución (cgroups v2, parte de la demo de extremo a extremo) --
 
     def execution_view(self) -> dict[str, Any]:
         """Identidad del contexto de ejecución, observada ahora (ver ``services.execution``)."""

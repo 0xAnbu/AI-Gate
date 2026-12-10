@@ -79,8 +79,8 @@ pueden sobreestimarse (`missed_bytes`). TLS cifra la carga: mide volumen, no con
 unidireccionales se saturan en `1.0`.
 
 **8. `packets_per_second`** — `(orig_pkts + resp_pkts) / duration` si `duration > 0`; si no, `0.0`.
-Los flujos muy cortos producen valores extremos. **No se recortan**: E4 los audita
-(`summary.json` → `packets_per_second_audit`) y deja el tratamiento (escala, log, robustez) a E5.
+Los flujos muy cortos producen valores extremos. **No se recortan**: el export del artefacto los audita
+(`summary.json` → `packets_per_second_audit`) y deja el tratamiento (escala, log, robustez) al clasificador ML.
 Corpus actual: p50 ≈ 114, p99 ≈ 18 918, máx ≈ 90 909; 73 flujos duran menos de 1 ms.
 
 **9. `flows_per_60s`** — número de flujos de la sesión con `ts` en `[t-60 s, t]`, incluido el actual.
@@ -100,7 +100,7 @@ pero **la IP no entra en `X`**: lo que entra es el recuento agregado.
   resultado no depende del orden de entrada.
 - **Alineación.** La salida `i` de `retrospective_counts` corresponde a la fila `i` de la entrada.
   Zeek escribe `conn.log` al **cerrar** cada flujo, así que el orden físico no es el de `ts`.
-  Hasta E4 las ventanas se calculaban ordenadas por `ts` y se emparejaban con el orden físico:
+  Hasta la corrección de alineación las ventanas se calculaban ordenadas por `ts` y se emparejaban con el orden físico:
   cada fila recibía las ventanas de otro flujo.
 - **Garantía de no-futuro.** Un flujo con `ts` estrictamente posterior nunca cambia las ventanas
   de uno anterior. Lo comprueban `test_no_future_leakage_when_rows_are_appended` y
@@ -111,7 +111,7 @@ pero **la IP no entra en `X`**: lo que entra es el recuento agregado.
 **Esto no permite decidir en el primer paquete.** La fila de un flujo usa su `duration`, sus bytes
 y sus paquetes, que solo se conocen cuando el flujo **termina** (o cuando Zeek lo da por expirado).
 Las ventanas no ven el futuro respecto a `ts`, pero la fila completa existe solo al cierre del flujo.
-El modelo de E5 clasifica flujos terminados, no conexiones en curso. Un modo en línea necesitaría
+El clasificador ML clasifica flujos terminados, no conexiones en curso. Un modo en línea necesitaría
 features parciales distintas, y eso queda fuera de este contrato.
 
 **Ejemplo de tres flujos (la corrección en miniatura).** Una sesión cuyo `conn.log` contiene, en
@@ -124,7 +124,7 @@ orden físico de cierre:
 | 2 | C130 | 130 | 3.0 |
 
 Correcto: C100 → `flows_per_60s = 1` (solo él); C130 → 2 (100 y 130); C170 → 2 (130 y 170; el de
-100 queda a 70 s). Antes de E4 las ventanas en orden de `ts` (`[1, 2, 2]`) se pegaban al orden
+100 queda a 70 s). Antes de la corrección, las ventanas en orden de `ts` (`[1, 2, 2]`) se pegaban al orden
 físico: C170 recibía 1 y C100 recibía 2, combinando la `duration` de un flujo con la ventana de
 otro. Lo fija `tests/unit/test_alignment.py`.
 
@@ -183,7 +183,7 @@ TARGET_BY_LABEL = {
 La etiqueta original se conserva intacta para el análisis por condición. Una etiqueta desconocida
 lanza `DatasetError`: no se convierte en negativa por descuido.
 
-## 8. Validación de entradas (E4)
+## 8. Validación de entradas
 
 ### 8.1. Parser de Zeek
 
@@ -210,7 +210,7 @@ manifiesto fuera del perímetro.
 Perímetro aprobado en D-034. Corpus actual (perímetro por defecto): 1 320 `outbound`, 7 `inbound` (ICMP tipo 3 del host al
 namespace, en `HUMAN_REFERENCE`), 14 `external` (solicitudes de router ICMPv6 tipo 133 de link-local a
 multicast, en 2 sesiones de agente y 12 de control; D-040), 0 `internal`, 0 `unknown`. Esos 21 flujos
-de enlace **siguen en `X`** (D-036); la sensibilidad de E5 no mostró efecto apreciable (D-038).
+de enlace **siguen en `X`** (D-036); la sensibilidad del clasificador ML no mostró efecto apreciable (D-038).
 
 ### 8.3. Duplicados: cuatro tipos distintos
 
@@ -268,7 +268,7 @@ python -m aigate.features.export --help
   nunca se borra ni se reutiliza.
 - **No se lee a sí mismo.** La selección sale del inventario, no de listar `data/processed/`.
 
-## 10. Limitaciones visibles (no corregidas en E4)
+## 10. Limitaciones visibles (no corregidas en el artefacto de features)
 
 - **Desequilibrio**: 1 014 filas positivas frente a 327 negativas (3,1×); 60 sesiones frente a 28.
 - **Tamaño de sesión**: de 2 a 49 flujos (mediana 10,5). Sin ponderar, una sesión grande pesa más.
@@ -278,7 +278,7 @@ python -m aigate.features.export --help
 - **Procedencia**: 677 de 1 341 flujos son `UNKNOWN_IN_SESSION` (dato de manifiestos, no de `X`).
 - `duration`/bytes a 0 por unset en 55 flujos: no se distinguen de un 0 real dentro de `X`.
 
-Todo esto se repite en `summary.json` y se decide en E5 (pesos, agregación, métricas por condición).
+Todo esto se repite en `summary.json` y se decide en el clasificador ML (pesos, agregación, métricas por condición).
 
 ## 11. Estado actual del pipeline
 
@@ -291,4 +291,4 @@ Todo esto se repite en `summary.json` y se decide en E5 (pesos, agregación, mé
 | `features/dataset.py` | `load_inventory()`, `build_frame()`, `build_dataset()` → `X`, `y`, `groups` |
 | `features/quality.py` | Reconciliación, integridad, duplicados, rangos y QA descriptiva |
 | `features/export.py` | `make features`, artefacto atómico y `load_artifact()` |
-| Escalado, splits, modelos | **No iniciados**: pertenecen a la Entrega 5 |
+| Escalado, splits, modelos | **No iniciados aquí**: pertenecen al clasificador ML |

@@ -93,7 +93,7 @@ function decision(overrides: {
       networkEffect: false,
       translatable: false,
       meaning: 'sin traducción fiel al filtro de red',
-      impediments: ['E6 no aplica cambios de red'],
+      impediments: ['el motor de políticas no aplica cambios de red'],
     },
     trace: [],
   };

@@ -95,6 +95,9 @@ export function TourOverlay({
   // Alto real del contenido: se mide tras pintar y se vuelve a colocar. En jsdom no hay layout
   // (`scrollHeight` = 0), así que queda la estimación del runtime del baseline.
   const [cardHeight, setCardHeight] = useState(CARD_HEIGHT_ESTIMATE);
+  // Hay más texto del que cabe: el cuerpo hace scroll y la tarjeta lo dice, en vez de recortar el
+  // paso en silencio. Se recalcula al medir, al cambiar de paso y al desplazarse.
+  const [moreBelow, setMoreBelow] = useState(false);
   const placement = placementFor(step, failure === null ? targetRect : null, viewport, cardHeight);
   const ring = failure === null && targetRect !== null ? ringRect(targetRect, viewport) : null;
   const shades =
@@ -119,6 +122,11 @@ export function TourOverlay({
         (content.current?.scrollHeight ?? 0) +
         (actions.current?.offsetHeight ?? 0);
       if (natural > 0) setCardHeight(natural);
+      const body = content.current;
+      // 4 px de tolerancia: un subpíxel de redondeo no es contenido oculto.
+      setMoreBelow(
+        body === null ? false : body.scrollHeight - body.scrollTop - body.clientHeight > 4,
+      );
     };
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
@@ -190,7 +198,15 @@ export function TourOverlay({
             className={styles.progress}
           >{`Paso ${stepNumber} de ${stepCount} · ${step.section}`}</p>
         </div>
-        <div ref={content} className={styles.content}>
+        <div
+          ref={content}
+          className={styles.content}
+          data-more={moreBelow ? 'true' : undefined}
+          onScroll={(event) => {
+            const body = event.currentTarget;
+            setMoreBelow(body.scrollHeight - body.scrollTop - body.clientHeight > 4);
+          }}
+        >
           <h2 className={styles.title} id="tour-step-title">
             {step.title}
           </h2>
@@ -205,6 +221,11 @@ export function TourOverlay({
             </p>
           )}
         </div>
+        {moreBelow ? (
+          <p className={styles.scrollHint} data-testid="tour-scroll-hint" aria-hidden="true">
+            Hay más texto: desplázate para leerlo
+          </p>
+        ) : null}
         <div ref={actions} className={styles.actions} data-testid="tour-actions">
           {failure === null ? null : (
             <button type="button" className={styles.button} onClick={onRetry}>

@@ -1,4 +1,5 @@
-"""E7: adaptador nftables puro — validación del plan, renderizado y verificación de la tabla.
+"""Laboratorio de red: adaptador nftables puro — validación del plan, renderizado y
+verificación de la tabla.
 
 La salida de ``nft -j`` usada aquí es real (nftables 1.1.7) y está fijada como fixture
 sintético en ``fixtures/enforcement/nft-nominal.json``. No necesita kernel ni privilegios.

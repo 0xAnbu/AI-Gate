@@ -41,11 +41,22 @@ export function RangeSlider({
   const endId = `range-end-${generated}`;
   const labelId = `${startId}-label`;
   const [start, end] = value;
+  // Posición del tramo elegido dentro de la pista: es el segmento que se pinta destacado, y los
+  // dos exteriores se quedan con el color de la pista.
+  const span = max - min;
+  const percent = (position: number): number =>
+    span <= 0 ? 0 : Math.min(Math.max(((position - min) / span) * 100, 0), 100);
 
   return (
     <Field labelId={labelId} htmlFor={startId} label={label}>
       <div className={styles.range} role="group" aria-labelledby={labelId}>
         <span className={styles.rail} aria-hidden="true" />
+        <span
+          className={styles.railFill}
+          aria-hidden="true"
+          data-testid="range-fill"
+          style={{ left: `${percent(start)}%`, width: `${percent(end) - percent(start)}%` }}
+        />
         <input
           id={startId}
           className={styles.thumb}

@@ -1,4 +1,4 @@
-"""Fachada común de la CLI (``python -m aigate.policy``) y de la futura consola (E8).
+"""Fachada común de la CLI (``python -m aigate.policy``) y de la futura consola web.
 
 Cada función devuelve estructuras JSON-serializables. La CLI solo analiza argumentos e
 imprime lo que devuelven estas funciones: mismas entradas → misma salida.
@@ -45,7 +45,7 @@ def load_source(
 
 
 def ml_evidence(events: Sequence[Event], model: str | Path | None) -> dict[str, MLEvidence]:
-    """E5 scores per event; ``model=None`` → ML no solicitado (estado ``disabled``)."""
+    """ML scores per event; ``model=None`` → ML no solicitado (estado ``disabled``)."""
     return score_events(events, model)
 
 

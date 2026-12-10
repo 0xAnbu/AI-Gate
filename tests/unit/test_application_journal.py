@@ -1,4 +1,4 @@
-"""E8 (C03/C04): una confirmación = una petición persistida, enviada sin segunda transición."""
+"""Consola web: una confirmación = una petición persistida, enviada sin segunda transición."""
 
 from __future__ import annotations
 

@@ -5,10 +5,10 @@ sesión: el flujo actual, los anteriores y los que empezaron exactamente en el
 mismo instante. Un flujo estrictamente posterior nunca cambia la feature de uno
 ya calculado, que es lo que impide filtrar información del futuro.
 
-Contrato de orden (corrección E4): el elemento ``i`` de la salida corresponde a
-la fila ``i`` de la entrada, sea cual sea el orden físico del log. Zeek escribe
+Contrato de orden (corrección del artefacto de features): el elemento ``i`` de la salida
+corresponde a la fila ``i`` de la entrada, sea cual sea el orden físico del log. Zeek escribe
 ``conn.log`` al cerrar cada flujo, así que el orden de archivo no es el de
-``ts``; antes de E4 la salida venía ordenada por ``ts`` y el consumidor la
+``ts``; antes de ese artefacto la salida venía ordenada por ``ts`` y el consumidor la
 emparejaba con el orden de archivo, asignando ventanas de otro flujo.
 
 Los flujos con el mismo ``ts`` se cuentan mutuamente: con intervalo cerrado

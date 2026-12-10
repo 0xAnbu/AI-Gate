@@ -228,7 +228,10 @@ export function TourProvider({
         changed = acted || changed;
       }
       if (!changed) return first;
-      return awaitTourTarget(target, { signal: controller.signal, timeout });
+      // La acción cambia el estado de la vista y el objetivo suele llegar con datos: el paginador
+      // aparece cuando MONITOR responde. Por eso la segunda espera usa el plazo completo y no el
+      // de una condición ya presente.
+      return awaitTourTarget(target, { signal: controller.signal, timeout: targetTimeoutMs });
     }
 
     void resolve().then((result) => {

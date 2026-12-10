@@ -12,11 +12,12 @@ No es un detector universal de tráfico generado por IA. Es un gateway experimen
 | Migración | controlada y **cerrada**, con paridad acreditada: 68 VALIDATED / 4 IMPLEMENTED / 4 BLOCKED ([informe final](docs/refactor/FINAL_REPORT.md), [matriz](docs/refactor/MIGRATION_MATRIX.md)) |
 | Pipeline | captura Zeek → features (`make features`) → modelo Random Forest (`make train`) → motor de políticas MONITOR/SIMULATE → plan de traducibilidad → nftables en laboratorio |
 | Acreditado | enforcement real en el laboratorio userns sin sudo (20 comprobaciones), 87 de 88 pasos de tutorial en Chromium real e identidad de ejecución por cgroups v2 en el laboratorio |
-| Pendiente | launcher Windows real (F40), Windows/WFP (Q08), corpus E4 y bundle E5 privados (X02/X03), helper root por `sudo`/`sudoers` y `systemd-run` real |
+| Pendiente | launcher Windows real (F40), Windows/WFP (Q08), corpus de laboratorio y bundle del clasificador ML privados (X02/X03), helper root por `sudo`/`sudoers` y `systemd-run` real |
 
-Las entregas E1–E9 (diseño, entorno, dataset, features, modelo, motor de políticas, enforcement,
-consola y validación integral) siguen documentadas en [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md)
-y [`docs/HANDOFF.md`](docs/HANDOFF.md); la consola heredada se retiró en T17.
+El diseño y la puesta en marcha del proyecto —entorno y estructura, entorno reproducible, corpus de
+laboratorio, artefacto de features, clasificador ML, motor de políticas, laboratorio de red, consola
+web y demo de extremo a extremo— siguen documentados en [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md)
+y [`docs/HANDOFF.md`](docs/HANDOFF.md); la consola heredada se retiró en la migración al cliente React.
 
 **Alcance:** administración local por operador confiable. No hay aislamiento frente a un agente que
 comparta las capacidades del operador; loopback, CORS y XSRF no son autenticación. La identidad
@@ -138,7 +139,7 @@ aigate/
 │   └── policy/             # reglas, motor, eventos, almacén, api y CLI (python -m aigate.policy)
 ├── tests/
 │   ├── unit/               # API, capa de aplicación, dominio, contrato, fronteras y distribución
-│   └── integration/        # recorrido E9 de la demo pública
+│   └── integration/        # demo de extremo a extremo (walkthrough público)
 ├── var/                    # estado local: policy/ (revisiones), console/ (journal), demo/
 ├── .github/workflows/tests.yml
 ├── .pre-commit-config.yaml
@@ -157,7 +158,7 @@ aigate/
 ## Instalación y arranque en un comando
 
 Desde un clon del repositorio y como usuario ordinario —nunca con `sudo`— el comando público de
-E9 es uno solo:
+la demo de extremo a extremo es uno solo:
 
 ```bash
 bash linux-launcher.sh
@@ -174,10 +175,10 @@ lo que falte:
    cambian esas dependencias o el entorno está incompleto;
 4. comprueba `zeek`, `tcpdump` e `ip` (y avisa de `nft`) con instrucciones de instalación por
    familia de distribución, sin instalar nada ni pedir contraseña;
-5. inicializa los almacenes locales con el código existente: `var/policy` (revisiones de E6) y
-   `var/console` (registro de E8), de forma idempotente;
-6. prepara los datos públicos de demo con `python scripts/e9_demo.py prepare` en `var/demo/`
-   (captura local real → Zeek → manifiesto e inventario → features → eventos E6);
+5. inicializa los almacenes locales con el código existente: `var/policy` (revisiones del motor de
+   políticas) y `var/console` (registro de la consola web), de forma idempotente;
+6. prepara los datos públicos de demo con `python scripts/demo_walkthrough.py prepare` en `var/demo/`
+   (captura local real → Zeek → manifiesto e inventario → features → eventos);
 7. arranca la consola en bucle local y anuncia la URL: <http://127.0.0.1:8501>
    (salud: <http://127.0.0.1:8501/api/v1/system/health>).
 
@@ -203,9 +204,9 @@ Python: `rm -rf .venv` y repetir el comando.
 **Demo ordinaria frente a laboratorio con enforcement.** Este comando no aplica ninguna regla de
 red: no usa `nftables`, ni `sysctl`, ni interfaces, ni `/sys/fs/cgroup`, y nunca descarga e
 interpreta un script remoto. La política se recorre en `MONITOR`/`SIMULATE` sobre los eventos y la
-aplicación real queda en un paso administrativo **separado**: el helper E7 se instala desde un clon
-revisado propiedad de `root` (`scripts/enforcer_install.sh`) y el namespace se levanta con
-`scripts/e7_lab.sh`, según la sección D-047 de [`docs/HANDOFF.md`](docs/HANDOFF.md). El launcher no
+aplicación real queda en un paso administrativo **separado**: el helper del laboratorio de red se
+instala desde un clon revisado propiedad de `root` (`scripts/enforcer_install.sh`) y el namespace se
+levanta con `scripts/lab_setup.sh`, según la sección D-047 de [`docs/HANDOFF.md`](docs/HANDOFF.md). El launcher no
 duplica ni ejecuta ese procedimiento.
 
 ## Windows
@@ -353,7 +354,7 @@ make bundle                         # compila la SPA en frontend/dist (requiere 
 make bundle-check                   # integridad y vigencia del artefacto sin Node: 0/3/4/5
 make dashboard-lab                  # consola en el laboratorio userns sin sudo: http://127.0.0.1:8599
 make features                       # dataset de features privado en data/processed/features/ (requiere datos del laboratorio)
-make train                          # modelo E5 en models/flow-classifier/ (privado; requiere el artefacto de features)
+make train                          # clasificador ML en models/flow-classifier/ (requiere el artefacto de features)
 make pre-commit-install             # instala los hooks de pre-commit
 make pre-commit                     # pre-commit run --all-files
 make clean                          # borra cachés y artefactos de build
@@ -361,14 +362,14 @@ python -m aigate.models.inference --describe                  # versión, umbral
 python -m aigate.models.inference --input flows.tsv           # score y clase por flujo (TSV con las 11 features)
 python -m aigate.policy --help                                # motor de políticas; recorrido en docs/POLICY.md §8
 python -m aigate.api.contract                                 # el contrato publicado no ha derivado (exit 0/1)
-.venv/bin/python scripts/e9_demo.py prepare                   # demo pública desde captura real de laboratorio (var/demo)
-.venv/bin/python scripts/e9_demo.py clean                     # borra solo var/demo y su copia en la consola
-.venv/bin/python scripts/e9_model_errors.py                   # errores del modelo por condición con denominadores
+.venv/bin/python scripts/demo_walkthrough.py prepare           # demo de extremo a extremo desde captura real de laboratorio (var/demo)
+.venv/bin/python scripts/demo_walkthrough.py clean             # borra solo var/demo y su copia en la consola
+.venv/bin/python scripts/model_error_report.py                 # errores del modelo por condición con denominadores
 python -m aigate.execution verify --record var/console/execution.json   # identidad de ejecución (cgroups v2)
-unshare -rnm --fork .venv/bin/python scripts/e8_userns_lab.py walkthrough --out e8.json  # recorrido sin navegador
-unshare -rnm --fork .venv/bin/python scripts/e7_userns_lab.py  # kernel real, sin sudo
-.venv/bin/python scripts/e7_demo.py preflight                 # después de preparar el laboratorio según D-047
-.venv/bin/python scripts/e7_demo.py extract EVIDENCIA.json     # resumen de una evidencia guardada, sin re-ejecutar
+unshare -rnm --fork .venv/bin/python scripts/userns_lab.py walkthrough --out userns.json  # recorrido sin navegador
+unshare -rnm --fork .venv/bin/python scripts/lab_userns.py     # kernel real, sin sudo
+.venv/bin/python scripts/lab_demo.py preflight                 # después de preparar el laboratorio según D-047
+.venv/bin/python scripts/lab_demo.py extract EVIDENCIA.json     # resumen de una evidencia guardada, sin re-ejecutar
 zeek --version                      # zeek version 9.0.1
 ```
 
@@ -423,10 +424,10 @@ Histórico y referencia:
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — decisiones técnicas y explicación aplicada de los conceptos.
 - [`docs/DATA_CAPTURE.md`](docs/DATA_CAPTURE.md) — diseño experimental del dataset: clientes, costes, aislamiento, captura, escenarios, controles, etiquetado y manifiestos.
 - [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md) — dataset propio: cobertura, calidad, exclusiones, controles negativos, etiquetado y reglas de publicación.
-- [`docs/FEATURES.md`](docs/FEATURES.md) — contrato de las once features y del artefacto E4.
-- [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — modelo E5: protocolo, métricas, limitaciones y contrato de inferencia.
-- [`docs/POLICY.md`](docs/POLICY.md) — motor de políticas E6 (reglas, precedencia, evidencia, traducibilidad, revisiones, CLI) y aplicación E7 en el namespace del agente (§10).
-- [`docs/DASHBOARD.md`](docs/DASHBOARD.md) — consola web E8: arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación y pruebas.
+- [`docs/FEATURES.md`](docs/FEATURES.md) — contrato de las once features y del artefacto de features.
+- [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — clasificador ML: protocolo, métricas, limitaciones y contrato de inferencia.
+- [`docs/POLICY.md`](docs/POLICY.md) — motor de políticas (reglas, precedencia, evidencia, traducibilidad, revisiones, CLI) y aplicación en el namespace del agente (§10).
+- [`docs/DASHBOARD.md`](docs/DASHBOARD.md) — consola web: arquitectura, fuentes, reglas, revisiones, simulación, aplicación, idempotencia, verificación y pruebas.
 - [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — sistema de diseño «Abrigo burdeos»: texturas, tokens, superficies, estados y contraste.
 - [`docs/DATA_PROCESS.md`](docs/DATA_PROCESS.md) — pasos reproducibles a mano desde las capturas hasta el modelo.
 - [`docs/TOURS.md`](docs/TOURS.md) — tutoriales interactivos: arquitectura, contrato de un paso, cómo añadir/modificar/borrar y verificación.
@@ -442,7 +443,7 @@ Histórico y referencia:
 - HTTPS oculta la mayor parte de la información de aplicación. Solo se usarán metadatos visibles (DNS, SNI, TLS, tamaños, tiempos).
 - Un PCAP analizado offline no permite bloquear retroactivamente una conexión ya terminada. La demostración de bloqueo requiere repetir una conexión equivalente en el laboratorio.
 - El modo `APPLY` solo debe operar en un namespace de laboratorio autorizado, nunca sobre las reglas globales del host.
-- El clasificador de E5 puntúa flujos ya terminados de este laboratorio: confunde a menudo clientes de IA en reposo con agentes trabajando y pierde recall ante proveedores no vistos. Su score no es una probabilidad calibrada ni identifica al proceso; ver `docs/MODEL_CARD.md` y el análisis por condición de `docs/VALIDATION.md` §5.
+- El clasificador ML puntúa flujos ya terminados de este laboratorio: confunde a menudo clientes de IA en reposo con agentes trabajando y pierde recall ante proveedores no vistos. Su score no es una probabilidad calibrada ni identifica al proceso; ver `docs/MODEL_CARD.md` y el análisis por condición de `docs/VALIDATION.md` §5.
 - La demo pública es **laboratorio**: captura real de un servicio local, no tráfico de un agente LLM. La validación con un cliente de IA real dentro del perímetro sigue pendiente de una decisión de egreso (`docs/VALIDATION.md` §6).
 - La portabilidad a Windows está implementada y su suite pasa en el runner de Windows del CI, pero **no está acreditada funcionalmente**: instalar filtros WFP, crear Job Objects, servir el Named Pipe, capturar con Pktmon/ETW y los scripts de instalación se escribieron desde Linux y allí solo se ejercitan con dobles. Ver `docs/WINDOWS_HANDOFF.md`.
 - cgroups v2 identifica el grupo de procesos; **no** atribuye conexiones individuales a un proceso ni permite reglas nftables por proceso.

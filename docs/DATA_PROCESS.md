@@ -1,11 +1,11 @@
 # DATA PROCESS — AIGate
 
 > Pasos reproducibles a mano desde el final de `docs/DATA_CAPTURE.md` (capturas hechas y revisadas,
-> §16) hasta el artefacto de features de la Entrega 4 (`data/processed/features/`) y el modelo de la
-> Entrega 5 (`models/flow-classifier/`, §12).
+> §16) hasta el artefacto de features (`data/processed/features/`) y el modelo del clasificador ML
+> (`models/flow-classifier/`, §12).
 >
 > Creado: 2026-12-05. Recorrido verificado ese día en `/home/kali/Development/Firewall/AI-Gate`,
-> HEAD `aeac639` (merge de E4): `sanitize_dataset.py all` sin cambios y export a un directorio
+> HEAD `aeac639` (merge del artefacto de features): `sanitize_dataset.py all` sin cambios y export a un directorio
 > temporal con la misma `content_fingerprint` (§8).
 >
 > Este documento **no** sustituye a `DATA_CAPTURE.md` (captura), `DATASET_CARD.md` (qué contiene el
@@ -25,7 +25,7 @@ flowchart TD
     E["data/manifests/v2/*.yaml + data/processed/&lt;sid&gt;/zeek/*.log<br/>+ data/processed/dataset_sessions.tsv"] --> F
     F["3. make features<br/>(python -m aigate.features.export)"] --> G
     G["data/processed/features/{features.tsv, context.tsv, summary.json}"] --> H
-    H["4. load_artifact() → X, y, groups, context, summary (consumo E5)"]
+    H["4. load_artifact() → X, y, groups, context, summary (consumo del clasificador ML)"]
 ```
 
 | Paso | Comando | Privilegios | Ejecuta Zeek | Escribe |
@@ -69,7 +69,7 @@ ip netns list                        # vacío: el procesado no necesita el labor
 | `data/manifests/v2/<sid>.yaml` | Manifiesto **v2** (98: 68 agente + 30 control) | `sanitize_dataset.py` | `backfill`, `materialize` (cuarentena) |
 | `data/processed/<sid>/zeek/` | Logs Zeek de la sesión | `dataset.sh review` (agente) o `materialize` | No: su hash queda en `logs_sha256` |
 | `data/processed/dataset_sessions.tsv` | Inventario: sesiones aceptadas y recuentos de logs | `sanitize_dataset.py inventory` | Se reescribe en cada `inventory` |
-| `data/processed/features/` | Artefacto E4 (3 ficheros) | `make features` | Solo por `make features` (atómico) |
+| `data/processed/features/` | Artefacto de features (3 ficheros) | `make features` | Solo por `make features` (atómico) |
 | `data/processed/.features.tmp-*`, `.features.previous-*` | Temporales del export | `make features` | Se borran al terminar; si quedan, hubo un corte |
 
 Todo `data/` (salvo `.gitkeep`) está ignorado por Git y es privado.
@@ -187,7 +187,7 @@ falla con exit 1. Tras `all` es una comprobación de coherencia, **no** de manip
 
 ### 6.7. Salida esperada
 
-Primera ejecución histórica (2026-12-01, cierre de E3): `0 migrados, 0 controles, 20 materializadas,
+Primera ejecución histórica (2026-12-01, cierre del corpus de laboratorio): `0 migrados, 0 controles, 20 materializadas,
 2 excluidas sin tráfico, 98 backfill, inventario 88, 98 verificados / 0 fallos`.
 
 Ejecución sobre el estado actual (2026-12-05), que es la esperada cuando no hay capturas nuevas:
@@ -331,7 +331,7 @@ Si una cifra no coincide, no la «arregles» regenerando: compara primero `input
 - No cambiar etiquetas ni repetir capturas para mejorar un resultado.
 - Ejecutar sin `sudo`; el procesado no necesita el laboratorio ni `ip_forward`.
 
-## 12. Entrega 5 — entrenamiento, evaluación e inferencia
+## 12. Clasificador ML — entrenamiento, evaluación e inferencia
 
 Parte del artefacto de §7–§8. No necesita `sudo`, laboratorio ni red. Contrato y resultados en
 `docs/MODEL_CARD.md`.
@@ -355,7 +355,8 @@ make train            # = .venv/bin/python -m aigate.models.train   (~40 s, 12 n
 
 Lee `data/processed/features/` (X, y, groups), `data/processed/<sid>/zeek/conn.log` (solo D-036) y
 `data/manifests/v2/` (solo para vincular controles N-06 a un proveedor). Escribe
-`models/flow-classifier/` con cuatro ficheros privados (0600, directorio 0700):
+`models/flow-classifier/` con cuatro ficheros versionados en el repositorio (0600, directorio 0700):
+es el modelo por defecto del proyecto, así que una instalación limpia lo carga sin entrenar.
 
 | Fichero | Contenido |
 |---|---|
@@ -367,7 +368,7 @@ Lee `data/processed/features/` (X, y, groups), `data/processed/<sid>/zeek/conn.l
 Salida esperada (resumida):
 
 ```text
-Datos E4 037c8daab91979df… | asignación ca26e21aa3eabe69… (generated) | dev 982 filas/66 sesiones, test 359 filas/22 sesiones
+Datos de features 037c8daab91979df… | asignación ca26e21aa3eabe69… (generated) | dev 982 filas/66 sesiones, test 359 filas/22 sesiones
   dev random_forest/session            umbral 0.50  F1w 0.9386…  FPRw 0.2115…  AUCw 0.9613…
 Seleccionado ANTES de abrir el test: random_forest/session umbral 0.5
 D-036: A=14 B=7 filas {'all': 1341, 'without_A': 1327, 'without_B': 1334, 'without_A_B': 1320}
@@ -430,5 +431,5 @@ confiable, 4 entrada inválida. Nunca cargues un `model.joblib` ajeno: es un pic
 
 | Fecha | Cambio |
 |---|---|
-| 2026-12-05 | Creación. Reconstruye el procedimiento del cierre de E3 (`sanitize_dataset.py`) y de E4 (`make features`) desde el código en `aeac639`; recorrido reproducido con los valores de §8. |
-| 2026-12-05 | §12: entrenamiento, evaluación e inferencia de la Entrega 5, con salidas reales de `make train`. Corrección: el grupo A de D-036 son solicitudes de router ICMPv6 (tipo 133). |
+| 2026-12-05 | Creación. Reconstruye el procedimiento del cierre del corpus de laboratorio (`sanitize_dataset.py`) y del artefacto de features (`make features`) desde el código en `aeac639`; recorrido reproducido con los valores de §8. |
+| 2026-12-05 | §12: entrenamiento, evaluación e inferencia del clasificador ML, con salidas reales de `make train`. Corrección: el grupo A de D-036 son solicitudes de router ICMPv6 (tipo 133). |

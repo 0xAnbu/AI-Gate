@@ -1,4 +1,5 @@
-"""Contrato de inferencia de E5: carga verificada del bundle y score por flujo completado.
+"""Contrato de inferencia del clasificador ML: carga verificada del bundle y score por flujo
+completado.
 
 Uso desde la raíz del repositorio::
 
@@ -6,7 +7,8 @@ Uso desde la raíz del repositorio::
     python -m aigate.models.inference --describe                    # versión, umbral, métricas
 
 Una fila de entrada es un **flujo completado** de ``conn.log`` con sus ventanas
-retrospectivas de 60 s (contrato E4, ``docs/FEATURES.md``). Por fila se devuelve:
+retrospectivas de 60 s (contrato del artefacto de features, ``docs/FEATURES.md``). Por fila
+se devuelve:
 
 * ``score``: ``predict_proba`` de la clase 1 del estimador, en ``[0, 1]``. Describe
   parecido con flujos de sesiones de agente de este experimento; **no** es una
@@ -14,7 +16,7 @@ retrospectivas de 60 s (contrato E4, ``docs/FEATURES.md``). Por fila se devuelve
 * ``predicted_class``: 1 si ``score >= threshold`` (el empate es clase 1), si no 0;
 * ``threshold``, ``model_version`` y ``contract_id``.
 
-Errores, para que el consumidor decida (E5 no tiene efectos de red):
+Errores, para que el consumidor decida (el clasificador ML no tiene efectos de red):
 
 * :class:`ModelNotFoundError`: no hay bundle en la ruta (exit 2 en la CLI);
 * :class:`IncompatibleModelError`: bundle no confiable, alterado, de otro contrato o
@@ -63,7 +65,7 @@ SELF_CHECK_TOLERANCE: Final = 1e-12
 UNSET_POLICY: Final = "unset → 0 en duration, bytes y paquetes; registrado en unset_raw"
 SCORE_SEMANTICS: Final = (
     "predict_proba de la clase 1 (AGENT_ASSOCIATED_SESSION heredada por flujo) del estimador; "
-    "sin calibrar; mide parecido con flujos de sesiones de agente del experimento E3, no "
+    "sin calibrar; mide parecido con flujos de sesiones de agente del corpus de laboratorio, no "
     "identifica proceso, proveedor ni autor; clase 1 si score >= threshold"
 )
 EXIT_NOT_FOUND, EXIT_INCOMPATIBLE, EXIT_INVALID_INPUT = 2, 3, 4

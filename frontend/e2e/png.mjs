@@ -3,7 +3,7 @@
  *
  * Es la misma mecánica que usa el arnés del T00 (`capture.mjs`): decodifica PNG sin entrelazar de
  * 8 bits (tipos de color 2 y 6), cuenta colores distintos para detectar una imagen vacía y compara
- * dos imágenes píxel a píxel. Se copia aquí para que el arnés de esta entrega no dependa del
+ * dos imágenes píxel a píxel. Se copia aquí para que el arnés de esta versión no dependa del
  * directorio de evidencias de otro ticket.
  */
 

@@ -163,6 +163,18 @@ async function rowsByLabel(page, label) {
 }
 
 /**
+ * Elige un valor en un selector simple de la consola.
+ *
+ * El control es un combobox de solo selección: abre su lista al pulsarlo y cada opción publica
+ * `data-value` y un `data-testid` derivado del campo (`<testId>-option-<valor>`), así que se elige
+ * por el valor que viaja a la API y no por el texto visible.
+ */
+async function pickOption(page, testId, value) {
+  await page.getByTestId(testId).click();
+  await page.getByTestId(`${testId}-option-${value}`).click();
+}
+
+/**
  * Abre la lista de una faceta y devuelve sus opciones, en el orden en que se pintan.
  *
  * Se cierra con Escape (el control lo declara) y no con un segundo clic: con etiquetas ya elegidas
@@ -661,7 +673,7 @@ function scenarios(api) {
         await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
         const monitor = await monitorOf(DEFAULT_SOURCE);
         const chosen = monitor.decisions[2];
-        await page.selectOption('[data-testid="detail-event"]', chosen.event_id);
+        await pickOption(page, 'detail-event', chosen.event_id);
         await page.waitForSelector('[data-panel="panel-events-detail"]', { timeout: 30000 });
         await page.waitForSelector('[data-testid="detail-evidence"]', { timeout: 30000 });
 
@@ -835,7 +847,7 @@ function scenarios(api) {
           `${paused['Tiempo reproducido']} → ${still['Tiempo reproducido']}`,
         );
 
-        await page.selectOption('[data-testid="rp-speed"]', '20×');
+        await pickOption(page, 'rp-speed', '20×');
         const fast = await read();
         check(
           checks,

@@ -1,4 +1,5 @@
-"""Contexto de ejecución en la consola (E9, B.7): degradación explícita y observación real.
+"""Contexto de ejecución en la consola (demo de extremo a extremo): degradación explícita y
+observación real.
 
 La consola nunca presenta como vigente lo que no puede observar: sin registro se muestra el
 estado del entorno, con el registro pero sin soporte se marca ``STALE``, y solo una

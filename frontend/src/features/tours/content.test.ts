@@ -221,9 +221,14 @@ describe('catálogo ejecutable', () => {
   it('el contenido no puede ejecutar ninguna mutación privilegiada', () => {
     // La lista segura es exactamente la del motor: nadie la amplía desde el contenido.
     // Las acciones seguras son exactamente las que el motor implementa y usa algún paso: elegir el
-    // primer evento del inspector y abrir el editor de regla (lo que el baseline hacía con
-    // `prepare`). Ninguna escribe en el almacén ni llama a la red.
-    expect([...SAFE_STEP_ACTIONS]).toEqual(['select-first-event', 'open-rule-editor']);
+    // primer evento del inspector, abrir el editor de regla (lo que el baseline hacía con
+    // `prepare`) y activar la fuente de demostración que hace existir el paginador. Ninguna
+    // escribe en el almacén ni llama a la red.
+    expect([...SAFE_STEP_ACTIONS]).toEqual([
+      'select-first-event',
+      'open-rule-editor',
+      'select-wide-source',
+    ]);
     const privileged = new Set<string>(PRIVILEGED_ACTIONS);
     for (const action of SAFE_STEP_ACTIONS) expect(privileged.has(action)).toBe(false);
 
@@ -299,7 +304,9 @@ describe('catálogo ejecutable', () => {
     // comparación, la restauración con su diálogo y los paneles de operaciones y recuperaciones.
     // T11 publica los cuatro de la verificación: el panel con el veredicto y su vigencia, el botón
     // que ejecuta las sondas, la evidencia completa y el panel de la última operación.
-    expect(TOUR_ANCHORS).toHaveLength(60);
+    // La simulación publica además la zona de carga de eventos (`sim-upload`): cargar datos es una
+    // capacidad de esa vista, aunque ningún paso del recorrido la señale todavía.
+    expect(TOUR_ANCHORS).toHaveLength(61);
     for (const { step } of CATALOG_STEPS) {
       if (step.target === null) continue;
       expect(TOUR_ANCHORS.some((anchor) => anchor.id === step.target)).toBe(true);

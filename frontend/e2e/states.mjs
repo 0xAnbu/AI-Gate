@@ -93,8 +93,11 @@ async function pickFilter(page, key, option) {
 
 async function inspectFirstEvent(page) {
   const inspector = page.locator('[data-testid="detail-event"]');
-  const value = await inspector.locator('option').nth(1).getAttribute('value');
-  await inspector.selectOption(value);
+  // El inspector es un combobox de solo selección: sus opciones solo existen desplegado, así que
+  // se abre y se elige la segunda (la primera es el marcador vacío del propio control), el mismo
+  // evento que elegía el `<select>` nativo por su valor.
+  await inspector.click();
+  await inspector.locator('xpath=..').getByRole('option').nth(1).click();
   await settle(page);
   await focusPanel(page, '[data-panel="panel-events-detail"]', 52);
 }
@@ -156,7 +159,7 @@ export const STATES = [
   },
   {
     id: 'trafico-ayuda',
-    // El centro de ayuda pertenece a los tutoriales interactivos (E10, ticket T05). Esta entrega
+    // El centro de ayuda pertenece a los tutoriales interactivos (ticket T05). Esta vista
     // no lo migra: se captura la vista Tráfico con el control de ayuda del shell en su estado
     // declarado **no disponible** y el informe registra el estado como no implementado por diseño.
     view: 'trafico',
@@ -188,7 +191,7 @@ export const STATES = [
     label: 'Reglas · pestaña «Simulación» sin simular',
     masks: [],
     async run(page, base) {
-      await openRoute(page, base, '/reglas?tab=Simulaci%C3%B3n');
+      await openRoute(page, base, '/reglas?tab=simulacion');
       await page.waitForSelector('[data-panel="panel-sim"]', { timeout: 30000 });
       await scrollTop(page);
     },
@@ -199,7 +202,7 @@ export const STATES = [
     label: 'Reglas · pestaña «Simulación» con «Simular borrador» ejecutado (impacto)',
     masks: ['simulation-stamp'],
     async run(page, base) {
-      await openRoute(page, base, '/reglas?tab=Simulaci%C3%B3n');
+      await openRoute(page, base, '/reglas?tab=simulacion');
       await page.waitForSelector('[data-testid="sim-run"]', { timeout: 30000 });
       await page.locator('[data-testid="sim-run"]').click();
       await page.waitForSelector('[data-testid="sim-summary"]', { timeout: 45000 });
@@ -214,7 +217,7 @@ export const STATES = [
     label: 'Reglas · pestaña «Aplicación» (sin helper: motivo, sin operaciones)',
     masks: [],
     async run(page, base) {
-      await openRoute(page, base, '/reglas?tab=Aplicaci%C3%B3n');
+      await openRoute(page, base, '/reglas?tab=aplicacion');
       await page.waitForSelector('[data-panel="panel-apply-ops"]', { timeout: 30000 });
       await settledText(page, 'Sin verificaciones. Haz una línea base antes de aplicar.');
       await scrollTop(page);
@@ -226,7 +229,7 @@ export const STATES = [
     label: 'Reglas · pestaña «Historial» (r0001 → r0002)',
     masks: [],
     async run(page, base) {
-      await openRoute(page, base, '/reglas?tab=Historial');
+      await openRoute(page, base, '/reglas?tab=historial');
       await page.waitForSelector('[data-testid="history-table"]', { timeout: 30000 });
       // La diferencia entre las dos referencias se pide al servidor: se espera a que resuelva,
       // porque el baseline fotografía el resultado («Sin diferencias»), no el «Consultando…».

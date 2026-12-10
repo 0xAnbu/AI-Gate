@@ -109,6 +109,57 @@ async function open(page, base, route = '/') {
   await settle(page);
 }
 
+/**
+ * Elige un valor en un selector simple de la consola.
+ *
+ * El control es un combobox de solo selección: abre su lista al pulsarlo y cada opción publica
+ * `data-value` y un `data-testid` derivado del campo (`<testId>-option-<valor>`), así que se elige
+ * por el valor que viaja a la API y no por el texto visible.
+ */
+async function pickOption(page, testId, value) {
+  await page.getByTestId(testId).click();
+  await page.getByTestId(`${testId}-option-${value}`).click();
+}
+
+/**
+ * Abre un combobox y devuelve sus opciones (`value` y rótulo pintado), y lo cierra con Escape.
+ *
+ * Las opciones de un combobox solo existen mientras está desplegado: es la única forma de leer lo
+ * que el control ofrece sin elegir nada. La marca de la opción vigente se descarta del rótulo.
+ */
+async function readOptions(page, testId) {
+  const trigger = page.getByTestId(testId);
+  await trigger.click();
+  const options = await trigger.evaluate((element) =>
+    Array.from(element.parentElement?.querySelectorAll('[role="option"]') ?? []).map((option) => ({
+      value: option.dataset.value ?? '',
+      label: (option.textContent ?? '').replace('✓', '').trim(),
+    })),
+  );
+  await page.keyboard.press('Escape');
+  await trigger.locator('xpath=..').getByRole('listbox').waitFor({ state: 'detached' });
+  return options;
+}
+
+/**
+ * Valor vigente que publica un combobox de la consola.
+ *
+ * El disparador no guarda el valor elegido y las opciones solo existen desplegado: se abre, se lee
+ * el `data-value` de la opción marcada y se cierra con Escape (el disparador recupera el foco).
+ */
+async function selectedValue(page, testId) {
+  const trigger = page.getByTestId(testId);
+  await trigger.click();
+  const value = await trigger.evaluate(
+    (element) =>
+      element.parentElement?.querySelector('[role="option"][aria-selected="true"]')?.dataset
+        .value ?? null,
+  );
+  await page.keyboard.press('Escape');
+  await trigger.locator('xpath=..').getByRole('listbox').waitFor({ state: 'detached' });
+  return value;
+}
+
 /** Filas de la tabla que hay dentro de un contenedor con `data-testid`. */
 async function tableRows(page, testId) {
   return page.evaluate((testId) => {
@@ -398,12 +449,7 @@ function scenarios(api) {
         await open(page, base, '/');
         await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
         const sources = await api.get('/sources');
-        const options = await page.evaluate(() =>
-          Array.from(document.querySelectorAll('[data-testid="src-id"] option')).map((option) => ({
-            value: option.value,
-            label: option.textContent,
-          })),
-        );
+        const options = await readOptions(page, 'src-id');
         check(
           checks,
           options.length === sources.length,
@@ -418,7 +464,7 @@ function scenarios(api) {
           );
         }
 
-        await page.selectOption('[data-testid="src-id"]', OTHER_SOURCE);
+        await pickOption(page, 'src-id', OTHER_SOURCE);
         await page.waitForFunction(
           () => new URLSearchParams(window.location.search).get('fuente') !== null,
           null,
@@ -447,7 +493,7 @@ function scenarios(api) {
         }
         check(
           checks,
-          (await page.locator('[data-testid="src-id"]').inputValue()) === OTHER_SOURCE,
+          (await selectedValue(page, 'src-id')) === OTHER_SOURCE,
           'la selección vive en la URL y el desplegable la refleja',
         );
         const foot = await page.locator('text=/eventos \\(filtrados \\/ total\\)/').textContent();
@@ -512,7 +558,7 @@ function scenarios(api) {
         );
         check(
           checks,
-          (await page.locator('[data-testid="src-id"]').inputValue()) === created?.id,
+          (await selectedValue(page, 'src-id')) === created?.id,
           'la consola selecciona la fuente recién cargada',
         );
 
@@ -717,7 +763,7 @@ function scenarios(api) {
         await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
         const monitor = await monitorOf({ sourceId: DEFAULT_SOURCE });
         const first = monitor.decisions[0];
-        await page.selectOption('[data-testid="detail-event"]', first.event_id);
+        await pickOption(page, 'detail-event', first.event_id);
         await page.waitForSelector('[data-panel="panel-events-detail"]', { timeout: 30000 });
         await page.waitForSelector('[data-testid="detail-evidence"]', { timeout: 30000 });
 
@@ -936,7 +982,7 @@ function scenarios(api) {
           'el motivo del modelo se publica como aviso',
         );
 
-        await page.selectOption('[data-testid="detail-event"]', monitor.decisions[0].event_id);
+        await pickOption(page, 'detail-event', monitor.decisions[0].event_id);
         await page.waitForSelector('[data-testid="detail-ml"]', { timeout: 30000 });
         const ml = await keyValue(page, 'detail-ml');
         const threshold = ml.find((row) => row.label === 'Clase / umbral');
@@ -1015,7 +1061,7 @@ function scenarios(api) {
         await page.waitForSelector('[data-testid="events-table"]', { timeout: 30000 });
         check(
           checks,
-          (await page.locator('[data-testid="src-id"]').inputValue()) === DEFAULT_SOURCE,
+          (await selectedValue(page, 'src-id')) === DEFAULT_SOURCE,
           'se usa la fuente por defecto, declarándolo',
         );
       },

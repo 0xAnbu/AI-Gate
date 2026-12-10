@@ -29,7 +29,7 @@ export interface UploadNotice {
 }
 
 /**
- * Carga de eventos E6 con las garantías de la vista.
+ * Carga de eventos del contrato con las garantías de la vista.
  *
  * Cuatro decisiones:
  *

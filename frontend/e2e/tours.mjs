@@ -157,6 +157,36 @@ async function openRoute(page, base, route) {
   await settle(page);
 }
 
+/**
+ * Elige un valor en un selector simple de la consola.
+ *
+ * El control es un combobox de solo selección: abre su lista al pulsarlo y cada opción publica
+ * `data-value` y un `data-testid` derivado del campo (`<testId>-option-<valor>`).
+ */
+async function pickOption(page, testId, value) {
+  await page.getByTestId(testId).click();
+  await page.getByTestId(`${testId}-option-${value}`).click();
+}
+
+/**
+ * Valor vigente que publica un combobox de la consola.
+ *
+ * El disparador no guarda el valor elegido y las opciones solo existen desplegado: se abre, se lee
+ * el `data-value` de la opción marcada y se cierra con Escape (el disparador recupera el foco).
+ */
+async function selectedValue(page, testId) {
+  const trigger = page.getByTestId(testId);
+  await trigger.click();
+  const value = await trigger.evaluate(
+    (element) =>
+      element.parentElement?.querySelector('[role="option"][aria-selected="true"]')?.dataset
+        .value ?? null,
+  );
+  await page.keyboard.press('Escape');
+  await trigger.locator('xpath=..').getByRole('listbox').waitFor({ state: 'detached' });
+  return value;
+}
+
 /** SHA corto del árbol que se está evidenciando (la evidencia queda atada al commit). */
 function gitSha() {
   try {
@@ -168,7 +198,7 @@ function gitSha() {
 
 /**
  * Carga por la zona de arrastre una fuente de `WIDE_EVENTS` eventos, clonando el primero del
- * fixture E6 del repositorio (así el contrato de eventos es el real, no uno inventado).
+ * fixture de eventos del repositorio (así el contrato de eventos es el real, no uno inventado).
  *
  * Es **preparación**, no un paso del tutorial: la ventana de «sin mutaciones» de cada paso empieza
  * después. Sirve para que el paginador exista y el paso que lo resalta se pueda ejecutar de verdad.
@@ -189,18 +219,21 @@ async function uploadWideSource(page) {
     `${JSON.stringify({ synthetic: 'T05: fuente de más de una página', events }, null, 2)}\n`,
   );
   await page.setInputFiles('[data-testid="upload-events"]', WIDE_FIXTURE);
-  const select = page.locator('[data-testid="src-id"]');
-  await page.waitForFunction(
-    () => {
-      const node = document.querySelector('[data-testid="src-id"]');
-      return node !== null && node.value.startsWith('upload');
-    },
-    null,
-    { timeout: 60000 },
-  );
+  // La fuente recién cargada tiene que quedar seleccionada: el combobox no guarda el valor en el
+  // disparador, así que se sondea su opción marcada hasta que es la nueva (60 s, como antes).
+  let source = '';
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    await page.waitForTimeout(500);
+    const value = await selectedValue(page, 'src-id');
+    if (value !== null && value.startsWith('upload')) {
+      source = value;
+      break;
+    }
+  }
+  if (source === '') throw new Error('la fuente cargada no quedó seleccionada en `src-id`');
   await page.waitForSelector('[data-tour-id="events-pagination"]', { timeout: 60000 });
   await settle(page);
-  return select.inputValue();
+  return source;
 }
 
 /** Abre el centro de ayuda (menú → centro) y arranca el recorrido indicado. */
@@ -572,7 +605,7 @@ async function runTour(page, base, tour, options) {
     // Estado de más de una página: el paginador solo existe con más de 25 eventos y ninguna fuente
     // publicada los tiene, así que el arnés carga una (por la zona de arrastre, como el operador)
     // **antes** de empezar. Es preparación, no un paso: la ventana de cada paso se abre después.
-    await page.selectOption('[data-testid="src-id"]', options.wideSourceId);
+    await pickOption(page, 'src-id', options.wideSourceId);
     await page.waitForSelector('[data-tour-id="events-pagination"]', { timeout: 45000 });
     await settle(page);
   }

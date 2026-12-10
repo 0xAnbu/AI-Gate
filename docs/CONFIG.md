@@ -1,8 +1,8 @@
-# ENTREGA 2 — Entorno y estructura: comandos y verificaciones
+# Entorno y estructura del proyecto — comandos y verificaciones
 
-> Documento operativo de la Entrega 2. Recoge, punto por punto, qué problema se resolvió, qué archivo o comando lo resuelve y cómo comprobar que la solución es correcta.
+> Documento operativo del entorno y la estructura del proyecto. Recoge, punto por punto, qué problema se resolvió, qué archivo o comando lo resuelve y cómo comprobar que la solución es correcta.
 >
-> Ámbito: puntos 1–8 de los problemas pendientes de la Entrega 2.
+> Ámbito: puntos 1–8 de los problemas pendientes del entorno y la estructura del proyecto.
 > Fuera de ámbito: punto 9 (commit), que corresponde al usuario.
 >
 > Última actualización: 2026-11-15
@@ -302,7 +302,7 @@ Resultado esperado: `0.1.0` y `['aigate.capture', 'aigate.features', 'aigate.mod
 
 ## 8. Directorios `data/interim/` y `data/manifests/`
 
-**Qué hace y objetivo:** reservar las ubicaciones de datos intermedios y de manifiestos de procedencia antes de la Entrega 3, manteniéndolas versionadas mediante `.gitkeep` y protegidas por `.gitignore` para que su contenido real nunca entre en Git.
+**Qué hace y objetivo:** reservar las ubicaciones de datos intermedios y de manifiestos de procedencia para el corpus de laboratorio, manteniéndolas versionadas mediante `.gitkeep` y protegidas por `.gitignore` para que su contenido real nunca entre en Git.
 
 **Archivos creados/modificados**
 
@@ -365,4 +365,4 @@ Salida esperada:
 
 ## Lo que queda fuera de este documento
 
-- **Entrega 3:** fuera del ámbito de este documento; su estado y diseño están en `docs/DATA_CAPTURE.md` y `docs/PROJECT_STATUS.md`.
+- **Corpus de laboratorio:** fuera del ámbito de este documento; su estado y diseño están en `docs/DATA_CAPTURE.md` y `docs/PROJECT_STATUS.md`.

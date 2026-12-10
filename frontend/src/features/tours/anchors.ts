@@ -101,7 +101,7 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
   },
   {
     id: 'source-use-model',
-    element: 'Interruptor «Evidencia ML (modelo E5)» del panel de fuente',
+    element: 'Interruptor «Evidencia ML (modelo de clasificación)» del panel de fuente',
     view: 'trafico',
     state: 'always',
   },
@@ -300,6 +300,12 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
     state: 'always',
   },
   {
+    id: 'sim-upload',
+    element: 'Zona de carga de eventos de la simulación',
+    view: 'reglas',
+    state: 'always',
+  },
+  {
     id: 'sim-impact-panel',
     element: 'Área del impacto del borrador (totales, cambios y ejemplos)',
     view: 'reglas',
@@ -351,7 +357,8 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
     id: 'apply-ack-remove',
     element: 'Casilla de reconocimiento de que la revisión retira todas las reglas',
     view: 'reglas',
-    state: 'always',
+    state: 'conditional',
+    when: 'hay una confirmación preparada que retira todas las reglas',
   },
   {
     id: 'apply-rebind',

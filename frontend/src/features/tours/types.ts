@@ -56,11 +56,20 @@ export type TourStepReach = (typeof TOUR_REACHES)[number];
  *   estado local de la vista (el detalle se pinta con el evento elegido); no hay petición ni
  *   mutación. Es lo que permite que un paso anclado al detalle llegue a su objetivo en vez de
  *   quedarse esperando a que el operador acierte.
+ * - `open-rule-editor`: pide a la vista de Reglas que abra su diálogo de alta (estado de vista; el
+ *   alta solo ocurre si el operador pulsa «Añadir»).
+ * - `select-wide-source`: elige en Tráfico la fuente de demostración con más de una página, que es
+ *   la única condición que hace existir el paginador. Es la fuente activa de la vista (`?fuente=`),
+ *   no una escritura: el servidor valida el id contra `GET /sources` como cualquier otra selección.
  *
  * El estado de cada acción lo ejecuta el motor (`TourProvider`) **solo** cuando el objetivo de un
  * paso `conditional` no aparece, y como mucho una vez por paso: el tutorial no pulsa botones.
  */
-export const SAFE_STEP_ACTIONS = ['select-first-event', 'open-rule-editor'] as const;
+export const SAFE_STEP_ACTIONS = [
+  'select-first-event',
+  'open-rule-editor',
+  'select-wide-source',
+] as const;
 
 export type SafeStepAction = (typeof SAFE_STEP_ACTIONS)[number];
 

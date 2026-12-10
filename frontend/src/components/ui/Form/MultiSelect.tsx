@@ -67,6 +67,8 @@ export function MultiSelect({
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-disabled={disabled}
+          aria-invalid={error !== undefined}
+          aria-describedby={error === undefined ? undefined : `${fieldId}-label-error`}
           data-testid={testId}
           onClick={() => {
             if (!disabled) setOpen((current) => !current);

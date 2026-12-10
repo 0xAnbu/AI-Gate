@@ -1,4 +1,6 @@
-"""E6: revisiones, reapertura en otro proceso, restauración, concurrencia, fallo y CLI = API."""
+"""Motor de políticas: revisiones, reapertura en otro proceso, restauración, concurrencia,
+fallo y CLI = API.
+"""
 
 from __future__ import annotations
 
@@ -122,8 +124,9 @@ def test_stale_draft_cannot_overwrite_a_newer_revision(store) -> None:
 
 
 def test_restore_from_an_old_tab_cannot_discard_pending_draft_edits(store) -> None:
-    """E8-C02: dos pestañas ven r0002 y el borrador v; la primera edita sin guardar y la
-    segunda restaura r0001 con la vista antigua. El HEAD no cambió, pero el borrador sí."""
+    """Correctivo de la consola web: dos pestañas ven r0002 y el borrador v; la primera edita
+    sin guardar y la segunda restaura r0001 con la vista antigua. El HEAD no cambió, pero el
+    borrador sí."""
     store.replace_draft(fixture_rules("port-exception.yaml"))
     store.save_draft("r1")
     store.delete_rule("wl-lab-8443")
@@ -257,7 +260,8 @@ def test_cli_matches_api_and_simulation_does_not_touch_the_store(store) -> None:
 
 
 def test_saved_revision_plan_excludes_drop_shadowed_by_prior_review(store, tmp_path) -> None:
-    # Correctivo E6, caso A por la CLI: misma revisión guardada para monitor y plan.
+    # Correctivo del motor de políticas, caso A por la CLI: misma revisión guardada para
+    # monitor y plan.
     rules = fixture_rules("port-exception.yaml")
     rules[0] |= {"kind": "deterministic", "action": "BLOCK", "priority": 100}
     rules[1] |= {"kind": "deterministic", "action": "REVIEW", "priority": 1}
@@ -265,7 +269,7 @@ def test_saved_revision_plan_excludes_drop_shadowed_by_prior_review(store, tmp_p
     variant.write_text(yaml.safe_dump({"rules": rules}), encoding="utf-8")
     events_file = str(FIXTURES / "events-port.json")
 
-    for args in (("import", str(variant)), ("validate",), ("save", "-m", "correctivo E6")):
+    for args in (("import", str(variant)), ("validate",), ("save", "-m", "correctivo del motor")):
         assert cli(store.root, *args).returncode == 0
     mon = json.loads(cli(store.root, "monitor", "--ref", "head", "--events", events_file).stdout)
     plan = json.loads(cli(store.root, "plan", "--ref", "head").stdout)

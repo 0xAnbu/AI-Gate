@@ -8,7 +8,7 @@
     },
     {
       "check": "versión",
-      "detail": "helper 0123456789abcdef / checkout 11728f1903e6c501",
+      "detail": "helper 0123456789abcdef / checkout 1c681d59cfbcc853",
       "ok": false
     },
     {
@@ -54,7 +54,7 @@
     "label": "Discrepancia: mismo id, digest distinto",
     "namespace": "net:[7]",
     "state": "mismatch",
-    "store_digest": "435794cc6f67db0e"
+    "store_digest": "08c0b56df938d5ed"
   },
   "record": {
     "at": "2026-01-01T00:00:00Z",

@@ -51,7 +51,7 @@ export interface VerificationVerdict {
   readonly baselineEvidence: string | null;
 }
 
-/** Decisión de política del motor para el intento fijo (E6) y si su regla está en el plan. */
+/** Decisión de política del motor para el intento fijo (motor de políticas) y si su regla está en el plan. */
 export interface ExpectedAttempt {
   readonly port: string;
   /** `BLOCK`, `ALLOW`, `REVIEW` o `?` cuando no se pudo evaluar. */

@@ -1,4 +1,5 @@
-"""Cuota y vida de los FIXTURE de verificación, y lectura sin mutación (E8 C06 / E9 G.1).
+"""Cuota y vida de los FIXTURE de verificación, y lectura sin mutación (consola web y demo de
+extremo a extremo).
 
 La verificación arranca procesos fixture sin privilegios cuando el destino de laboratorio no
 responde. El candidato lo hacía desde una lista global que solo crecía: cada intento sin

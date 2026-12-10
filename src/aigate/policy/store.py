@@ -17,9 +17,10 @@ Garantías:
 * **Sin sobrescrituras silenciosas.** Guardar exige la revisión esperada (por defecto,
   la base del borrador) y editar el borrador admite su versión esperada; ambas se
   comprueban dentro del mismo bloqueo exclusivo → :class:`RevisionConflict`.
-* **Guardar ≠ instalar ≠ verificar.** E6 nunca aplica: ``installed_revision`` es ``None``
-  y cada revisión informa ``effective_state = not_applied``. E7 registrará el plan
-  instalado y la conectividad verificada.
+* **Guardar ≠ instalar ≠ verificar.** El motor de políticas nunca aplica:
+  ``installed_revision`` es ``None`` y cada revisión informa ``effective_state =
+  not_applied``. El laboratorio de red registrará el plan instalado y la conectividad
+  verificada.
 * **Guardar sin cambios** devuelve ``created = False`` y la revisión vigente, sin crear
   otra (doble clic o rerun inocuos).
 """
@@ -513,7 +514,8 @@ class PolicyStore:
 
         Sustituye el borrador. ``expected_version`` (la versión del borrador que vio el
         operador) se comprueba en el mismo bloqueo que ``expected_head``: una pestaña
-        antigua no descarta cambios pendientes guardados después (correctivo E8-C02).
+        antigua no descarta cambios pendientes guardados después (correctivo de la consola
+        web, C02).
         """
         with self._locked():
             state = self._read_state()

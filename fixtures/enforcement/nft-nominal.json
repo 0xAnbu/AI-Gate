@@ -1,5 +1,5 @@
 {
- "_fixture": "SINTÉTICO E7: salida real de 'nft -j list table inet aigate_policy' (nftables 1.1.7) para el plan nominal; generado en un namespace de usuario",
+ "_fixture": "SINTÉTICO: salida real de 'nft -j list table inet aigate_policy' (nftables 1.1.7) para el plan nominal; generado en un namespace de usuario",
  "plan": [
   {
    "rule_id": "wl-lab-allowed",

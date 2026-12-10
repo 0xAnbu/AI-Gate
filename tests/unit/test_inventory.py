@@ -63,7 +63,7 @@ def test_extra_processed_directory_is_ignored(tmp_path) -> None:
     make_session(
         processed,
         "orphan-session",
-        [conn_row("100.0", "E1", "198.51.100.1"), conn_row("101.0", "E2", "198.51.100.2")],
+        [conn_row("100.0", "U1", "198.51.100.1"), conn_row("101.0", "U2", "198.51.100.2")],
     )
     inventory = load_inventory(write_tsv(tmp_path / "inventory.tsv", sessions()))
 

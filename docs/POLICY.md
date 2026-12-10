@@ -1,19 +1,19 @@
-# POLICY — Motor de políticas (E6) y aplicación en el namespace del agente (E7) de AIGate
+# POLICY — Motor de políticas y aplicación en el namespace del agente de AIGate
 
 > Contrato del motor de reglas, la simulación y las revisiones (`src/aigate/policy/`) y de su
 > aplicación en el namespace del agente (`src/aigate/enforcement/`, §10).
-> Decisiones: D-039 y D-041…D-046 (`docs/DECISIONS.md`); propuestas de E7 P-26…P-31.
+> Decisiones: D-039 y D-041…D-046 (`docs/DECISIONS.md`); propuestas del laboratorio de red P-26…P-31.
 > MONITOR, SIMULATE y guardar una revisión **no** tocan la red: `enforcement.state` de cada decisión
-> sigue siendo `not_applied`. Solo `apply`/`rollback`/`cleanup` del helper de E7 instalan o retiran la
-> tabla propia, y lo efectivo se consulta con `status` (§10).
+> sigue siendo `not_applied`. Solo `apply`/`rollback`/`cleanup` del helper del laboratorio de red
+> instalan o retiran la tabla propia, y lo efectivo se consulta con `status` (§10).
 
 ## 1. Módulos
 
 | Módulo | Responsabilidad |
 |---|---|
 | `rules.py` | `Rule`, `Match`, `parse_rule`, `validate_rules` (errores por campo y advertencias de solapamiento), coincidencia de dominio |
-| `events.py` | `Event`, `ScopeEvidence`, `MLEvidence`; `load_events` (JSON/JSONL/YAML), `replay_session` (Zeek), `attach_features`, `score_events` (contrato E5) |
-| `engine.py` | `match_rule`, `evaluate_event`, `monitor` (MONITOR), `simulate` (SIMULATE), `assess_revision` (traducibilidad para E7), `SELECTOR_TABLE` |
+| `events.py` | `Event`, `ScopeEvidence`, `MLEvidence`; `load_events` (JSON/JSONL/YAML), `replay_session` (Zeek), `attach_features`, `score_events` (contrato del clasificador ML) |
+| `engine.py` | `match_rule`, `evaluate_event`, `monitor` (MONITOR), `simulate` (SIMULATE), `assess_revision` (traducibilidad para el laboratorio de red), `SELECTOR_TABLE` |
 | `store.py` | `PolicyStore`: borrador, CRUD, revisiones, historial, `diff`, restauración lógica, conflictos; `SaveResult` |
 | `api.py` | Fachada común de CLI y futura consola: `load_source`, `run_monitor`, `run_simulate`, `run_plan`, `run_validate` |
 | `__main__.py` | CLI fina `python -m aigate.policy` |
@@ -66,7 +66,7 @@ deshabilitadas no generan advertencias, no se evalúan y aparecen en `excluded` 
 
 Un evento es un **flujo completado**: `event_id`, origen (`replay`/`synthetic`/`file` + fuente),
 `ts`, endpoints, `proto`, `direction`, `service` (servicios identificados por Zeek), `sni`,
-`http_host`, categoría, ámbito y, opcionalmente, las 11 features E4.
+`http_host`, categoría, ámbito y, opcionalmente, las 11 features del artefacto de features.
 
 **Nombres observados (D-046).** TLS SNI y HTTP Host se conservan por separado (`observed.sni`,
 `observed.http_host`), normalizados igual que las reglas; el Host pierde el puerto y un literal IP no
@@ -91,10 +91,10 @@ laboratorio es `null` (evidencia ausente).
 
 Un manifiesto de otra sesión es un error (`EvidenceError`). Ninguna procedencia acredita pertenencia
 actual (`credits_current_membership: false`); un fichero de eventos no puede declarar `verified`.
-Solo E7, comprobando en vivo perímetro y pertenencia, podrá hacerlo. Un score ML tampoco acredita el
+Solo el laboratorio de red, comprobando en vivo perímetro y pertenencia, podrá hacerlo. Un score ML tampoco acredita el
 ámbito.
 
-**ML** (`score_events`, contrato E5): `load_bundle()` + `predict()` con índice = `event_id`.
+**ML** (`score_events`, contrato del clasificador ML): `load_bundle()` + `predict()` con índice = `event_id`.
 Estados: `ok`, `absent`, `incompatible`, `invalid_input` (por fila, con columna y motivo),
 `no_features`, `disabled` (sin `--model`). Fuera de `ok` no hay score; las reglas ML se omiten
 (`ml_rules_skipped`) y la evaluación determinista sigue igual. La explicación separa el umbral de la
@@ -148,19 +148,19 @@ uid), `observed`, `scope` con procedencia, `ml`, `revision`, `action`, `basis`
 {"state": "not_applied", "network_effect": false, "translatable": true,
  "meaning": "traducible al filtro de red, pendiente de acreditar el ámbito en vivo; no autoriza a aplicar",
  "conditions": {"agent": "lab-agent", "verdict": "drop", "dst_net": ["192.0.2.10/32"], "...": "..."},
- "impediments": ["E6 no aplica cambios de red: …", "ámbito pendiente de acreditar en vivo …",
+ "impediments": ["el motor de políticas no aplica cambios de red: …", "ámbito pendiente de acreditar en vivo …",
                  "evento histórico (synthetic): no se bloquea retroactivamente; …"]}
 ```
 
-«Decisión BLOCK» ≠ «regla instalada» ≠ «conexión bloqueada»: E6 solo produce la primera.
+«Decisión BLOCK» ≠ «regla instalada» ≠ «conexión bloqueada»: el motor de políticas solo produce la primera.
 
-## 5. Traducibilidad de la revisión completa (para E7, D-044)
+## 5. Traducibilidad de la revisión completa (para el laboratorio de red, D-044)
 
 `assess_revision(rules)` / `plan` evalúa **todas** las reglas habilitadas con su precedencia:
 
 | Estado | Significado |
 |---|---|
-| `translatable` | Traducción fiel a nftables en la tabla AIGate del namespace del agente. `conditions` lista exactamente lo que E7 puede instalar. **Revisión traducible al filtro de red, pendiente de acreditar el ámbito en vivo**: no autoriza a aplicar |
+| `translatable` | Traducción fiel a nftables en la tabla AIGate del namespace del agente. `conditions` lista exactamente lo que el laboratorio de red puede instalar. **Revisión traducible al filtro de red, pendiente de acreditar el ámbito en vivo**: no autoriza a aplicar |
 | `monitor_only` | Sin traducción fiel: selector no representable (dominio, categoría, ML, dirección distinta de `outbound`), `scope: any`, acción ALERT/REVIEW, o **conflicto** |
 | `not_required` | ALLOW traducible que no exceptúa ningún bloqueo traducible (coincide con el valor por defecto) |
 
@@ -186,7 +186,7 @@ se ven afectados, y una regla deshabilitada no causa conflicto. El plan depende 
 los eventos: un replay sin ejemplos de la excepción (solo `otro.example`) sigue mostrando el
 impedimento. `assess_revision` comprueba estos invariantes antes de devolver el plan.
 
-Efecto visible para el operador (fixture de puerto con variantes, correctivo E6):
+Efecto visible para el operador (fixture de puerto con variantes, corrección del motor de políticas):
 
 | Revisión | MONITOR (8443 / 443 / referencia) | Plan |
 |---|---|---|
@@ -198,20 +198,20 @@ En A y B la decisión lógica de 443 sigue siendo BLOCK, pero `enforcement.trans
 los impedimentos nombran la regla conflictiva; la vista `--format text monitor` lo muestra en la línea
 «filtro de red».
 
-Regla BLOCK sin `direction`: queda `translatable` con la limitación explícita de que E7 solo hará
+Regla BLOCK sin `direction`: queda `translatable` con la limitación explícita de que el laboratorio de red solo hará
 cumplir conexiones nuevas salientes; un evento con otra dirección muestra `translatable: false`.
 
-**Tres estados que la UI debe distinguir:** revisión guardada (`store.status().saved_revision`, E6),
-plan instalado (`installed_revision`, siempre `null` en E6; lo registrará E7) y conectividad verificada
-(prueba de conexión independiente, E7).
+**Tres estados que la UI debe distinguir:** revisión guardada (`store.status().saved_revision`, motor de políticas),
+plan instalado (`installed_revision`, siempre `null` en el motor de políticas; lo registrará el laboratorio de red) y conectividad verificada
+(prueba de conexión independiente, del laboratorio de red).
 
 ### Tabla selector → decisión → mecanismo → limitación
 
 `python -m aigate.policy --format text selectors` imprime `engine.SELECTOR_TABLE`:
 
-| Selector observado | Decisión posible | Mecanismo aplicable por E7 | Limitación |
+| Selector observado | Decisión posible | Mecanismo aplicable por el laboratorio de red | Limitación |
 |---|---|---|---|
-| `scope agent:<nombre>` | Condición previa de toda regla de agente | E7 verifica en vivo namespace/cgroup del agente y descendientes | historical/declared/external no acreditan pertenencia actual |
+| `scope agent:<nombre>` | Condición previa de toda regla de agente | el laboratorio de red verifica en vivo namespace/cgroup del agente y descendientes | historical/declared/external no acreditan pertenencia actual |
 | `scope any` | ALLOW/ALERT/BLOCK/REVIEW en la decisión | Ninguno (monitorización) | Sin punto de aplicación; firewall del host fuera de alcance |
 | `dst_net` | ALLOW/BLOCK/ALERT/REVIEW | nftables `ip/ip6 daddr` en la tabla AIGate del namespace | Una IP compartida afecta a todos sus servicios; no distingue SNI |
 | `dst_port` | ALLOW/BLOCK/ALERT/REVIEW | nftables `th dport` | Solo tcp/udp |
@@ -245,7 +245,7 @@ secuencia, borrador con `base` y `version`, `applied`) + `revisions/rNNNN.json` 
 - **Restaurar:** `restore(rev, expected_head, message="", expected_version=None)` publica una revisión
   nueva con `restored_from` y sustituye el borrador. `expected_version` (versión del borrador que vio
   el operador) se comprueba en el mismo bloqueo que `expected_head`: una pestaña antigua no descarta
-  cambios pendientes de otra aunque el HEAD no haya cambiado (correctivo E8-C02; la consola la pasa
+  cambios pendientes de otra aunque el HEAD no haya cambiado (corrección de la consola web; la consola la pasa
   siempre).
 - **Consultar:** `status` (`saved_revision`, `installed_revision`, `effective_state`, borrador
   pendiente u obsoleto), `history` (con `saved`/`applied`), `revision`, `diff(a, b)`,
@@ -321,27 +321,27 @@ data/manifests/v2/<session_id>.yaml --agent lab-agent [--model models/flow-class
   usan para inferir dominio (una IP compartida no identifica servicio).
 - `historical` procede del manifiesto y del perímetro registrado, no de identidad de proceso; atribuye
   todo el tráfico coherente del namespace al agente, incluidos sus descendientes y herramientas.
-- Las condiciones de `translatable` son el contrato que E7 traduce (§10); el motor de E6 no genera nft.
+- Las condiciones de `translatable` son el contrato que traduce el laboratorio de red (§10); el motor de políticas no genera nft.
 - El almacén es local y de un único host; `flock` no protege sistemas de ficheros de red.
 
-## 10. Aplicación en el namespace del agente (E7 + correctivo E7.1)
+## 10. Aplicación en el namespace del agente (laboratorio de red y corrección de aislamiento de /run/user)
 
 Código en `src/aigate/enforcement/`. Decisiones D-047…D-054 en `docs/DECISIONS.md`.
 MONITOR, SIMULATE y guardar un borrador siguen sin efectos de red; solo `apply`, `rollback`,
 `cleanup`, `rebind` y la reconciliación del helper tocan nftables, dentro del namespace autorizado
-y fijado. El helper delimita la autoridad de red; no reevalúa toda la semántica E6.
+y fijado. El helper delimita la autoridad de red; no reevalúa toda la semántica del motor de políticas.
 
 ### 10.1. Piezas
 
 | Pieza | Privilegio | Responsabilidad |
 |---|---|---|
-| `client.py` (`EnforcementClient`, `SudoTransport`, `LocalTransport`, `EnforcementUnavailable`, `agent_process`, `expected_effective`) | usuario | Fachada de E8. Construye la petición desde una revisión **guardada** y su plan E6; rechaza `draft`/`empty` y planes no representables antes de llamar al helper |
+| `client.py` (`EnforcementClient`, `SudoTransport`, `LocalTransport`, `EnforcementUnavailable`, `agent_process`, `expected_effective`) | usuario | Fachada de la consola web. Construye la petición desde una revisión **guardada** y su plan del motor de políticas; rechaza `draft`/`empty` y planes no representables antes de llamar al helper |
 | `nft.py` | ambos (stdlib) | Valida entradas tipadas, calcula `plan_digest`, renderiza la transacción y verifica la tabla leída con `nft -j` |
 | `scope.py` | root (stdlib) | Abre y fija el namespace; acredita el proceso del agente (§10.3) |
 | `helper.py` (`Enforcer`, `main`, `HELPER_VERSION`) | root (stdlib) | Valida cliente y petición, serializa por agente, vincula el namespace, reconcilia, aplica, verifica y registra |
-| `demo.py` | usuario | Recorrido E7 completo sobre la fachada (lo usan `scripts/e7_demo.py` y el laboratorio sin sudo) |
+| `demo.py` | usuario | Recorrido del laboratorio de red completo sobre la fachada (lo usan `scripts/lab_demo.py` y el laboratorio sin sudo) |
 | `scripts/enforcer_install.sh` | root desde clon revisado y protegido | Copia de root, configuración, sudoers sin argumentos, huellas y `enforcer.version`; `check` compara la instalada con la revisada y prueba la regla como la cuenta autorizada. Véase D-047 en `docs/HANDOFF.md`. |
-| `scripts/e7_lab.sh` | root desde el mismo clon | Namespace `aigate-e7`, veth local, tabla testigo `inet lab_foreign` y fixture ejecutado como usuario ordinario (`--user`). Root no escribe en `/run/user/<uid>`. |
+| `scripts/lab_setup.sh` | root desde el mismo clon | Namespace `aigate-e7`, veth local, tabla testigo `inet lab_foreign` y fixture ejecutado como usuario ordinario (`--user`). Root no escribe en `/run/user/<uid>`. |
 
 ### 10.2. Protocolo (una petición JSON por stdin, una respuesta por stdout)
 
@@ -389,18 +389,18 @@ Respuesta: `ok`, `result` (`status`, `preview`, `applied`, `already_effective`, 
 
 | Estado | Dónde se ve | Qué significa |
 |---|---|---|
-| Decisión BLOCK | MONITOR (`action`) | La política deniega ese tráfico (E6) |
+| Decisión BLOCK | MONITOR (`action`) | La política deniega ese tráfico (motor de políticas) |
 | Regla instalada | `kernel_consistent`, `current.effective`, `kernel.header`, `installed` | La tabla del kernel coincide regla a regla con el plan de esa revisión |
-| Conexión nueva denegada y verificada | `scripts/e7_demo.py`: sonda con `timeout` **y** contador del `drop` creciendo **y** control externo alcanzando la misma IP y puerto | El fallo se atribuye al filtro. El helper nunca lo afirma (`connection_verified: false`) |
+| Conexión nueva denegada y verificada | `scripts/lab_demo.py`: sonda con `timeout` **y** contador del `drop` creciendo **y** control externo alcanzando la misma IP y puerto | El fallo se atribuye al filtro. El helper nunca lo afirma (`connection_verified: false`) |
 
-### 10.5. Concurrencia: token de generación (E7.1)
+### 10.5. Concurrencia: token de generación (aislamiento de /run/user)
 
 `current.token = {epoch, generation, revision, digest}`. `epoch` identifica el fichero de estado;
 `generation` sube **exactamente una vez** por transición confirmada (apply, rollback o cleanup con
 éxito, reconciliación que confirma una operación pendiente, rebind) y **no** sube con
 `already_effective`, `already_clean`, rechazos ni fallos restaurados. `apply`, `rollback`, `cleanup` y
 `rebind` exigen el token completo vigente; cualquier diferencia (incluida la falta de `generation` o
-un token del formato de E7) → `stale_request`. Así, un token de «r1» anterior a A→B→A o el de «sin
+un token del formato del laboratorio) → `stale_request`. Así, un token de «r1» anterior a A→B→A o el de «sin
 revisión» anterior a un apply + cleanup quedan obsoletos aunque el contenido coincida.
 
 ### 10.6. Idempotencia y resultados históricos
@@ -409,7 +409,7 @@ revisión» anterior a un apply + cleanup quedan obsoletos aunque el contenido c
   proceso y token; no el propio id). Se registra como `accepted` junto con `pending` **antes** de tocar
   el kernel y pasa a `done` con su respuesta.
 - Mismo id + misma huella → la respuesta registrada con `replayed: true, historical: true`, más el
-  bloque `current` del momento. **El resultado histórico no es el estado actual**: E8 muestra
+  bloque `current` del momento. **El resultado histórico no es el estado actual**: la consola web muestra
   `current`.
 - Mismo id + contenido distinto → `request_id_conflict` (nunca se ignora en silencio la segunda).
 - Si la reconciliación demuestra que una operación pendiente no tuvo efecto, su id se libera y un
@@ -434,7 +434,7 @@ Al recibir cualquier petición, con el namespace ya fijado y validado:
 | Tabla `inet aigate_policy` sin comentario de propiedad | **No la toca**: `recovery = foreign_table`; mutaciones rechazadas; se reevalúa en cada petición | Ninguno |
 | `pending` o vínculo de otro namespace | **No escribe**: `recovery = netns_changed` | Ninguno |
 | Restauración no verificable | `failed_unverified`, `recovery = restore_unverified`, `kernel_consistent: false`; no bloquea: un apply/cleanup posterior lo resuelve | Intentado |
-| Estado de E7 (formato 1) | Se migra sin perder efectiva, historial ni diario; con tabla propia cuya cabecera coincide → vínculo `kernel_header`; con `pending` o sin evidencia → `legacy_unbound` | Ninguno |
+| Estado del laboratorio (formato 1) | Se migra sin perder efectiva, historial ni diario; con tabla propia cuya cabecera coincide → vínculo `kernel_header`; con `pending` o sin evidencia → `legacy_unbound` | Ninguno |
 
 `rebind` (solo `netns_changed`/`legacy_unbound`): acredita al agente **en el namespace actual**, borra
 allí únicamente una tabla propia si existiera, abandona el `pending`, pasa la efectiva al historial,
@@ -445,33 +445,33 @@ namespace antiguo se informa (`kernel_consistent: false`) si la ruta vuelve a é
 
 | Operación | Qué hace | Efecto de red |
 |---|---|---|
-| `PolicyStore.restore(rev)` | Publica una revisión **guardada** nueva con las reglas de `rev` (E6) | Ninguno |
+| `PolicyStore.restore(rev)` | Publica una revisión **guardada** nueva con las reglas de `rev` (motor de políticas) | Ninguno |
 | `rollback` | Reinstala la revisión **efectiva** anterior que guarda el helper | Sí, verificado |
 | `cleanup` | Borra la tabla propia; las reglas ajenas y el host quedan intactos | Sí, verificado |
-| Manual (último recurso) | Solo si `nft list table inet aigate_policy` muestra un comentario `aigate-enforcer agent=lab-agent …`: borrar esa tabla; después `sudo scripts/e7_lab.sh down` | Borra objetos propios |
+| Manual (último recurso) | Solo si `nft list table inet aigate_policy` muestra un comentario `aigate-enforcer agent=lab-agent …`: borrar esa tabla; después `sudo scripts/lab_setup.sh down` | Borra objetos propios |
 
 ### 10.8. Errores y acción recomendada
 
 Cada `error` y cada `recovery` llevan `action` (texto para el operador).
 
-| `error.code` | E8 debe |
+| `error.code` | La consola web debe |
 |---|---|
 | `stale_request` | Refrescar `status`, mostrar el cambio y pedir de nuevo la confirmación (nuevo `request_id`) |
-| `request_id_conflict` | Error de programación de E8: generar un id nuevo para la acción distinta |
+| `request_id_conflict` | Error de programación de la consola web: generar un id nuevo para la acción distinta |
 | `recovery_required` | Mostrar `current.recovery` y su `action`; ofrecer `rebind` solo si el código lo admite |
 | `foreign_table` | Pedir al operador que retire o renombre la tabla ajena fuera de AIGate |
 | `scope_*` | El agente no está donde se cree: refrescar su pid/starttime; `scope_host_netns` es un error de configuración |
 | `no_history`, `rebind_not_needed` | Informar; no reintentar |
-| `plan_*`, `invalid_revision`, `plan_digest_mismatch` | No aplicable: la revisión debe corregirse en E6 |
+| `plan_*`, `invalid_revision`, `plan_digest_mismatch` | No aplicable: la revisión debe corregirse en el motor de políticas |
 | `nft_error`, `verification_failed` | Mostrar el mensaje; la revisión anterior sigue efectiva; consultar `status` |
 | `unauthorized`, `unknown_agent`, `invalid_request`, `untrusted_config` | Error de instalación/configuración |
 
 Fallos del transporte (`EnforcementUnavailable.code`): `helper_missing`, `sudo_denied`,
-`transport_timeout`, `invalid_response`. E8 debe seguir ofreciendo MONITOR y SIMULATE sin helper.
+`transport_timeout`, `invalid_response`. La consola web debe seguir ofreciendo MONITOR y SIMULATE sin helper.
 Tras `transport_timeout` el resultado es desconocido: reenviar **la misma** petición (mismo id y
 token) devuelve el resultado registrado o la ejecuta una vez.
 
-### 10.9. Flujo de E8 (referencia)
+### 10.9. Flujo de la consola web (referencia)
 
 ```python
 client = EnforcementClient(PolicyStore(), "lab-agent", SudoTransport())
@@ -492,9 +492,9 @@ client = EnforcementClient(PolicyStore(), "lab-agent", SudoTransport())
 13. `rollback`/`cleanup` siguen el mismo patrón (token mostrado + id por confirmación).
 
 Compatibilidad: `expected_effective(response)` devuelve ahora `response["current"]["token"]`
-(cambio incompatible con el cliente de E7, intencionado: los tokens `{revision, digest}` se rechazan).
+(cambio incompatible con el cliente del laboratorio de red, intencionado: los tokens `{revision, digest}` se rechazan).
 
-## 11. Consumo desde la consola web (E8)
+## 11. Consumo desde la consola web
 
 La consola (`src/aigate/dashboard/`, `docs/DASHBOARD.md`) implementa el flujo de §10.9 sin lógica
 propia de políticas ni de enforcement:

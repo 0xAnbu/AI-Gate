@@ -1,10 +1,10 @@
-"""Recorrido E7 de extremo a extremo con la fachada que usará E8.
+"""Recorrido del laboratorio de red de extremo a extremo con la fachada que usará la consola web.
 
-Lo ejecuta un cliente **sin privilegios** (``scripts/e7_demo.py``) contra el helper
+Lo ejecuta un cliente **sin privilegios** (``scripts/lab_demo.py``) contra el helper
 instalado (``SudoTransport``), o el laboratorio en namespace de usuario de las pruebas
 (``LocalTransport``). Ambos usan :class:`EnforcementClient` y las mismas peticiones.
 
-Topología (``scripts/e7_lab.sh``): namespace ``aigate-e7`` con ``veth-n-e7`` 10.203.7.2/30;
+Topología (``scripts/lab_setup.sh``): namespace ``aigate-e7`` con ``veth-n-e7`` 10.203.7.2/30;
 el host tiene ``veth-h-e7`` 10.203.7.1/30 y sirve el fixture HTTP en dos puertos de esa
 misma IP. El «agente» es ``fixtures/agent_probe.py`` (FIXTURE) dentro del namespace, con un
 hijo persistente. El control externo es este mismo proceso, en el namespace del host.
@@ -60,14 +60,16 @@ def revision_rules(cfg: LabConfig) -> dict[str, list[dict[str, Any]]]:
             "id": "wl-lab-allowed",
             "kind": "whitelist",
             "scope": f"agent:{AGENT}",
-            "reason": f"E7: excepción exacta TCP/{cfg.allowed_port} del destino de laboratorio",
+            "reason": (
+                f"laboratorio: excepción exacta TCP/{cfg.allowed_port} del destino de laboratorio"
+            ),
             "match": destination | {"dst_port": [cfg.allowed_port]},
         },
         {
             "id": "bl-lab-host",
             "kind": "blacklist",
             "scope": f"agent:{AGENT}",
-            "reason": "E7: destino de laboratorio bloqueado para el agente",
+            "reason": "laboratorio: destino de laboratorio bloqueado para el agente",
             "match": destination,
         },
     ]
@@ -133,7 +135,7 @@ def counters(status: dict[str, Any]) -> dict[str, int]:
 
 
 def start_servers(cfg: LabConfig) -> list[subprocess.Popen]:
-    """Unprivileged HTTP fixture on the lab IP and both ports (también lo usa E8)."""
+    """Unprivileged HTTP fixture on the lab IP and both ports (también lo usa la consola web)."""
     servers = [
         subprocess.Popen(
             [sys.executable, str(cfg.fixture_server), "--host", cfg.host_ip, "--port", str(port)],
@@ -174,11 +176,12 @@ EVERYONE = [
 
 
 def e6_trace(store: PolicyStore, cfg: LabConfig, ref: str, process: dict[str, int]) -> dict:
-    """Decisión E6 y plan para los tres intentos del laboratorio (agente 18080/18443, externo)."""
+    """Decisión del motor de políticas y plan para los tres intentos del laboratorio."""
     rules, label = store.rules_for(ref)
     evidence = (
-        f"proceso {process['pid']} acreditado en vivo por E7 en el namespace del agente; "
-        "el evento E6 no puede declarar 'verified', la acreditación viaja en scope"
+        f"proceso {process['pid']} acreditado en vivo por el laboratorio de red "
+        "en el namespace del agente; el evento no puede declarar 'verified', "
+        "la acreditación viaja en scope"
     )
     agent_scope = {"agent": AGENT, "provenance": "historical", "evidence": evidence}
     external = {"agent": None, "provenance": "external", "evidence": "proceso del host"}
@@ -191,7 +194,7 @@ def e6_trace(store: PolicyStore, cfg: LabConfig, ref: str, process: dict[str, in
         event_from_dict(
             {
                 "event_id": name,
-                "origin": {"kind": "synthetic", "source": "E7 lab probe (FIXTURE)"},
+                "origin": {"kind": "synthetic", "source": "sonda del laboratorio de red (FIXTURE)"},
                 "orig_h": orig,
                 "resp_h": cfg.host_ip,
                 "resp_p": port,
@@ -224,7 +227,7 @@ def run(
     store_dir: Path | None = None,
     reopen: Callable[[], Transport] | None = None,
 ) -> dict[str, Any]:
-    """Execute the full E7 walkthrough. ``reopen`` builds a fresh transport (restart)."""
+    """Execute the full lab walkthrough. ``reopen`` builds a fresh transport (restart)."""
     rec = Recorder()
     store = PolicyStore(store_dir or Path(tempfile.mkdtemp(prefix="aigate-e7-store-")))
     store.init()
@@ -253,13 +256,17 @@ def run(
         )
 
         rules = revision_rules(cfg)
-        r1 = store.save_rules(rules["nominal"], "E7 nominal", expected_head=store.head()).id
-        r2 = store.save_rules(rules["conflict"], "E7 conflicto REVIEW", expected_head=r1).id
+        r1 = store.save_rules(
+            rules["nominal"], "laboratorio nominal", expected_head=store.head()
+        ).id
+        r2 = store.save_rules(
+            rules["conflict"], "laboratorio conflicto REVIEW", expected_head=r1
+        ).id
         rec.step("revisions", {"nominal": r1, "conflict": r2})
         trace1 = rec.step("e6_trace:nominal", e6_trace(store, cfg, r1, process))
         rec.check(
-            "E6: whitelist específica gana en 18080, blacklist en 18443, externo por defecto; "
-            "plan accept antes de drop",
+            "motor de políticas: whitelist específica gana en 18080, blacklist en 18443, "
+            "externo por defecto; plan accept antes de drop",
             trace1["decisions"]
             == {
                 "agent_allowed": {"action": "ALLOW", "rule_id": "wl-lab-allowed", "basis": "rule"},
@@ -395,8 +402,8 @@ def run(
         trace2 = rec.step("e6_trace:conflict", e6_trace(store, cfg, r2, process))
         preview2 = rec.step("preview:conflict", client.preview(r2, process))
         rec.check(
-            "conflicto: E6 decide REVIEW/BLOCK pero el plan no instala nada; preview retira "
-            "accept y drop y explica exclusiones",
+            "conflicto: el motor de políticas decide REVIEW/BLOCK pero el plan no instala "
+            "nada; preview retira accept y drop y explica exclusiones",
             trace2["decisions"]["agent_blocked"]["action"] == "BLOCK"
             and trace2["plan"]["install_order"] == []
             and preview2["ok"]
@@ -471,6 +478,6 @@ def run(
 
 
 def summary(result: dict[str, Any]) -> str:
-    lines = [f"E7 recorrido: {'PASS' if result['passed'] else 'FAIL'}"]
+    lines = [f"Recorrido del laboratorio: {'PASS' if result['passed'] else 'FAIL'}"]
     lines += [f"  [{'ok' if c['passed'] else 'FALLO'}] {c['check']}" for c in result["checks"]]
     return "\n".join(lines)

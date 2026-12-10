@@ -69,7 +69,7 @@ export async function startApi(entry?: string): Promise<ApiServer> {
   if (!existsSync(DEMO_STORE)) {
     throw new Error(
       `falta el almacén demo en ${DEMO_STORE}: ejecuta \`python scripts/seed_demo_state.py\` ` +
-        '(fixture versionado) o `python scripts/e9_demo.py prepare` (demo real con zeek)',
+        '(fixture versionado) o `python scripts/demo_walkthrough.py prepare` (demo real con zeek)',
     );
   }
   cpSync(DEMO_STORE, path.join(stateDir, 'policy'), { recursive: true });

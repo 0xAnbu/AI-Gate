@@ -189,24 +189,25 @@ async function installableRows(page) {
   );
 }
 
+/**
+ * Elige un valor en un selector simple de la consola.
+ *
+ * El control es un combobox de solo selección: abre su lista al pulsarlo y cada opción publica
+ * `data-value` y un `data-testid` derivado del campo (`<testId>-option-<valor>`). El clic espera a
+ * que la opción exista, así que sirve también de espera de los valores que llegan de la API.
+ */
+async function pickOption(page, testId, value) {
+  await page.getByTestId(testId).click();
+  await page.getByTestId(`${testId}-option-${value}`).click();
+}
+
 /** Abre la pestaña de simulación con una fuente elegida, sin simular. */
 async function openSimulation(page, base, sourceId = SOURCE) {
-  await page.goto(`${base}/reglas?tab=Simulaci%C3%B3n`);
+  await page.goto(`${base}/reglas?tab=simulacion`);
   await page.locator('[data-tour-id="simulation-panel"]').waitFor({ state: 'visible' });
   await settle(page);
-  if (sourceId !== null) {
-    await page.waitForFunction(
-      (id) => {
-        const select = document.querySelector('[data-testid="sim-source"]');
-        return (
-          select instanceof HTMLSelectElement && [...select.options].some((o) => o.value === id)
-        );
-      },
-      sourceId,
-      { timeout: 30000 },
-    );
-    await page.getByTestId('sim-source').selectOption(sourceId);
-  }
+  // `pickOption` espera a que el motor publique la fuente: su opción no existe antes de desplegar.
+  if (sourceId !== null) await pickOption(page, 'sim-source', sourceId);
 }
 
 /** Pulsa «Simular borrador» y espera al resultado. */
@@ -542,7 +543,7 @@ function scenarios(api) {
           before['Fuente (huella)'],
         );
 
-        await page.getByTestId('sim-source').selectOption(OTHER_SOURCE);
+        await pickOption(page, 'sim-source', OTHER_SOURCE);
         await page
           .locator('[data-testid="sim-stale"]')
           .waitFor({ state: 'visible', timeout: 30000 });
@@ -590,7 +591,7 @@ function scenarios(api) {
           'tras simular no hay aviso de obsolescencia',
         );
 
-        await page.getByTestId('sim-base').selectOption('r0001');
+        await pickOption(page, 'sim-base', 'r0001');
         await page
           .locator('[data-testid="sim-stale"]')
           .waitFor({ state: 'visible', timeout: 30000 });
@@ -625,7 +626,7 @@ function scenarios(api) {
       allowed: [],
       async run(page, base, checks) {
         await openSimulation(page, base);
-        await page.getByTestId('sim-base').selectOption('empty');
+        await pickOption(page, 'sim-base', 'empty');
         await simulate(page);
         const engine = await api.post('/simulation', {
           source_id: SOURCE,
@@ -658,7 +659,7 @@ function scenarios(api) {
         );
 
         // Un cambio real sigue invalidando: la ausencia de huella no vuelve insensible la vista.
-        await page.getByTestId('sim-source').selectOption(OTHER_SOURCE);
+        await pickOption(page, 'sim-source', OTHER_SOURCE);
         await page
           .locator('[data-testid="sim-stale"]')
           .waitFor({ state: 'visible', timeout: 30000 });

@@ -4,7 +4,7 @@ Fuentes admitidas:
 
 * **Replay de una sesión Zeek** (:func:`replay_session`): tupla de red y ``service``
   desde la fila de ``conn.log``; SNI (``ssl.log``) y ``Host`` (``http.log``) unidos por
-  ``uid`` y conservados como evidencias distintas; features E4 desde
+  ``uid`` y conservados como evidencias distintas; features del artefacto de features desde
   :func:`aigate.features.dataset.session_observations`, unidas por la clave
   ``(session_id, flow_index)`` y comprobadas con ``uid``. El ámbito solo es
   ``historical`` si el manifiesto de **esa** sesión registró punto de observación,
@@ -13,12 +13,12 @@ Fuentes admitidas:
 * **Fichero JSON/JSONL** (:func:`load_events`): fixtures sintéticos o eventos de otra
   fuente, validados campo a campo.
 
-La evidencia de ámbito nunca es «verificada» en E6: ``historical`` (registrada al
-capturar), ``declared`` (afirmada por el cliente), ``external`` (fuera del perímetro)
-o ``unknown``. Solo E7 podrá acreditar pertenencia actual.
+La evidencia de ámbito nunca es «verificada» en el motor de políticas: ``historical``
+(registrada al capturar), ``declared`` (afirmada por el cliente), ``external`` (fuera del
+perímetro) o ``unknown``. Solo el laboratorio de red podrá acreditar pertenencia actual.
 
-Scores ML (:func:`score_events`): contrato E5 (``load_bundle``/``predict``). Modelo
-ausente, incompatible o fila inválida → estado explícito, sin score inventado.
+Scores ML (:func:`score_events`): contrato del clasificador ML (``load_bundle``/``predict``).
+Modelo ausente, incompatible o fila inválida → estado explícito, sin score inventado.
 """
 
 from __future__ import annotations
@@ -316,7 +316,7 @@ def event_from_dict(data: Mapping[str, Any], default_source: str = "") -> Event:
     if provenance not in PROVENANCES:
         raise EvidenceError(
             f"scope.provenance {provenance!r} ∉ {PROVENANCES}; la pertenencia actual solo la "
-            "acredita E7 en vivo",
+            "acredita el laboratorio de red en vivo",
             event_id,
         )
     features = data.get("features")
@@ -496,7 +496,7 @@ def replay_session(
 def attach_features(
     events: Sequence[Event], observations: Iterable[Mapping[str, Any]]
 ) -> list[Event]:
-    """Join E4 observations to events by ``(session_id, flow_index)``, checking ``uid``.
+    """Join artefact observations to events by ``(session_id, flow_index)``, checking ``uid``.
 
     Raises:
         EvidenceError: clave duplicada, observación sin evento, o ``uid`` distinto.
@@ -513,7 +513,9 @@ def attach_features(
         key = (str(event.session_id), event.flow_index)
         obs = by_key.pop(key, None) if event.flow_index is not None else None
         if obs is None:
-            raise EvidenceError("sin observación E4 para el flujo", event.event_id)
+            raise EvidenceError(
+                "sin observación del artefacto de features para el flujo", event.event_id
+            )
         if str(obs.get("uid") or "") != str(event.uid or ""):
             raise EvidenceError(
                 f"uid incoherente: evento {event.uid!r} ≠ observación {obs.get('uid')!r}",
@@ -562,7 +564,7 @@ def score_events(
     rows: dict[str, Mapping[str, Any]] = {}
     for event in events:
         if event.features is None:
-            out[event.event_id] = MLEvidence("no_features", "evento sin features E4")
+            out[event.event_id] = MLEvidence("no_features", "evento sin features del artefacto")
         else:
             rows[event.event_id] = event.features
     if not rows:

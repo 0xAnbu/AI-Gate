@@ -1,4 +1,5 @@
-"""E5: CLI pública de entrenamiento e inferencia, bundle, entradas inválidas y recuperación.
+"""Clasificador ML: CLI pública de entrenamiento e inferencia, bundle, entradas inválidas y
+recuperación.
 
 El entrenamiento de la CLI usa el protocolo por defecto sobre un corpus sintético
 pequeño; la inferencia se ejecuta en procesos nuevos.
@@ -280,20 +281,50 @@ def test_changing_test_data_after_freezing_does_not_change_selection(tmp_path) -
     assert report_b["test"]["selected"] != report["test"]["selected"]
 
 
-def test_private_products_are_ignored_by_git() -> None:
-    paths = [
+def test_default_model_bundle_is_versioned_and_other_products_are_ignored() -> None:
+    """El bundle por defecto viaja en el repositorio; el resto de artefactos, no.
+
+    El clasificador entrenado es el modelo por defecto del proyecto: una instalación limpia tiene
+    que poder usarlo sin entrenar ni configurar nada. Los reentrenamientos y el corpus siguen fuera
+    del historial.
+    """
+    shipped = [
         "models/flow-classifier/model.joblib",
         "models/flow-classifier/metadata.json",
         "models/flow-classifier/evaluation.json",
         "models/flow-classifier/splits.tsv",
-        "data/processed/features/features.tsv",
     ]
-    result = subprocess.run(
-        ["git", "-C", str(ROOT), "check-ignore", "--no-index", *paths],
+    private = [
+        "data/processed/features/features.tsv",
+        "models/work-in-progress/model.joblib",
+    ]
+    for path in shipped:
+        assert (ROOT / path).is_file(), f"falta el bundle versionado: {path}"
+    ignored = subprocess.run(
+        ["git", "-C", str(ROOT), "check-ignore", "--no-index", *private],
         capture_output=True,
         text=True,
         encoding="utf-8",
     )
-    if result.returncode == 128:
+    published = subprocess.run(
+        ["git", "-C", str(ROOT), "check-ignore", "--no-index", *shipped],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    if ignored.returncode == 128 or published.returncode == 128:
         pytest.skip("sin repositorio git")
-    assert sorted(result.stdout.split()) == sorted(paths)
+    assert sorted(ignored.stdout.split()) == sorted(private)
+    assert published.stdout.split() == []
+
+
+def test_default_model_bundle_loads_without_training() -> None:
+    """Carga verificada y score real del bundle publicado, sin corpus ni `make train`."""
+    bundle = inf.load_bundle(ROOT / "models" / "flow-classifier")
+    assert bundle.threshold == pytest.approx(0.5)
+    assert bundle.contract_id == inf.input_contract()["contract_id"]
+    recorded = np.asarray(bundle.metadata["self_check"]["scores"], dtype="float64")
+    scores = inf.estimator_scores(bundle.estimator, inf.self_check_frame())
+    # Las filas de autocomprobación se puntúan igual que cuando se entrenó: el bundle no se ha
+    # alterado y el entorno de librerías es el que declara.
+    assert np.allclose(scores, recorded, rtol=0.0, atol=inf.SELF_CHECK_TOLERANCE)

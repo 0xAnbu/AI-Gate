@@ -1,4 +1,5 @@
-"""Identidad de ejecución (E9, cgroups v2): contrato, degradación y pertenencia real.
+"""Identidad de ejecución (demo de extremo a extremo, cgroups v2): contrato, degradación y
+pertenencia real.
 
 Los casos de ``/proc`` se construyen sobre un árbol falso para poder forzar carreras que en
 el kernel real son difíciles de reproducir (PID reutilizado, cgroup recreado, namespace

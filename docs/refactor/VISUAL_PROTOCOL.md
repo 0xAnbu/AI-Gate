@@ -43,7 +43,7 @@ PR #29 no es referencia visual ni funcional.
 
 ## 3. Datos deterministas
 
-1. Demo pública generada por el propio repo: `python scripts/e9_demo.py prepare` (captura real con
+1. Demo pública generada por el propio repo: `python scripts/demo_walkthrough.py prepare` (captura real con
    `tcpdump` + `zeek` en `unshare -rnm`, sin privilegios). Aporta, entre otros artefactos, el
    almacén `var/demo/policy` con las revisiones `r0001`, `r0002` y un borrador de dos reglas.
 2. Ese almacén se **copia** a un directorio de estado externo y la consola arranca con
@@ -130,7 +130,7 @@ máscara.
 
 ```bash
 # 1. datos deterministas (idempotente)
-python scripts/e9_demo.py prepare
+python scripts/demo_walkthrough.py prepare
 
 # 2. captura: arranca la consola en un puerto libre de 127.0.0.1, captura y la cierra
 node <evidencia>/capture.mjs --out <evidencia>/visual

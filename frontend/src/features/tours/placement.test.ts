@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CARD_GAP,
+  CARD_WIDTH,
   MIN_CARD_HEIGHT,
   MIN_CARD_WIDTH,
   overlapArea,
@@ -97,7 +98,9 @@ describe('colocación de la tarjeta', () => {
     const placement = placeCard(target, DESKTOP_CARD, viewport, 'auto');
 
     expect(['left', 'right']).toContain(placement.side);
-    expect(placement.width).toBeLessThanOrEqual(400 - CARD_GAP);
+    // La tarjeta nunca es más ancha que el hueco ni que su ancho de diseño, y no invade el objetivo.
+    expect(placement.width).toBeLessThanOrEqual(CARD_WIDTH);
+    expect(placement.left + placement.width).toBeLessThanOrEqual(viewport.width - VIEWPORT_MARGIN);
     expect(overlapArea(placement, target)).toBe(0);
   });
 

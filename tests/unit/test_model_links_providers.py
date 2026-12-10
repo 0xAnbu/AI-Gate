@@ -1,4 +1,4 @@
-"""E5: D-036 (flujos de enlace) y proveedor no visto, con fixtures sintéticos."""
+"""Clasificador ML: D-036 (flujos de enlace) y proveedor no visto, con fixtures sintéticos."""
 
 from __future__ import annotations
 

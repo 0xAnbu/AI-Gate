@@ -53,6 +53,23 @@
   gap: var(--spacing-sm);
 }
 
+/* Señal de desplazamiento: cuando queda texto por debajo, el borde inferior se desvanece y la
+ * tarjeta lo dice con una línea propia. Son dos señales y no una: el degradado se pierde con el
+ * contraste alto o en una captura reducida, la línea no. */
+.content[data-more='true'] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
+}
+
+.scrollHint {
+  flex: 0 0 auto;
+  margin: 0;
+  padding-top: var(--spacing-2xs);
+  border-top: 1px dashed var(--color-line-strong);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-xs);
+  text-align: right;
+}
+
 .card:focus-visible {
   outline: var(--border-focus-width) solid var(--color-focus);
   outline-offset: 2px;

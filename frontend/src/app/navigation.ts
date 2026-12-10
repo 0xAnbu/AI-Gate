@@ -22,27 +22,44 @@ export const PAGES: readonly NavigationPage[] = [
   { path: '/reglas', label: 'Reglas', icon: 'rules', end: false },
 ];
 
+/** Una pestaña de Reglas: `id` viaja en la URL, `label` es lo que se lee. */
+export interface RulesTabSpec {
+  /** Identificador de navegación: ASCII, sin tildes ni espacios. */
+  readonly id: string;
+  /** Texto visible, con la ortografía correcta. */
+  readonly label: string;
+}
+
 /**
  * Pestañas de Reglas, en el orden del baseline (`rules.TABS`).
  *
- * La pestaña abierta vive en la URL como `?tab=<etiqueta>`, que es lo que escribe
- * `st.tabs(key="tab", bind="query-params")`: las capturas del T00 lo confirman
- * (`/reglas?tab=Simulaci%C3%B3n`, `?tab=Aplicaci%C3%B3n`, `?tab=Historial`). La primera
- * pestaña no lleva parámetro.
+ * La pestaña abierta vive en la URL como `?tab=<id>`. El valor es **ASCII** —`simulacion`,
+ * `aplicacion`— porque una URL con tildes obliga a codificarlas (`%C3%B3`) y se rompe al copiarla;
+ * la etiqueta visible conserva su ortografía. La primera pestaña no lleva parámetro.
  */
-export const RULES_TABS = ['Borrador y reglas', 'Simulación', 'Aplicación', 'Historial'] as const;
+export const RULES_TABS: readonly RulesTabSpec[] = [
+  { id: 'borrador', label: 'Borrador y reglas' },
+  { id: 'simulacion', label: 'Simulación' },
+  { id: 'aplicacion', label: 'Aplicación' },
+  { id: 'historial', label: 'Historial' },
+];
 
-export type RulesTab = (typeof RULES_TABS)[number];
+export type RulesTab = (typeof RULES_TABS)[number]['id'];
 
-export const DEFAULT_RULES_TAB: RulesTab = 'Borrador y reglas';
+export const DEFAULT_RULES_TAB: RulesTab = 'borrador';
 
-/** Pestaña que nombra el parámetro `?tab=`; una etiqueta desconocida cae en la primera. */
+/** Pestaña que nombra el parámetro `?tab=`; un valor desconocido cae en la primera. */
 export function tabFromParam(value: string | null): RulesTab {
-  const match = RULES_TABS.find((tab) => tab === value);
-  return match ?? DEFAULT_RULES_TAB;
+  const match = RULES_TABS.find((tab) => tab.id === value);
+  return match?.id ?? DEFAULT_RULES_TAB;
 }
 
 /** Valor de `?tab=` para una pestaña: la primera no ensucia la URL. */
 export function paramForTab(tab: RulesTab): string | null {
   return tab === DEFAULT_RULES_TAB ? null : tab;
+}
+
+/** Texto visible de una pestaña; un id desconocido no inventa etiqueta. */
+export function tabLabel(tab: RulesTab): string {
+  return RULES_TABS.find((spec) => spec.id === tab)?.label ?? tab;
 }
