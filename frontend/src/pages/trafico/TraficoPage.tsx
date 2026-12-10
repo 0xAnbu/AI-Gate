@@ -85,7 +85,7 @@ export function TraficoPage() {
   const [page, setPage] = useState(1);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
-  const published = sources.data ?? [];
+  const published = useMemo(() => sources.data ?? [], [sources.data]);
   const requestedId = searchParams.get(SOURCE_PARAM);
   const requested = published.find((item) => item.id === requestedId) ?? null;
   const source = requested ?? pickSource(published);

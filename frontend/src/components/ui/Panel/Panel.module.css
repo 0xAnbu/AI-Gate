@@ -17,7 +17,7 @@
   background-position: center, var(--texture-position-panel);
   background-repeat: no-repeat;
 }
-.panel[data-panel*="panel-history"]{
+.panel[data-panel*='panel-history'] {
   margin-bottom: 12px;
 }
 

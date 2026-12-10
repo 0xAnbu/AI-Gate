@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 
 import { Field } from './Field';
 import styles from './Form.module.css';
@@ -42,21 +42,25 @@ export function RangeSlider({
   const labelId = `${startId}-label`;
   const [start, end] = value;
   // Posición del tramo elegido dentro de la pista: es el segmento que se pinta destacado, y los
-  // dos exteriores se quedan con el color de la pista.
+  // dos exteriores se quedan con el color de la pista. La geometría la declara el CSS Module; aquí
+  // solo viajan dos porcentajes como variables de la pista (un componente no escribe estilos
+  // inline: la regla del cliente lo prohíbe y los tokens son la única fuente de medidas).
+  const fill = useRef<HTMLSpanElement>(null);
   const span = max - min;
-  const percent = (position: number): number =>
-    span <= 0 ? 0 : Math.min(Math.max(((position - min) / span) * 100, 0), 100);
+  useLayoutEffect(() => {
+    const track = fill.current;
+    if (track === null) return;
+    const percent = (position: number): number =>
+      span <= 0 ? 0 : Math.min(Math.max(((position - min) / span) * 100, 0), 100);
+    track.style.setProperty('--range-from', `${percent(start)}%`);
+    track.style.setProperty('--range-to', `${percent(end)}%`);
+  }, [start, end, min, max, span]);
 
   return (
     <Field labelId={labelId} htmlFor={startId} label={label}>
       <div className={styles.range} role="group" aria-labelledby={labelId}>
         <span className={styles.rail} aria-hidden="true" />
-        <span
-          className={styles.railFill}
-          aria-hidden="true"
-          data-testid="range-fill"
-          style={{ left: `${percent(start)}%`, width: `${percent(end) - percent(start)}%` }}
-        />
+        <span className={styles.railFill} ref={fill} aria-hidden="true" data-testid="range-fill" />
         <input
           id={startId}
           className={styles.thumb}

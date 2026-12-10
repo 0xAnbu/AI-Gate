@@ -456,6 +456,8 @@
 .railFill {
   position: absolute;
   top: 50%;
+  left: var(--range-from, 0%);
+  width: calc(var(--range-to, 100%) - var(--range-from, 0%));
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--color-primary-strong);
