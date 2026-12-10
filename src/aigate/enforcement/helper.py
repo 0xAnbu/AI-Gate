@@ -50,7 +50,7 @@ from aigate.platform import enable_utf8_stdio
 
 from . import engine as engines
 from .engine import BackendError, Engine, Entry, Header, Pin, Scope, TableState
-from .nft import MAX_ENTRIES, PlanError, canonical, parse_entries, plan_digest
+from .nft import MAX_ENTRIES, PlanError, canonical, parse_domains, parse_entries, plan_digest
 from .scope import ScopeError
 
 CONFIG_PATH: Final = "/etc/aigate/enforcer.json"
@@ -65,6 +65,8 @@ MUTATING: Final = frozenset({"apply", "rollback", "cleanup", "rebind"})
 #: cleanup sobre la tabla propia es precisamente cómo se resuelve).
 BLOCKING_RECOVERY: Final = frozenset({"netns_changed", "legacy_unbound", "foreign_table"})
 _TOKEN_RE: Final = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
+#: Campos obligatorios del plan de una revisión; ``domains`` se admite y se valida aparte.
+PLANNED_KEYS: Final = frozenset({"id", "digest", "plan_digest", "entries", "excluded"})
 _REV_RE: Final = re.compile(r"^r\d{4,}$")
 _DIGEST_RE: Final = re.compile(r"^[0-9a-f]{16}$")
 _BASE: Final = frozenset({"op", "agent", "request_id"})
@@ -379,6 +381,24 @@ class Enforcer:
             if requests[key]["state"] != "accepted":
                 del requests[key]
         _atomic_write(self._state_path(agent), state)
+        self._publish_domains(agent, state)
+
+    def _publish_domains(self, agent: str, state: dict[str, Any]) -> None:
+        """Publica los nombres bloqueados donde los lee el resolutor del perímetro.
+
+        Se escribe junto al estado y en la misma operación: si el plan efectivo no bloquea
+        nombres, el fichero queda con lista vacía, así que una revisión anterior no deja
+        bloqueos residuales tras un rollback, un cleanup o un apply sin reglas de dominio.
+        """
+        effective = state.get("effective") or {}
+        _atomic_write(
+            self.state_dir / f"{agent}.dns",
+            {
+                "format": 1,
+                "revision": effective.get("revision"),
+                "domains": list(effective.get("domains") or []),
+            },
+        )
 
     def _log(self, state: dict[str, Any], event: str, **data: Any) -> None:
         state["journal"].append({"request_id": f"event:{event}", "at": now_iso(self.clock)} | data)
@@ -408,15 +428,12 @@ class Enforcer:
 
     def _target(self, request: dict[str, Any], agent: str) -> tuple[dict[str, Any], list[Entry]]:
         revision = request.get("revision")
-        if not isinstance(revision, dict) or set(revision) != {
-            "id",
-            "digest",
-            "plan_digest",
-            "entries",
-            "excluded",
-        }:
+        if not isinstance(revision, dict) or not PLANNED_KEYS <= set(revision) <= (
+            PLANNED_KEYS | {"domains"}
+        ):
             raise Rejected(
-                "invalid_revision", "revision = {id, digest, plan_digest, entries, excluded}"
+                "invalid_revision",
+                "revision = {id, digest, plan_digest, entries, domains, excluded}",
             )
         if not isinstance(revision["id"], str) or not _REV_RE.match(revision["id"]):
             raise Rejected("invalid_revision", "solo revisiones guardadas rNNNN")
@@ -427,7 +444,11 @@ class Enforcer:
             entries = parse_entries(revision["entries"], agent)
         except PlanError as error:
             raise Rejected(f"plan_{error.code}", str(error)) from error
-        if plan_digest(entries) != revision["plan_digest"]:
+        try:
+            domains = parse_domains(revision.get("domains"))
+        except PlanError as error:
+            raise Rejected(f"plan_{error.code}", str(error)) from error
+        if plan_digest(entries, domains) != revision["plan_digest"]:
             raise Rejected("plan_digest_mismatch", "las entradas no corresponden a plan_digest")
         excluded = revision["excluded"]
         if not isinstance(excluded, list) or len(excluded) > MAX_ENTRIES:
@@ -437,6 +458,7 @@ class Enforcer:
             "digest": revision["digest"],
             "plan": revision["plan_digest"],
             "entries": [e.to_dict() for e in entries],
+            "domains": list(domains),
             "excluded": [
                 {
                     "rule_id": str(x.get("rule_id")),

@@ -534,3 +534,68 @@ def test_simulation_empty_versus_port_exception() -> None:
     assert changes["syn-port-8443"]["after"]["rule_id"] == "wl-lab-8443"
     assert "syn-ref-443" not in changes
     assert first["responsible_rules"] == {"bl-lab-dst": 1, "wl-lab-8443": 1}
+
+
+# --- Bloqueo por nombre en el resolutor del perímetro ---------------------------------------
+
+
+def test_a_domain_block_is_enforced_by_the_perimeter_resolver() -> None:
+    """El nombre no se traduce a IP: lo bloquea el resolutor del namespace (NXDOMAIN)."""
+    rules = [rule("bl-google", action="BLOCK", priority=100, match={"domain": ["google.com"]})]
+    plan = engine.assess_revision(rules, "r-dominio")
+    entry = plan["rules"][0]
+    assert entry["status"] == "translatable_dns"
+    assert "NXDOMAIN" in entry["mechanism"]
+    assert entry["conditions"] == {"agent": "lab-agent", "domains": ["google.com"]}
+    assert plan["summary"]["translatable_dns"] == ["bl-google"]
+    # Nada llega al filtro del kernel: no hay dirección ni puerto que traducir.
+    assert plan["install_order"] == []
+    assert plan["summary"]["translatable"] == []
+
+
+def test_a_domain_block_with_a_port_stays_monitoring_to_avoid_over_blocking() -> None:
+    """El resolutor bloquea el nombre en todos los puertos: una regla con puerto no cabe."""
+    rules = [
+        rule(
+            "bl-google-443",
+            action="BLOCK",
+            priority=100,
+            match={"domain": ["google.com"], "dst_port": [443], "protocol": ["tcp"]},
+        )
+    ]
+    plan = engine.assess_revision(rules, "r-dominio")
+    entry = plan["rules"][0]
+    assert entry["status"] == "monitor_only"
+    assert any("todos los puertos" in limit for limit in entry["limitations"])
+    assert plan["summary"]["translatable_dns"] == []
+
+
+def test_a_precedent_allow_keeps_the_domain_block_out_of_the_resolver() -> None:
+    """El resolutor no sabe exceptuar por nombre: si una regla previa permite, no se bloquea."""
+    rules = [
+        rule("wl-google", kind="whitelist", priority=1, match={"domain": ["google.com"]}),
+        rule("bl-google", action="BLOCK", priority=100, match={"domain": ["google.com"]}),
+    ]
+    plan = engine.assess_revision(rules, "r-dominio")
+    entry = plan["rules"][1]
+    assert entry["status"] == "monitor_only"
+    assert [c["rule_id"] for c in entry["conflicts"]] == ["wl-google"]
+    assert plan["summary"]["translatable_dns"] == []
+
+
+def test_a_domain_block_without_a_concrete_agent_stays_monitoring() -> None:
+    rules = [
+        require_rule(
+            {
+                "id": "bl-any",
+                "kind": "blacklist",
+                "action": "BLOCK",
+                "scope": "any",
+                "reason": "prueba",
+                "match": {"domain": ["google.com"]},
+            }
+        )
+    ]
+    plan = engine.assess_revision(rules, "r-dominio")
+    assert plan["rules"][0]["status"] == "monitor_only"
+    assert plan["summary"]["translatable_dns"] == []

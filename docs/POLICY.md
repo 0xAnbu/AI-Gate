@@ -161,11 +161,38 @@ uid), `observed`, `scope` con procedencia, `ml`, `revision`, `action`, `basis`
 | Estado | Significado |
 |---|---|
 | `translatable` | Traducción fiel a nftables en la tabla AIGate del namespace del agente. `conditions` lista exactamente lo que el laboratorio de red puede instalar. **Revisión traducible al filtro de red, pendiente de acreditar el ámbito en vivo**: no autoriza a aplicar |
+| `translatable_dns` | BLOCK de **nombre y nada más** (`match.domain` sin destino, puerto, protocolo, categoría ni ML, agente concreto, dirección `outbound` o sin dirección): lo hace cumplir el **resolutor del perímetro**, que responde NXDOMAIN. `conditions` = `{agent, domains}`; no entra en `install_order` porque el kernel no ve el nombre. Ver §5.1 |
 | `monitor_only` | Sin traducción fiel: selector no representable (dominio, categoría, ML, dirección distinta de `outbound`), `scope: any`, acción ALERT/REVIEW, o **conflicto** |
 | `not_required` | ALLOW traducible que no exceptúa ningún bloqueo traducible (coincide con el valor por defecto) |
 
-`summary` resume `translatable` (en orden de instalación), `monitor_only` (con el motivo de cada regla)
-y `not_required`.
+`summary` resume `translatable` (en orden de instalación), `translatable_dns` (reglas de nombre),
+`monitor_only` (con el motivo de cada regla) y `not_required`.
+
+### 5.1 Bloqueo por nombre: qué hace y qué no (D-087)
+
+El namespace no resuelve por su cuenta: su `resolv.conf` apunta al **resolutor del perímetro**
+(`10.203.7.1:53`, `aigate.enforcement.dnsguard`), que reenvía las consultas y responde `NXDOMAIN` a
+los nombres bloqueados por la revisión efectiva. `aigate_policy` solo permite DNS hacia ese resolutor
+y descarta el resto de DNS y DoT (`53`/`853`) **después** de las reglas del operador, así que un
+`ALLOW` explícito sigue ganando y abrir una excepción de DNS es una decisión visible.
+
+**Solo se traduce una regla cuyo único selector sea el nombre.** Con puerto, destino o protocolo, el
+resolutor bloquearía el nombre en todos los puertos y protocolos: eso es ampliar el efecto, y el
+plan lo deja en `monitor_only` con ese motivo. Para bloquear un nombre, la regla es
+`blacklist BLOCK domain=<nombre>` sin nada más.
+
+| Límite | Consecuencia |
+|---|---|
+| Se bloquea la **resolución**, no la conexión | `curl --resolve google.com:443:142.250.x.y`, una IP a pelo o una caché de DNS previa al `apply` siguen funcionando |
+| DoH con IP fija (`https://1.1.1.1/dns-query`) | No se corta: es TLS a una dirección, sin nombre que bloquear (DoT `:853` sí se descarta) |
+| Sin resolución no hay nombre que registrar | El intento bloqueado queda en el diario del resolutor (`/run/aigate-e7/dns.log`), no como flujo del kernel |
+| Fallo cerrado | Si el resolutor no está, el namespace no resuelve nombres: `lab_setup.sh status` lo dice |
+
+**Arreglo previsto en versiones futuras:** (1) inspección SNI sin MITM (eBPF o NFQUEUE con veredicto
+por flujo, reservado a v2 por D-066) para que el nombre se aplique a la conexión y no solo a la
+resolución; (2) egreso por lista blanca de nombres resueltos (sets dinámicos con TTL) para cerrar IP
+literal, DoH y caché; (3) `domain` con puerto/protocolo cuando (1) exista, porque entonces sí es un
+selector representable.
 
 **Conflicto.** Para cada BLOCK traducible se examinan, en orden de precedencia, las reglas no-BLOCK
 habilitadas que lo preceden y solapan con él. Una regla previa solo es una **excepción representable**
@@ -217,7 +244,7 @@ plan instalado (`installed_revision`, siempre `null` en el motor de políticas; 
 | `dst_port` | ALLOW/BLOCK/ALERT/REVIEW | nftables `th dport` | Solo tcp/udp |
 | `protocol` | ALLOW/BLOCK/ALERT/REVIEW | nftables `meta l4proto` | tcp, udp, icmp |
 | `direction` | ALLOW/BLOCK/ALERT/REVIEW | `outbound`: hook output, `ct state new` | Resto: monitorización |
-| `domain` (SNI/Host) | ALLOW/BLOCK/ALERT/REVIEW; incompatible sin nombre posible, desconocido si falta o discrepa | Ninguno | nftables no ve el SNI; resolver a IP ampliaría el efecto |
+| `domain` (SNI/Host) | ALLOW/BLOCK/ALERT/REVIEW; incompatible sin nombre posible, desconocido si falta o discrepa | BLOCK con el nombre como **único** selector: resolutor del perímetro responde NXDOMAIN (§5.1). Cualquier otro caso: ninguno | nftables no ve el SNI y resolver a IP ampliaría el efecto; el resolutor bloquea el nombre entero (todos los puertos) y no cubre IP literal, DoH por IP ni DNS ya cacheado |
 | `category` | ALLOW/BLOCK/ALERT/REVIEW | Ninguno | Derivada de dominio/IP con provenance-rules-v1 |
 | `ml_score_min` | Solo ALERT/REVIEW (D-039) | Ninguno | Score sin calibrar; sin modelo → regla omitida |
 

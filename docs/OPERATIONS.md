@@ -338,7 +338,7 @@ el gid del agente; en el host, `veth-h-e7` (10.203.7.1/30), `ip_forward=1` y la 
 
 | Qué | Cómo queda |
 |---|---|
-| DNS | `1.1.1.1`/`9.9.9.9` de reserva, o los resolutores del host que no sean loopback; el namespace no comparte `/etc/resolv.conf` del host |
+| DNS | Resolutor del perímetro en `10.203.7.1:53` (`aigate.enforcement.dnsguard`, raíz, lado host del veth): reenvía y responde `NXDOMAIN` a los nombres bloqueados por la revisión efectiva. El namespace no usa resolutores externos y `aigate_policy` descarta `53`/`853` hacia cualquier otro destino (D-087) |
 | `ping` | Funciona como el usuario del agente, sin privilegios: `net.ipv4.ping_group_range` del namespace cubre su gid |
 | `curl`/`pip`/clientes de IA | Salen a Internet con NAT; un cliente real **ya puede** intentar hablar con su proveedor |
 | LAN del host y servicios internos | **No** se reenvían: 10/8, 172.16/12, 192.168/16, 127/8 y 169.254/16 se rechazan en `forward` |
@@ -348,7 +348,8 @@ el gid del agente; en el host, `veth-h-e7` (10.203.7.1/30), `ip_forward=1` y la 
 `status`, `shell` y `verify` informan el estado real del egreso (`INTERNET`, o `WARNING` con la
 pieza que falta: ruta, forwarding, NAT o DNS). `down` revierte tabla, `ip_forward`,
 `/etc/netns/aigate-e7` y el estado host-side; el valor previo de `ip_forward` se guarda en
-`/run/aigate-e7/ip_forward.prev` y se restaura.
+`/run/aigate-e7/ip_forward.prev` y se restaura. `scripts/lab_setup.sh status` informa además del
+resolutor del perímetro (pid y número de nombres bloqueados); su diario es `/run/aigate-e7/dns.log`.
 
 ## 10. Limitaciones reales
 
@@ -362,6 +363,11 @@ pieza que falta: ruta, forwarding, NAT o DNS). `down` revierte tabla, `ip_forwar
   alcance por la regla de `forward`, no por aislamiento del namespace.
 - cgroups v2 da **identidad** del grupo de procesos; no atribuye conexiones ni permite reglas por
   proceso (D-063).
+- **El bloqueo por nombre es de resolución, no de conexión** (D-087): se corta el nombre en el
+  resolutor del perímetro, así que una IP literal, `curl --resolve`, DoH contra una IP fija o un DNS
+  ya cacheado antes de aplicar siguen funcionando. Lo que se bloquea no genera flujo en el kernel:
+  queda en `/run/aigate-e7/dns.log`. Cerrar esos caminos exige inspección SNI (eBPF/NFQUEUE, v2 por
+  D-066) o egreso por lista blanca de nombres resueltos; ver `docs/POLICY.md` §5.1.
 - El helper verifica **reglas**, no conexiones (`connection_verified` siempre `false`): «bloqueo
   verificado» exige sondas con timeout, contador creciente y control externo conectado.
 - `down` retira el helper. Mientras está detenido, el laboratorio puede recrearse, pero las reglas y

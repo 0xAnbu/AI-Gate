@@ -24,6 +24,7 @@ import hashlib
 import ipaddress
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -33,14 +34,24 @@ CHAIN_NAME: Final = "egress"
 OWNER_TAG: Final = "aigate-enforcer"
 GUARD_PERIMETER: Final = "aigate:guard-perimeter"
 GUARD_NEW: Final = "aigate:guard-new"
+#: Guardas de DNS del perímetro. Se emiten **al final** del plan: solo actúan si ninguna regla
+#: del operador casó antes, así que un ``accept`` explícito sigue ganando y abrir una excepción
+#: de DNS es una decisión visible en la revisión, no un efecto colateral de estas guardas.
+DNS_RESOLVER_ID: Final = "aigate-dns-resolver"
+DNS_GUARD_ID: Final = "aigate-dns-guard"
+DNS_PORT: Final = 53
+DOT_PORT: Final = 853
 RULE_TAG: Final = "aigate:rule="
 VERDICTS: Final = ("accept", "drop")
 PROTOCOLS: Final = ("tcp", "udp", "icmp")
 PORT_PROTOCOLS: Final = ("tcp", "udp")
 MAX_ENTRIES: Final = 128
+#: Nombres bloqueados que admite una revisión (límite del plan, no del motor).
+MAX_DOMAINS: Final = 512
 MAX_VALUES: Final = 64
 
 _ID_RE: Final = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_LABEL_RE: Final = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 _AGENT_RE: Final = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 _IFACE_RE: Final = re.compile(r"^[A-Za-z0-9_.-]{1,15}$")
 _TOKEN_RE: Final = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
@@ -187,8 +198,77 @@ def canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
 
 
-def plan_digest(entries: list[Entry]) -> str:
-    return hashlib.sha256(canonical([e.to_dict() for e in entries])).hexdigest()[:16]
+def plan_digest(entries: list[Entry], domains: Sequence[str] = ()) -> str:
+    """Huella del plan completo: entradas del kernel y nombres bloqueados en el resolutor."""
+    payload = canonical([e.to_dict() for e in entries])
+    if domains:
+        payload += b"\0dns\0" + canonical(sorted(domains))
+    return hashlib.sha256(payload).hexdigest()[:16]
+
+
+def parse_domains(raw: Any) -> tuple[str, ...]:
+    """Valida y normaliza los nombres bloqueados del plan: ``nombre`` o ``*.base``.
+
+    Es la comprobación del lado privilegiado, independiente del parser de la consola: el helper
+    no ejecuta ni publica nada que no haya validado él mismo. La regla de etiquetas es la misma
+    que la de la consola (``policy.rules.normalize_domain``) y un test de consistencia impide que
+    las dos se separen.
+    """
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or len(raw) > MAX_DOMAINS:
+        raise PlanError("invalid_domain", f"domains debe ser una lista de ≤{MAX_DOMAINS}")
+    out: set[str] = set()
+    for index, item in enumerate(raw):
+        if not isinstance(item, str):
+            raise PlanError("invalid_domain", f"domains[{index}] no es un nombre")
+        name = item.strip().lower().removesuffix(".")
+        wildcard = name.startswith("*.")
+        base = name[2:] if wildcard else name
+        labels = base.split(".")
+        if not base or len(base) > 253 or not all(_LABEL_RE.match(label) for label in labels):
+            raise PlanError("invalid_domain", f"nombre DNS inválido {item!r}")
+        if wildcard and len(labels) < 2:
+            raise PlanError("invalid_domain", f"el comodín exige un dominio base {item!r}")
+        out.add(name)
+    return tuple(sorted(out))
+
+
+def dns_guards(agent: str, resolver: str) -> list[Entry]:
+    """Guardas que confinan el DNS del namespace al resolutor del perímetro.
+
+    ``resolver`` es la dirección del lado host del veth (donde escucha el resolutor de AIGate):
+    se permite DNS hacia ella y se descarta el resto de DNS y DoT, de modo que el nombre no se
+    pueda resolver saltándose la lista de bloqueo. IPv6 está deshabilitado en el laboratorio, así
+    que solo se emite la familia IPv4 y una dirección de otra familia es un error del plan.
+    """
+    try:
+        address = ipaddress.ip_address(resolver)
+    except ValueError as error:
+        raise PlanError("invalid_resolver", f"resolutor del perímetro {resolver!r}") from error
+    if address.version != 4:
+        raise PlanError("invalid_resolver", f"resolutor del perímetro {resolver!r}: solo IPv4")
+    net = str(ipaddress.ip_network(f"{address}/32", strict=False))
+    return [
+        Entry(
+            rule_id=DNS_RESOLVER_ID,
+            verdict="accept",
+            agent=agent,
+            dst_net=(net,),
+            protocol=PORT_PROTOCOLS,
+            dst_port=((DNS_PORT, DNS_PORT),),
+            exceptions=(),
+        ),
+        Entry(
+            rule_id=DNS_GUARD_ID,
+            verdict="drop",
+            agent=agent,
+            dst_net=(),
+            protocol=PORT_PROTOCOLS,
+            dst_port=((DNS_PORT, DNS_PORT), (DOT_PORT, DOT_PORT)),
+            exceptions=(),
+        ),
+    ]
 
 
 # --- Renderizado -------------------------------------------------------------------------
@@ -259,7 +339,7 @@ def _check_token(value: str, name: str) -> str:
     return value
 
 
-def render(entries: list[Entry], iface: str, header: Header) -> str:
+def render(entries: list[Entry], iface: str, header: Header, resolver: str | None = None) -> str:
     """Atomic replacement script: create-if-absent, delete, recreate the own table."""
     if not _IFACE_RE.match(iface):
         raise PlanError("invalid_iface", f"interfaz de perímetro inválida {iface!r}")
@@ -267,7 +347,8 @@ def render(entries: list[Entry], iface: str, header: Header) -> str:
         raise PlanError("invalid_header", f"agente inválido {header.agent!r}")
     for name in ("revision", "digest", "plan", "op_id"):
         _check_token(getattr(header, name), name)
-    rules = [line for entry in entries for line in render_rules(entry)]
+    ordered = list(entries) + ([] if resolver is None else dns_guards(header.agent, resolver))
+    rules = [line for entry in ordered for line in render_rules(entry)]
     body = "\n".join(f"    {line}" for line in rules)
     return (
         f"add table {TABLE_FAMILY} {TABLE_NAME}\n"
@@ -437,9 +518,12 @@ def _expected_rule(entry: Entry, index: int, family: str | None, nets: list[str]
     )
 
 
-def expected_rules(entries: list[Entry]) -> list[ObservedRule]:
+def expected_rules(
+    entries: list[Entry], resolver: str | None = None, agent: str = ""
+) -> list[ObservedRule]:
+    ordered = list(entries) + ([] if resolver is None else dns_guards(agent, resolver))
     out = []
-    for entry in entries:
+    for entry in ordered:
         for index, (family, nets) in enumerate(_family_parts(entry)):
             out.append(_expected_rule(entry, index, family, nets))
     return out
@@ -449,7 +533,13 @@ def _semantic(rule: ObservedRule) -> tuple[Any, ...]:
     return (rule.comment, rule.verdict, rule.daddr, rule.protocol, rule.dport)
 
 
-def verify(state: TableState, entries: list[Entry], iface: str, header: Header) -> list[str]:
+def verify(
+    state: TableState,
+    entries: list[Entry],
+    iface: str,
+    header: Header,
+    resolver: str | None = None,
+) -> list[str]:
     """Problems between the kernel table and the intended plan; empty list = verified."""
     problems = []
     if not state.exists:
@@ -481,7 +571,7 @@ def verify(state: TableState, entries: list[Entry], iface: str, header: Header) 
         problems.append("guarda de perímetro ausente o distinta")
     if guard_new.comment != GUARD_NEW or not guard_new.ct_not_new or guard_new.verdict != "return":
         problems.append("guarda de conexión nueva ausente o distinta")
-    expected = [_semantic(r) for r in expected_rules(entries)]
+    expected = [_semantic(r) for r in expected_rules(entries, resolver, header.agent)]
     observed = [_semantic(r) for r in body]
     if observed != expected:
         problems.append(f"reglas instaladas {observed} ≠ esperadas {expected}")

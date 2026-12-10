@@ -153,6 +153,19 @@ def test_entrypoint_constants_match_the_orchestrator() -> None:
     assert '"$ADMIN_ROOT/releases/$revision/linux-aigate.sh"' in script
 
 
+def test_lab_setup_mirrors_the_trusted_helper_constants() -> None:
+    """El laboratorio arranca el resolutor del perímetro con el estado del helper privilegiado:
+    si el directorio o el nombre del agente se separan, el bloqueo por nombre deja de aplicarse."""
+    from aigate.admin import paths
+
+    lab = (ROOT / "scripts" / "lab_setup.sh").read_text(encoding="utf-8")
+    installer = (ROOT / "scripts" / "enforcer_install.sh").read_text(encoding="utf-8")
+    assert f'readonly HELPER_STATE="{paths.HELPER_STATE}"' in lab
+    agent = installer.split('"agents": {', 1)[1].split('"', 2)[1]
+    assert f'readonly AGENT="{agent}"' in lab
+    assert '"$HELPER_STATE/$AGENT.dns"' in lab
+
+
 def test_launcher_offers_the_internal_prepare_mode() -> None:
     result = _run("bash", str(LAUNCHER), "--help")
     assert result.returncode == 0

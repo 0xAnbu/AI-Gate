@@ -8,9 +8,10 @@
 # Su sesión debe tener /run/user/<uid>. Ejecutar desde la misma copia protegida que el instalador.
 #
 # Topología: host veth-h-e7 10.203.7.1/30 <-> veth-n-e7 10.203.7.2/30 en el namespace
-# aigate-e7, con **egreso a Internet** (decisión D-085): ruta por defecto, DNS propio del
-# namespace, ICMP sin privilegios para el usuario del agente y NAT acotado en el host mediante una
-# tabla propia `inet aigate_e7`. No se reenvía tráfico hacia direcciones privadas (10/8, 172.16/12,
+# aigate-e7, con **egreso a Internet** (decisión D-085): ruta por defecto, resolutor del perímetro
+# en 10.203.7.1:53 (donde se aplican los nombres bloqueados por la revisión efectiva), ICMP sin
+# privilegios para el usuario del agente y NAT acotado en el host mediante una tabla propia
+# `inet aigate_e7`. No se reenvía tráfico hacia direcciones privadas (10/8, 172.16/12,
 # 192.168/16, 127/8, 169.254/16): el agente sale a Internet, no a la LAN del host.
 #
 # Dentro del namespace se crea la tabla ajena «inet lab_foreign» (AIGate no debe tocarla) y
@@ -40,8 +41,11 @@ readonly EGRESS_MARK="tabla de egreso del laboratorio: AI-Gate no debe tocarla"
 readonly STATE_DIR="/run/aigate-e7"
 #: Destinos que no se reenvían: el agente sale a Internet, no a la LAN ni al propio host.
 readonly PRIVATE_NETS="10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16"
-#: Resolutores de reserva si /etc/resolv.conf solo apunta a loopback (systemd-resolved).
-readonly FALLBACK_DNS=("1.1.1.1" "9.9.9.9")
+#: Estado e identidad del helper privilegiado: espejo de `aigate.admin.paths.HELPER_STATE` y del
+#: agente que instala `scripts/enforcer_install.sh` (un test de consistencia impide que se separen).
+#: El resolutor del perímetro lee de aquí los nombres bloqueados que publica el helper.
+readonly HELPER_STATE="/var/lib/aigate-enforcer"
+readonly AGENT="lab-agent"
 readonly REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 die() { printf 'lab_setup: %s\n' "$*" >&2; exit 1; }
@@ -82,33 +86,17 @@ lab_owned() { ip netns exec "$NS" nft list table inet lab_foreign 2>/dev/null | 
 
 egress_owned() { nft list table inet "$EGRESS_TABLE" 2>/dev/null | grep -qF "$EGRESS_MARK"; }
 
-#: Resolutores para el namespace: los del host que no sean loopback (inalcanzables desde el
-#: namespace) y, si no queda ninguno, los de reserva.
-nameservers() {
-    local found=() line value
-    if [[ -r /etc/resolv.conf ]]; then
-        while read -r line value _; do
-            [[ $line == nameserver && -n ${value:-} ]] || continue
-            [[ $value == 127.* || $value == ::1 || $value == "0.0.0.0" ]] && continue
-            found+=("$value")
-        done </etc/resolv.conf
-    fi
-    if ((${#found[@]} == 0)); then
-        found=("${FALLBACK_DNS[@]}")
-    fi
-    printf '%s\n' "${found[@]}"
-}
-
 egress_up() {
-    local previous dns
+    local previous
     ip netns exec "$NS" ip route add default via "$HOST_IP"
 
-    # DNS propio del namespace: `ip netns exec` monta este fichero sobre /etc/resolv.conf.
+    # El namespace no resuelve por su cuenta: apunta al resolutor del perímetro, que escucha en el
+    # lado host del veth y aplica la lista de nombres bloqueados de la revisión efectiva. Sin
+    # resolutores de reserva: si el resolutor del perímetro no está, no hay DNS (fallo cerrado) y
+    # una consulta no puede saltarse la lista usando otro servidor, porque `aigate_policy`
+    # descarta el resto de DNS y DoT.
     install -d -o root -g root -m 0755 "/etc/netns/$NS"
-    : >"/etc/netns/$NS/resolv.conf"
-    while read -r dns; do
-        printf 'nameserver %s\n' "$dns" >>"/etc/netns/$NS/resolv.conf"
-    done < <(nameservers)
+    printf 'nameserver %s\n' "$HOST_IP" >"/etc/netns/$NS/resolv.conf"
     chmod 0644 "/etc/netns/$NS/resolv.conf"
 
     # ICMP sin privilegios: el agente corre como usuario ordinario, sin capacidades. El rango es
@@ -137,7 +125,47 @@ table inet $EGRESS_TABLE {
   }
 }
 EOF
-    log "egreso listo: ruta por defecto, DNS ($(nameservers | paste -sd' ' -)), ICMP sin privilegios y NAT en $EGRESS_TABLE"
+    log "egreso listo: ruta por defecto, DNS por el resolutor del perímetro ($HOST_IP:53), ICMP sin privilegios y NAT en $EGRESS_TABLE"
+}
+
+#: Resolutor del perímetro: reenvía las consultas y responde NXDOMAIN a los nombres bloqueados por
+#: la revisión efectiva (`$HELPER_STATE/$AGENT.dns`, que publica el helper). Corre como root en el
+#: lado host del veth, así que su reenvío no depende del filtro del namespace.
+resolver_up() {
+    local pid_file="$STATE_DIR/dns.pid" log_file="$STATE_DIR/dns.log"
+    /usr/bin/python3 -IB -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from aigate.enforcement.dnsguard import main
+
+raise SystemExit(main(sys.argv[2:]))
+' "$REPO/src" --listen "$HOST_IP:53" --state "$HELPER_STATE/$AGENT.dns" \
+        >>"$log_file" 2>&1 &
+    printf '%s\n' "$!" >"$pid_file"
+    chmod 0600 "$pid_file" "$log_file"
+    local _
+    for _ in $(seq 50); do
+        ss -Hunl 2>/dev/null | grep -qF "$HOST_IP:53" && return 0
+        kill -0 "$(cat "$pid_file")" 2>/dev/null || break
+        sleep 0.1
+    done
+    tail -n 5 -- "$log_file" >&2 || true
+    die "el resolutor del perímetro no escucha en $HOST_IP:53 (sin él el namespace no resuelve)"
+}
+
+resolver_down() {
+    local pid_file="$STATE_DIR/dns.pid"
+    [[ -r $pid_file ]] || return 0
+    local pid
+    pid="$(cat -- "$pid_file")"
+    [[ $pid =~ ^[0-9]+$ ]] || return 0
+    kill "$pid" 2>/dev/null || true
+    local _
+    for _ in $(seq 20); do
+        kill -0 "$pid" 2>/dev/null || return 0
+        sleep 0.1
+    done
+    kill -9 "$pid" 2>/dev/null || true
 }
 
 egress_down() {
@@ -177,6 +205,7 @@ cmd_down() {
         ip netns del "$NS"  # destruye también el par veth (veth-n-e7 vive dentro)
     fi
     as_user rm -rf -- "$RUN_DIR"
+    resolver_down
     ns_exists && die "el namespace $NS sigue existiendo"
     egress_down
     if ip link show "$VH" >/dev/null 2>&1; then
@@ -216,6 +245,7 @@ table inet lab_foreign {
 }
 EOF
     egress_up
+    resolver_up
 
     # El fixture de la copia revisada se ejecuta como usuario ordinario, sin capacidades;
     # la redirección al log la abre ese mismo proceso, no root.
@@ -243,6 +273,17 @@ cmd_status() {
     done
     log "rutas del namespace: $(ip netns exec "$NS" ip route | paste -sd'|' -)"
     log "DNS del namespace: $(tr '\n' ' ' <"/etc/netns/$NS/resolv.conf" 2>/dev/null || echo 'sin resolv.conf')"
+    local resolver_pid=""
+    [[ -r $STATE_DIR/dns.pid ]] && resolver_pid="$(cat -- "$STATE_DIR/dns.pid")"
+    if [[ -n $resolver_pid ]] && kill -0 "$resolver_pid" 2>/dev/null; then
+        local blocked=0
+        if [[ -r $HELPER_STATE/$AGENT.dns ]]; then
+            blocked="$(/usr/bin/python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("domains") or []))' "$HELPER_STATE/$AGENT.dns" 2>/dev/null || printf '?')"
+        fi
+        log "resolutor del perímetro: activo (pid $resolver_pid, $blocked nombres bloqueados en $HELPER_STATE/$AGENT.dns)"
+    else
+        log "resolutor del perímetro: SIN PROCESO (el namespace no resuelve nombres)"
+    fi
     log "ip_forward: $(cat /proc/sys/net/ipv4/ip_forward) · ICMP sin privilegios: $(ip netns exec "$NS" sysctl -n net.ipv4.ping_group_range)"
     if nft list table inet "$EGRESS_TABLE" >/dev/null 2>&1; then
         if egress_owned; then log "egreso: tabla inet $EGRESS_TABLE propia"; else log "AVISO: inet $EGRESS_TABLE no es de este laboratorio"; fi

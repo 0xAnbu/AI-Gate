@@ -188,21 +188,41 @@ class EnforcementClient:
                 }
             )
         for entry in plan["rules"]:
-            if entry["status"] != "translatable":
-                reasons = entry["limitations"] + [c["reason"] for c in entry["conflicts"]]
+            if entry["status"] in ("translatable", "translatable_dns"):
+                continue
+            reasons = entry["limitations"] + [c["reason"] for c in entry["conflicts"]]
+            excluded.append(
+                {
+                    "rule_id": entry["rule_id"],
+                    "status": entry["status"],
+                    "reason": "; ".join(reasons) or entry["mechanism"],
+                }
+            )
+        entries = nft.parse_entries(raw, self.agent)
+        domains = sorted(
+            {
+                pattern
+                for rule_id in plan["summary"]["translatable_dns"]
+                if by_id[rule_id]["conditions"]["agent"] == self.agent
+                for pattern in by_id[rule_id]["conditions"]["domains"]
+            }
+        )
+        for rule_id in plan["summary"]["translatable_dns"]:
+            conditions = by_id[rule_id]["conditions"]
+            if conditions["agent"] != self.agent:
                 excluded.append(
                     {
-                        "rule_id": entry["rule_id"],
-                        "status": entry["status"],
-                        "reason": "; ".join(reasons) or entry["mechanism"],
+                        "rule_id": rule_id,
+                        "status": "other_agent",
+                        "reason": f"agent:{conditions['agent']}",
                     }
                 )
-        entries = nft.parse_entries(raw, self.agent)
         return {
             "id": label,
             "digest": revision.digest,
-            "plan_digest": nft.plan_digest(entries),
+            "plan_digest": nft.plan_digest(entries, domains),
             "entries": [e.to_dict() for e in entries],
+            "domains": list(domains),
             "excluded": excluded,
         }
 
