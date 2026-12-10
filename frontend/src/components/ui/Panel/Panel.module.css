@@ -17,6 +17,9 @@
   background-position: center, var(--texture-position-panel);
   background-repeat: no-repeat;
 }
+.panel[data-panel*="panel-history"]{
+  margin-bottom: 12px;
+}
 
 .side {
   --panel-overlay: var(--overlay-panel-side);
@@ -47,8 +50,8 @@
   /* background-size:
     100% 100%,
     var(--texture-size-panel-head); */
-  background-position: center, var(--panel-head-position);
-  background-repeat: no-repeat;
+  /* background-position: center, var(--panel-head-position); */
+  /* background-repeat: no-repeat; */
   border-radius: var(--radius-panel) var(--radius-panel) 0 0;
 }
 

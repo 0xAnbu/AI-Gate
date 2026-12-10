@@ -42,7 +42,10 @@
   display: grid;
   grid-template-columns: 1.4fr 1fr 1fr;
   gap: 16px;
-  align-items: start;
+  align-items: end;
+  button {
+    margin-bottom: 10px;
+  }
 }
 
 /* Ámbito y «Otro agente (si «otro»)» comparten la primera columna, uno debajo del otro. */
