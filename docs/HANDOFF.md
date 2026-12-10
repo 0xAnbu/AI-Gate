@@ -1,16 +1,62 @@
 # HANDOFF — AIGate
 
-> Punto exacto de reanudación tras implementar la **Entrega 9** (validación integral, demo
-> reproducible, instalación de un comando y cgroups v2), incluida E9.1.
+> Punto exacto de reanudación tras implementar el **orquestador administrativo** (un único punto de
+> entrada `linux-aigate.sh` para todo el ciclo de vida del producto). La entrega anterior —E9:
+> validación integral, demo reproducible, instalación de un comando y cgroups v2— se conserva como
+> histórico más abajo.
 >
-> Actualizado: 2026-12-07. Repositorio: `/home/kali/Development/Firewall/AI-Gate`.
-> Base integrada: `main` en `4f5460695ef4c4e62d986fad499e6c83dd7053be` (merge de E8; CI verde,
-> run 47844257373). Rama de trabajo: `entrega-9-validacion-demo` (commits locales, sin push ni merge;
-> el SHA de la entrega lo da `git log -1`).
+> Actualizado: 2026-12-10. Repositorio: `/home/kali/Development/Firewall/AI-Gate`.
+> Base: `main` en `6a802419ae73b41b0d76db0d55c3cc4132996404`. Rama de trabajo:
+> `feature/orquestador-administrativo` (sin push ni merge al escribir esto; el SHA de la entrega lo
+> da `git log -1`).
 
 ---
 
 ## ENTREGA ACTUAL
+
+**Orquestador administrativo: un único punto de entrada (`linux-aigate.sh`).** Interfaz pública
+`up|down|update|shell|status|verify`; el ciclo de vida completo —copia protegida de root en `/opt`,
+checkout ordinario, entorno Python, artefacto del frontend, helper de enforcement, laboratorio E7,
+consola en segundo plano y verificaciones— se coordina desde ahí, reutilizando los mecanismos
+existentes. Arquitectura interna en `src/aigate/admin/` (biblioteca estándar, ejecutada con
+`/usr/bin/python3 -IB` desde la copia de root). Detalle, estados, privilegios y modificaciones de
+decisiones anteriores en [`docs/OPERATIONS.md`](OPERATIONS.md) y en las decisiones D-081…D-084 de
+[`docs/DECISIONS.md`](DECISIONS.md).
+
+| Plano | Estado |
+|---|---|
+| Implementación | Completa: seis órdenes, orquestador por módulos, estados, recuperación y vuelta atrás |
+| Verificación sin privilegios | `make check` en verde; 26 pruebas nuevas del orquestador (estado, lock, revisiones, confianza, flujos, puerta de entrada) |
+| Verificación funcional real de `verify` | **Ejecutada**: los seis flujos E7 con helper instalado y kernel real (ver «Verificación del orquestador») |
+| Verificación privilegiada de `up`/`down`/`update`/`shell` | **No ejecutada en este puesto**: la cuenta `kali` no tiene `sudo` y el bootstrap exige root. Queda pendiente en un entorno administrado |
+| Integración | Rama `feature/orquestador-administrativo`; PR al final del ciclo |
+
+### Verificación del orquestador (2026-12-10)
+
+| Comprobación | Procedencia | Resultado |
+|---|---|---|
+| `ruff check` + `ruff format --check` sobre `src tests scripts fixtures` | árbol de trabajo | Sin hallazgos; 19 ficheros nuevos formateados |
+| `pytest` (suite completa) | árbol de trabajo | En verde tras reparar dos condiciones previas del puesto (ver abajo) |
+| `pytest tests/unit/test_admin_lifecycle.py tests/unit/test_admin_entrypoint.py` | unitarias | 26 passed |
+| `bash linux-aigate.sh --help` | no privilegiada | exit 0; enumera las seis órdenes y `LAB_ONLY` |
+| `bash linux-aigate.sh status` / `update --ref main` / sin comando | no privilegiada | exit 1 con «necesita sudo», «falta el comando»; ningún código del checkout se ejecuta |
+| Sondas reales de `status` sobre el checkout | usuario `kali` | Entorno `Python 3.14.8`, dependencias conformes, artefacto íntegro y vigente (6 ficheros), kernel `CONSISTENT`, conectividad `LAB_ONLY`, `node v24.11.0` |
+| `scripts/lab_demo.py verify --out …` (**el mismo camino que `linux-aigate.sh verify`**) | helper instalado + namespace real, sin sudo | **`VERIFY OK`**: 6/6 flujos conformes (agente, hijo y control externo contra `10.203.7.1:18080` y `:18443`), token estable, `kernel_consistent: true`, evidencia `36b40639cffa4433b34b` |
+| `scripts/lab_demo.py preflight` | helper instalado | `PREFLIGHT FALLA`: helper instalado `11728f1903e6c501` (de `223bac1`) ≠ checkout `1c681d59cfbcc853`. Es el caso de *version mismatch* que `up`/`update` detectan y resuelven reinstalando |
+| `aigate.admin.enforcer.observe` sobre la instalación real | usuario `kali` | Detecta el desajuste de versión y que no puede leer sudoers sin privilegios: la comprobación completa se ejecuta como root |
+
+Condiciones previas del puesto reparadas para obtener una línea base verde (no introducidas por esta
+entrega): el artefacto `frontend/dist` era **obsoleto** respecto de `25db22d` (se recompiló con
+`npm run build`: `bundle: ok`) y `models/flow-classifier` era **escribible por grupo** (umask 002 del
+puesto; se corrigió con `chmod -R go-w models`).
+
+Estado del sistema encontrado y **no modificado** (es de la validación privilegiada anterior): clon
+manual `/opt/aigate-reviewed` en `223bac1`, helper instalado para `kali` con regla de sudoers propia,
+namespace `aigate-e7` (`5:4026532733`) con `veth-h-e7` y el fixture del agente vivo desde las 05:06.
+El orquestador se niega a tocar un namespace cuya propiedad no puede acreditar: sin privilegios,
+`lab.namespace()` informa `checked=False` («no verificable», no «ajeno»).
+
+## ENTREGA ANTERIOR (E9, sin integrar)
 
 **E9 — Validación integral, demo pública, instalación y cgroups v2.** Estados, sin contradicción:
 
@@ -72,6 +118,13 @@ Detalle funcional: `docs/DASHBOARD.md`. Diseño: `docs/DESIGN_SYSTEM.md`.
 | C07 | Resoluciones D-047…D-060; P-30 sustituida y P-41 fuera de E9 (`docs/DECISIONS.md`) |
 
 ## Instalación y actualización bajo custodia del administrador (D-047)
+
+> **Automatizado.** `sudo ./linux-aigate.sh up` y `sudo ./linux-aigate.sh update` hacen esto mismo
+> sin intervención manual: resuelven `origin/main` una vez, clonan la revisión en
+> `/opt/aigate/releases/<sha>` con `umask 022`, verifican propiedad, permisos, `HEAD`, limpieza y
+> sintaxis, activan un puntero (`/opt/aigate/state/active`) y ejecutan **solo** esa copia. El
+> procedimiento manual que sigue se conserva como recuperación (instalación tocada, máquina
+> reconstruida, revisión concreta que hay que auditar a mano).
 
 No ejecutar `sudo` sobre scripts del checkout del operador o del agente. Una comprobación de
 `git status` en ese checkout no evita que se modifiquen los archivos entre revisión y ejecución.

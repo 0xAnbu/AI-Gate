@@ -85,8 +85,10 @@ consola con kernel real, sin sudo: `make dashboard-lab` / `tests/unit/test_dashb
 
 ## 4. Arranque y códigos de salida
 
-Un solo comando de producto: `make up` = `bash linux-launcher.sh` (crea `.venv`, instala, siembra
-el demo y arranca). El servidor solo, ya con el artefacto construido: `make dashboard`
+Un solo comando de producto: `sudo ./linux-aigate.sh up --user NOMBRE`, que coordina copia
+protegida, dependencias, artefacto, helper, laboratorio y consola (`docs/OPERATIONS.md`). Para
+desarrollo, `make up` = `bash linux-launcher.sh` (crea `.venv`, instala, siembra el demo y arranca).
+El servidor solo, ya con el artefacto construido: `make dashboard`
 (`python -m aigate.api [--port N] [--address …] [--frontend-dist …]`).
 
 `python -m aigate.api` inspecciona el artefacto **antes** de escuchar (`inspect_bundle`):

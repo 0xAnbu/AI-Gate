@@ -23,7 +23,8 @@ Node no participa en el arranque: `frontend/dist` se sirve ya compilado.
 |---|---|
 | `make install-dev` | `pip install -r requirements-dev.txt` + `pip install -e .` (con `.venv/bin/python`) |
 | `make install` | Sólo el paquete en modo editable (sin dependencias de desarrollo) |
-| `bash linux-launcher.sh` (= `make up`) | Crea `.venv`, instala lo que falte, siembra la demo y arranca; opciones `--port N`, `--no-demo`, `--force-demo` |
+| `sudo ./linux-aigate.sh up --user NOMBRE` | Ciclo de vida completo del producto (incluye helper y laboratorio); `docs/OPERATIONS.md` |
+| `bash linux-launcher.sh` (= `make up`) | Crea `.venv`, instala lo que falte, siembra la demo y arranca; opciones `--port N`, `--no-demo`, `--force-demo`, `--prepare` |
 | `cd frontend && npm ci` | Dependencias del cliente (reproducibles; es lo que usa CI) |
 
 ## 3. Calidad y pruebas

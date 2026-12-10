@@ -169,7 +169,8 @@ Fronteras del cliente en `frontend/tests/`:
 
 | Objetivo | Comando real | Qué hace |
 |---|---|---|
-| `make up` | `bash linux-launcher.sh` | `.venv`, dependencias, estado de demo, verificación del artefacto y arranque del servidor único en `http://127.0.0.1:8501`. Opciones: `--port N`, `--no-demo`, `--force-demo`. Sin sudo y sin reglas de red |
+| `linux-aigate.sh` | `sudo ./linux-aigate.sh up|down|update|shell|status|verify` | Ciclo de vida del producto: copia protegida de root en `/opt`, helper, laboratorio, consola como usuario y verificaciones. Orquestador en `src/aigate/admin/`; detalle en `docs/OPERATIONS.md` |
+| `make up` | `bash linux-launcher.sh` | `.venv`, dependencias, estado de demo, verificación del artefacto y arranque del servidor único en `http://127.0.0.1:8501`. Opciones: `--port N`, `--no-demo`, `--force-demo`, `--prepare`. Sin sudo y sin reglas de red |
 | `make dashboard` | `python -m aigate.api [--port N]` | API `/api/v1` + SPA compilado en un proceso. Exige `frontend/dist` |
 | `make bundle` | `cd frontend && npm run build` | Compila el SPA y escribe `dist/aigate-build.json` (hashes por fichero + huella de fuentes). Node sólo aquí |
 | `make bundle-check` | `.venv/bin/python -m aigate.api --check-bundle` | Integridad y vigencia sin Node: `0` íntegro · `3` ausente · `4` incoherente · `5` obsoleto |

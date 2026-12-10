@@ -5,8 +5,15 @@ Precondiciones (una vez, el operador con sudo): ``sudo scripts/enforcer_install.
 y ``sudo scripts/lab_setup.sh up``. Después, como el usuario autorizado::
 
     .venv/bin/python scripts/lab_demo.py preflight
+    .venv/bin/python scripts/lab_demo.py verify --out lab-verify.json
     .venv/bin/python scripts/lab_demo.py run --out lab-evidence.json
     .venv/bin/python scripts/lab_demo.py extract lab-evidence.json   # resumen, sin re-ejecutar
+
+``verify`` ejecuta la verificación independiente de la consola (``verification.run``): sondea los
+seis
+flujos del laboratorio —agente, hijo y control externo contra los dos puertos fijos—, correlaciona
+con la revisión efectiva y los contadores, y **no aplica, restaura ni elimina ninguna política**.
+Es lo que usa ``sudo ./linux-aigate.sh verify``.
 
 ``run`` arranca el fixture HTTP en 10.203.7.1:18080 y :18443, crea un almacén de revisiones
 temporal, guarda dos revisiones explícitas de laboratorio y recorre: línea base, preview,
@@ -14,8 +21,8 @@ aplicación, sondas desde el agente, su hijo y un control externo con contadores
 rechazos, sustitución por una revisión con conflicto, rollback, reapertura y cleanup. Toda
 llamada privilegiada pasa por ``EnforcementClient`` + ``SudoTransport``, la fachada de la
 consola web.
-Sale con 0 solo si todas las comprobaciones pasan. ``preflight`` y ``run`` exigen que la
-versión del helper instalado (``helper_version``) sea la del checkout que se valida.
+Sale con 0 solo si todas las comprobaciones pasan. ``preflight``, ``verify`` y ``run`` exigen que
+la versión del helper instalado (``helper_version``) sea la del checkout que se valida.
 """
 
 from __future__ import annotations
@@ -127,9 +134,85 @@ def extract(path: Path) -> int:
     return 0 if data.get("passed") else 1
 
 
+def verify(run_dir: Path, out: Path | None) -> int:
+    """Verificación independiente de los seis flujos: solo lee estado y lanza sondas."""
+    from dataclasses import replace as dataclass_replace
+
+    from aigate.application.config import ConsoleConfig
+    from aigate.application.facade import Console
+    from aigate.application.services import verification
+
+    cfg = ConsoleConfig.from_env()
+    if run_dir != cfg.run_dir:
+        cfg = dataclass_replace(cfg, run_dir=run_dir)
+    console = Console(cfg)
+    try:
+        evidence = verification.run(console)
+    except RuntimeError as error:
+        print(f"VERIFY FALLA: {error}", file=sys.stderr)
+        print(
+            "VERIFY: se necesita el laboratorio autorizado "
+            "('sudo scripts/lab_setup.sh up') y el agente en marcha",
+            file=sys.stderr,
+        )
+        return 1
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    failures = print_flows(evidence)
+    print(f"evidencia: {evidence.get('id')} · almacenada en el registro de la consola")
+    if failures:
+        print(f"VERIFY FALLA: {failures} de 6 flujos no coinciden con la expectativa")
+        return 1
+    print("VERIFY OK: los seis flujos coinciden con la expectativa de la política efectiva")
+    return 0
+
+
+def print_flows(evidence: dict[str, Any]) -> int:
+    """Una línea por flujo con lo observado y lo esperado; devuelve cuántos no coinciden."""
+    probes = evidence.get("probes") or {}
+    expected = evidence.get("expected") or {}
+    failures = 0
+    for port_name, port in (
+        ("allowed", demo.LabConfig().allowed_port),
+        ("blocked", demo.LabConfig().blocked_port),
+    ):
+        decision = expected.get(port_name) or {}
+        blocked = decision.get("action") == "BLOCK" and decision.get("installed")
+        for who in ("agent", "child", "external"):
+            probe = probes.get(f"{who}_{port_name}") or {}
+            reached = bool(probe.get("ok")) and probe.get("http_status") == 200
+            want = who == "external" or not blocked
+            conforms = reached if want else probe.get("outcome") == "timeout"
+            if not conforms:
+                failures += 1
+            print(
+                f"[{'ok' if conforms else 'FALLO'}] {who} → "
+                f"{demo.LabConfig().host_ip}:{port}: "
+                f"{'conectado' if reached else probe.get('outcome')} "
+                f"(esperado {'alcanzable' if want else 'timeout'})"
+            )
+    delta = evidence.get("counter_delta") or {}
+    if delta:
+        print(
+            "contadores: "
+            + ", ".join(f"{rule}={value:+d}" for rule, value in sorted(delta.items()))
+        )
+    else:
+        print("contadores: sin tabla efectiva instalada")
+    print(
+        "estable: {} · kernel coherente: {} · correlación: {}".format(
+            evidence.get("stable"),
+            evidence.get("kernel_consistent"),
+            (evidence.get("correlation") or {}).get("state"),
+        )
+    )
+    return failures
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=("preflight", "run", "extract"))
+    parser.add_argument("command", choices=("preflight", "verify", "run", "extract"))
     parser.add_argument("evidence", nargs="?", help="JSON de evidencias (solo extract)")
     parser.add_argument("--run-dir", default=f"/run/user/{os.getuid()}/aigate-e7")
     parser.add_argument(
@@ -143,6 +226,8 @@ def main(argv: list[str] | None = None) -> int:
         return extract(Path(args.evidence))
     cfg = lab_config(Path(args.run_dir))
     store_dir = Path(args.store) if args.store else None
+    if args.command == "verify":
+        return verify(Path(args.run_dir), Path(args.out) if args.out else None)
     if args.command == "preflight":
         # Almacén temporal: preflight no debe crear el directorio del laboratorio (/run/user/<uid>/
         # aigate-e7), que «lab_setup.sh up» exige inexistente.

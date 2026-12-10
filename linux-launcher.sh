@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Instalación y arranque en un comando: consola única de AIGate, como usuario ordinario.
 #
-#   bash linux-launcher.sh [--port N] [--no-demo] [--force-demo]
+#   bash linux-launcher.sh [--port N] [--no-demo] [--force-demo] [--prepare]
+#
+# `--prepare` es el modo interno que usa `linux-aigate.sh` (el punto de entrada administrativo):
+# hace todo lo anterior y termina sin arrancar el servidor, para que el orquestador instale el
+# helper, prepare el laboratorio y solo entonces levante la consola en segundo plano.
 #
 # Hace solo lo que falta, en este orden:
 #   1. detecta distribución y kernel, y busca un Python >= 3.14 (pyproject.toml);
@@ -53,6 +57,7 @@ readonly BUNDLE_STALE=5
 PORT=8501
 NO_DEMO=0
 FORCE_DEMO=0
+PREPARE_ONLY=0
 
 die() { printf 'linux-launcher: %s\n' "$*" >&2; exit 1; }
 log() { printf 'linux-launcher: %s\n' "$*"; }
@@ -70,6 +75,7 @@ Opciones:
   --port N        puerto de la consola en 127.0.0.1 (1024-65535, por defecto 8501)
   --no-demo       solo consola: no prepara los datos públicos de demo
   --force-demo    regenera la captura pública de demo (pasa --force a demo_walkthrough.py)
+  --prepare       prepara y termina sin arrancar la consola (uso interno de linux-aigate.sh)
   -h, --help      esta ayuda
 
 Ejemplos:
@@ -366,6 +372,10 @@ while (($#)); do
             FORCE_DEMO=1
             shift
             ;;
+        --prepare)
+            PREPARE_ONLY=1
+            shift
+            ;;
         -h | --help)
             usage
             exit 0
@@ -396,4 +406,8 @@ check_bundle
 check_system_tools
 init_stores
 prepare_demo
+if ((PREPARE_ONLY)); then
+    log "preparación completa: no arranco la consola (--prepare)"
+    exit 0
+fi
 start_console
