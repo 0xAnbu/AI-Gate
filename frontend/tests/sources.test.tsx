@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -285,47 +285,58 @@ describe('identidad del cálculo y vigencia de la caché', () => {
     await waitFor(() => expect(identity).toHaveTextContent(MONITOR.key.source));
     expect(identity).toHaveTextContent(MONITOR.key.ref.ref);
     expect(identity).toHaveTextContent(MONITOR.key.ref.digest);
-    // Modelo no solicitado: se lee el estado que publica el motor, no una suposición.
-    expect(identity).toHaveTextContent('no solicitado (estado ML: disabled: 6)');
+    // El modelo se lee del resumen que publica el motor, no de una suposición del cliente.
+    expect(identity).toHaveTextContent('ok: 6 · bundle flow-classifier-5');
     // El manifiesto no lo publica el contrato: se declara el hueco, no se rellena.
     expect(identity).toHaveTextContent('sin dato');
     const panel = document.querySelector('[data-panel="panel-side-source"]');
     expect(panel).toHaveTextContent('El contrato no publica ni la identidad del manifiesto v2');
     // El instante de carga tampoco se publica: el hueco se declara en el mismo aviso.
     expect(panel).toHaveTextContent('ni el instante de carga de la fuente');
-    // La clave de caché lleva las tres identidades y los dos conmutadores.
+    // La clave de caché lleva las identidades y el conmutador del manifiesto.
     const key = await screen.findByTestId('source-cache-key');
     expect(key).toHaveTextContent(`fuente=${MONITOR.key.source}`);
     expect(key).toHaveTextContent(`revisión=head:${MONITOR.key.ref.digest.slice(0, 8)}`);
     expect(key).toHaveTextContent('manifiesto=lab-agent');
-    expect(key).toHaveTextContent('modelo=no solicitado');
   });
 
-  it('la evidencia ML se pide al motor y su estado se lee de la respuesta', async () => {
-    const user = userEvent.setup();
+  it('la probabilidad la publica el servidor: no hay conmutador que la pida', async () => {
     stubApi({
       '/api/v1/traffic/monitor': {
         body: {
           ...MONITOR,
-          ml: {
+          ml_probability: {
+            model: null,
             states: { absent: 6 },
             reasons: ['sin clasificación ML: model not found en models/flow-classifier'],
             model_versions: [],
           },
+          decisions: DECISIONS.map((item) => ({
+            ...item,
+            ml_probability: {
+              probability: null,
+              state: 'absent',
+              reason: 'sin clasificación ML: model not found en models/flow-classifier',
+            },
+          })),
         },
       },
     });
     renderApp(['/']);
 
-    const toggle = await screen.findByTestId('use-model');
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await user.click(toggle);
-
-    await waitFor(() => expect(monitorSelection().some((body) => body.use_model)).toBe(true));
+    // Ningún control pide el modelo: MONITOR viaja sin `use_model`.
+    await screen.findByTestId('source-identity');
+    expect(screen.queryByTestId('use-model')).toBeNull();
+    expect(monitorSelection().some((body) => 'use_model' in body)).toBe(false);
+    // El estado cuenta lo que el motor publicó en el resumen de la probabilidad.
     const identity = await screen.findByTestId('source-identity');
-    await waitFor(() => expect(identity).toHaveTextContent('solicitado · estado ML: absent: 6'));
-    const panel = document.querySelector('[data-panel="panel-side-source"]');
-    expect(panel).toHaveTextContent('model not found');
+    await waitFor(() => expect(identity).toHaveTextContent('absent: 6'));
+    expect(document.querySelector('[data-panel="panel-side-source"]')).not.toHaveTextContent(
+      'model not found',
+    );
+    // El motivo se explica donde hay algo que explicar: en la celda de la fila.
+    const table = await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    expect(within(table).getAllByText('N/D')).toHaveLength(DECISIONS.length);
   });
 
   it('un cálculo de la selección anterior se marca como anterior, nunca como vigente', async () => {

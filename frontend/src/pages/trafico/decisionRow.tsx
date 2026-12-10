@@ -5,7 +5,7 @@ import { Absent } from '../../components/ui/Absent/Absent';
 import { Badge } from '../../components/ui/Badge/Badge';
 import { rowCells } from '../../components/ui/DataTable/rowCells';
 import { revisionLabel } from '../../presentation/execution';
-import { actionTone, mlScore, observedName, when } from '../../presentation/traffic';
+import { actionTone, mlProbability, observedName, when } from '../../presentation/traffic';
 import styles from './TraficoPage.module.css';
 
 /**
@@ -14,7 +14,7 @@ import styles from './TraficoPage.module.css';
  *
  * Las dos tablas del baseline pintan la **misma** fila: `_replay` reutiliza `_row` sobre los flujos
  * revelados. Componer las celdas una sola vez evita que la copia del replay se quede atrás (le
- * faltaba la procedencia del ámbito, la insignia de nombres discrepantes y el estado ML ausente).
+ * faltaba la procedencia del ámbito, la insignia de nombres discrepantes y la probabilidad ML).
  */
 
 /** Extremo del flujo: host y puerto en dos líneas (`traffic._endpoint`). */
@@ -30,7 +30,7 @@ function endpointCell(host: string | null, port: number | null): ReactNode {
 
 export function decisionRowCells(decision: Decision): ReactNode[] {
   const name = observedName(decision);
-  const score = mlScore(decision);
+  const probability = mlProbability(decision);
   const provenanceTone =
     decision.scope.provenance === 'historical'
       ? 'info'
@@ -64,7 +64,9 @@ export function decisionRowCells(decision: Decision): ReactNode[] {
     // `theme.cell(None)` del baseline escribe la evidencia ausente («sin dato»); «sin evidencia» es
     // el valor filtrable de la faceta de categoría (`services.facets`), que es otra superficie.
     decision.observed.category ?? 'sin dato',
-    score.absent ? <Absent text={score.text} /> : score.text,
+    <span title={probability.title}>
+      {probability.absent ? <Absent text={probability.text} /> : probability.text}
+    </span>,
     decision.flow.direction ?? <Absent />,
     revisionLabel(decision.revision),
   );

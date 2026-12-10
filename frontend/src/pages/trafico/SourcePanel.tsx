@@ -36,9 +36,6 @@ export interface SourcePanelProps {
   readonly onSelectRef: (ref: string) => void;
   readonly manifestAgent: boolean;
   readonly onManifestAgent: (value: boolean) => void;
-  /** Score estadístico del modelo de clasificación como evidencia complementaria (`use_model` del baseline). */
-  readonly useModel: boolean;
-  readonly onUseModel: (value: boolean) => void;
   /** Intervalo observado de la fuente, ya formateado; `null` = sin timestamps. */
   readonly interval: string | null;
   readonly monitor: MonitorResult | null;
@@ -69,8 +66,6 @@ export function SourcePanel({
   onSelectRef,
   manifestAgent,
   onManifestAgent,
-  useModel,
-  onUseModel,
   interval,
   monitor,
   failure,
@@ -82,10 +77,9 @@ export function SourcePanel({
     { value: 'head', label: 'HEAD guardado' },
     ...revisions.map((id) => ({ value: id, label: id })),
   ];
-  const identity = identityRows(selected?.id ?? null, monitor, useModel);
+  const identity = identityRows(selected?.id ?? null, monitor);
   const key = cacheKeyOf(selected === null ? null : { sourceId: selected.id, ref }, monitor, {
     manifestAgent,
-    useModel,
   });
   return (
     <Panel
@@ -120,21 +114,6 @@ export function SourcePanel({
           help="Como la CLI documentada (--agent lab-agent). Desactivado: nombre del netns."
         />
       ) : null}
-      {/*
-        Evidencia ML del modelo de clasificación (`use_model` del baseline, `state.use_model`). El baseline
-        deshabilitaba el interruptor cuando no había bundle, consultando el directorio del
-        servidor; aquí la disponibilidad la declara el propio motor en la respuesta de MONITOR
-        (`ml.states` / `ml.reasons`), así que el control es real y el estado —incluido «absent»—
-        se lee del cálculo, nunca se supone.
-      */}
-      <Toggle
-        label="Evidencia ML (modelo de clasificación)"
-        checked={useModel}
-        onChange={onUseModel}
-        testId="use-model"
-        tourId="source-use-model"
-        help="Score estadístico complementario: no acredita identidad ni bloquea (D-039). Si el bundle ML no está instalado, el motor publica el estado «absent» y MONITOR sigue siendo determinista."
-      />
       <Select
         label="Revisión evaluada (MONITOR)"
         testId="monitor-ref"
@@ -222,11 +201,6 @@ export function SourcePanel({
             </p>
           )}
           <Callout tone="warn">{IDENTITY_GAP}</Callout>
-          {monitor.ml.reasons.map((reason) => (
-            <Callout key={reason} tone="warn">
-              {reason}
-            </Callout>
-          ))}
         </>
       )}
       {monitor === null

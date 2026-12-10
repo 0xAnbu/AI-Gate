@@ -251,7 +251,14 @@ def _monitor_of(request: Request, sel: Selection) -> tuple[LoadedSource, dict[st
     cached = cache.get(key)
     if cached is not None:
         return cached
-    result = guard(monitor, console.store, sel.ref, loaded, model_path(console.cfg, sel.use_model))
+    result = guard(
+        monitor,
+        console.store,
+        sel.ref,
+        loaded,
+        model_path(console.cfg, sel.use_model),
+        informative_model=console.cfg.model_dir,
+    )
     entry = (loaded, result)
     cache.put(key, entry)
     return entry
@@ -315,7 +322,14 @@ def simulate_draft(request: Request, body: SimulationIn) -> SimulationOut:
         source = _source_of(console, body.source_id)
         loaded = guard(load_traffic, console.cfg, source, body.manifest_agent)
     model = model_path(console.cfg, body.use_model)
-    result = guard(simulate, console.store, body.base, loaded, model)
+    result = guard(
+        simulate,
+        console.store,
+        body.base,
+        loaded,
+        model,
+        informative_model=console.cfg.model_dir,
+    )
     return SimulationOut(**result)
 
 

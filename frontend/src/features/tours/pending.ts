@@ -19,7 +19,7 @@ export type OwnerTicket = 'T06' | 'T07' | 'T08' | 'T09' | 'T10' | 'T11' | 'T12';
 
 /** Qué migra cada ticket, para leer el reparto sin abrir los tickets. */
 export const OWNER_SCOPE: Readonly<Record<OwnerTicket, string>> = {
-  T06: 'Tráfico: fuentes, evidencia ML del modelo de clasificación y sistema',
+  T06: 'Tráfico: fuentes y sistema',
   T07: 'Tráfico: filtros, detalle del evento y replay',
   T08: 'Reglas: borrador, editor, diálogos y revisiones',
   T09: 'Reglas: simulación (impacto, plan de enforcement y tabla de traducibilidad)',
@@ -60,6 +60,20 @@ export interface PendingStep {
 /** Los pasos pendientes, uno por paso del baseline que no puede ejecutarse hoy. */
 export const PENDING_STEPS: readonly PendingStep[] = [
   {
+    tourId: 'seccion-trafico',
+    stepId: 't-model',
+    title: 'Evidencia estadística (opcional)',
+    section: 'Tráfico · fuente',
+    view: 'trafico',
+    owner: 'T06',
+    baselineTargets: ['use-model'],
+    anchorsToAdd: ['source-use-model'],
+    // El conmutador manual que el paso resaltaba ya no existe: la probabilidad del clasificador la
+    // calcula siempre el servidor con su bundle fijo y se pinta en la columna «Prob. IA (ML)».
+    blocker: 'missing-feature',
+    covers: ['t-model'],
+  },
+  {
     tourId: 'seccion-reglas-borrador',
     stepId: 'r-conflict',
     title: 'Si dos pestañas editan a la vez',
@@ -79,6 +93,11 @@ export const PENDING_STEPS: readonly PendingStep[] = [
 
 /** Funcionalidades del inventario que solo explican pasos pendientes. */
 export const PENDING_FEATURES: readonly TourFeature[] = [
+  {
+    id: 't-model',
+    label: 'Evidencia ML del modelo de clasificación',
+    view: 'trafico',
+  },
   {
     id: 'r-conflict',
     label: 'Aviso y resolución de conflicto',
@@ -109,7 +128,9 @@ export const BASELINE_TARGETS: readonly BaselineTarget[] = [
   { id: 'panel-source', anchor: 'source-panel', owner: null },
   { id: 'source-select', anchor: 'source-panel', owner: null },
   { id: 'manifest-agent', anchor: 'source-panel', owner: null },
-  { id: 'use-model', anchor: 'source-use-model', owner: null },
+  // El conmutador de evidencia ML desapareció: la probabilidad la publica siempre el servidor con
+  // su bundle fijo, así que el paso del baseline no tiene control que resaltar.
+  { id: 'use-model', anchor: 'source-use-model', owner: 'T06' },
   { id: 'monitor-ref', anchor: 'source-panel', owner: null },
   { id: 'upload', anchor: 'source-panel', owner: null },
   { id: 'filters', anchor: 'events-filters', owner: null },
@@ -1177,6 +1198,12 @@ export interface PendingAnchor {
  * 409, y espera a su estado, no a un anclaje que pueda publicarse hoy.
  */
 export const PENDING_ANCHORS: readonly PendingAnchor[] = [
+  {
+    anchor: 'source-use-model',
+    owner: 'T06',
+    reason:
+      'El conmutador manual de evidencia ML ya no existe: la probabilidad la publica siempre el servidor con su bundle fijo.',
+  },
   {
     anchor: 'rules-conflict',
     owner: 'T08',

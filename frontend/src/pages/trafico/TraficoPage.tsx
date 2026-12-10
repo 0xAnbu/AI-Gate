@@ -74,7 +74,6 @@ export function TraficoPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [ref, setRef] = useState('head');
   const [manifestAgent, setManifestAgent] = useState(true);
-  const [useModel, setUseModel] = useState(false);
   const [filters, setFilters] = useState<FacetSelection>(NO_FILTERS);
   // Ventana temporal por huella de fuente: el baseline la indexa así (`f_time_<fingerprint>` en la
   // clave del widget), de modo que cada fuente conserva **su** ventana y volver a una fuente
@@ -114,7 +113,7 @@ export function TraficoPage() {
     setSearchParams(next, { replace: true });
   }
 
-  const selection = source === null ? null : { sourceId: source.id, ref, manifestAgent, useModel };
+  const selection = source === null ? null : { sourceId: source.id, ref, manifestAgent };
   const monitor = useMonitor(selection);
   const decisions = useMemo(() => monitor.data?.decisions ?? [], [monitor.data]);
   // Las opciones de faceta las publica el motor para el conjunto completo: no se derivan aquí.
@@ -403,8 +402,6 @@ export function TraficoPage() {
             onSelectRef={setRef}
             manifestAgent={manifestAgent}
             onManifestAgent={setManifestAgent}
-            useModel={useModel}
-            onUseModel={setUseModel}
             interval={interval === null ? null : `${when(interval[0])} → ${when(interval[1])}`}
             monitor={monitor.data ?? null}
             failure={eventsError()}

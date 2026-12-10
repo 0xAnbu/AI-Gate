@@ -62,7 +62,7 @@ const countOf = (path: string): number => net.calls.filter((call) => call.path =
 describe('filtros y paginación contra la API real', () => {
   it('pagina un origen de 30 eventos de 25 en 25 y el filtro no vuelve a pedir nada al motor', async () => {
     const source = await uploadSource(eventsFixture());
-    const selection = { sourceId: source.id, ref: 'head', manifestAgent: true, useModel: false };
+    const selection = { sourceId: source.id, ref: 'head', manifestAgent: true };
     const monitor = await runMonitor(selection);
     expect(monitor.decisions).toHaveLength(30);
 
@@ -102,7 +102,7 @@ describe('filtros y paginación contra la API real', () => {
 
   it('el detalle pide la evidencia del evento elegido y la pinta como la sirve el motor', async () => {
     const source = await uploadSource(eventsFixture());
-    const selection = { sourceId: source.id, ref: 'head', manifestAgent: true, useModel: false };
+    const selection = { sourceId: source.id, ref: 'head', manifestAgent: true };
     const monitor = await runMonitor(selection);
     const chosen = monitor.decisions[3];
     if (chosen === undefined) throw new Error('el motor no devolvió el cuarto evento');
@@ -138,7 +138,7 @@ describe('filtros y paginación contra la API real', () => {
 
   it('los fotogramas del replay avanzan con el reloj y el servidor decide qué se ve', async () => {
     const source = await uploadSource(eventsFixture());
-    const selection = { sourceId: source.id, ref: 'head', manifestAgent: true, useModel: false };
+    const selection = { sourceId: source.id, ref: 'head', manifestAgent: true };
     const monitor = await runMonitor(selection);
     const seen = {
       sourceFingerprint: monitor.sourceFingerprint,

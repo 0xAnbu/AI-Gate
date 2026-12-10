@@ -4,10 +4,12 @@ import type { Decision } from '../api/decisions';
 import {
   clampPage,
   classThreshold,
+  COLUMNS,
   endpoint,
   facetOptions,
   facetValues,
   filterDecisions,
+  mlProbability,
   observedInterval,
   observedName,
   pageCount,
@@ -38,6 +40,7 @@ function decision(overrides: {
   action?: string;
   ruleId?: string | null;
   ml?: Partial<Decision['ml']>;
+  mlProbability?: Partial<Decision['mlProbability']>;
 }): Decision {
   return {
     eventId: overrides.eventId ?? 'evt-1',
@@ -79,6 +82,12 @@ function decision(overrides: {
       modelThreshold: null,
       modelVersion: null,
       ...overrides.ml,
+    },
+    mlProbability: {
+      probability: null,
+      state: 'no_features',
+      reason: 'sin puntuación para este evento',
+      ...overrides.mlProbability,
     },
     revision: 'r0002',
     action: overrides.action ?? 'ALLOW',
@@ -417,5 +426,41 @@ describe('presentación de los datos del motor', () => {
       text: null,
       conflict: false,
     });
+  });
+});
+
+describe('columna «Prob. IA (ML)»', () => {
+  it('es la décima columna de la tabla de eventos', () => {
+    expect(COLUMNS[9]).toBe('Prob. IA (ML)');
+  });
+
+  it('con número pinta dos decimales y el significado fijo de la estimación', () => {
+    expect(
+      mlProbability(decision({ mlProbability: { probability: 0.8712, state: 'ok' } })),
+    ).toEqual({
+      text: '0.87',
+      title:
+        'Estimación estadística no calibrada de que el flujo presenta características propias de un agente de IA. Random Forest',
+      absent: false,
+    });
+  });
+
+  it('sin número pinta N/D con el motivo que publicó el motor', () => {
+    for (const state of ['absent', 'incompatible', 'no_features', 'invalid_input', 'disabled']) {
+      const probability = mlProbability(
+        decision({ mlProbability: { probability: null, state, reason: `motivo de ${state}` } }),
+      );
+      expect(probability).toEqual({
+        text: 'N/D',
+        title: `Sin puntuación: motivo de ${state}`,
+        absent: true,
+      });
+    }
+  });
+
+  it('un «ok» sin número tampoco se convierte en una medición', () => {
+    expect(
+      mlProbability(decision({ mlProbability: { probability: null, state: 'ok', reason: '' } })),
+    ).toEqual({ text: 'N/D', title: 'Sin puntuación', absent: true });
   });
 });

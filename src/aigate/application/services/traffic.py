@@ -39,6 +39,8 @@ def load_traffic(cfg: ConsoleConfig, source: Source, manifest_agent: bool = True
         raise ConsoleError(f"fuente no disponible: {source.id}")
     notes: list[str] = []
     session = None
+    # Un replay del corpus no trae documento de procedencia; `provenance` debe existir siempre.
+    provenance: dict[str, Any] | None = None
     try:
         if source.kind == "fixture":
             events = api.load_source(events_path=cfg.fixtures_dir / source.key)
@@ -88,9 +90,28 @@ def model_path(cfg: ConsoleConfig, use_model: bool) -> Path | None:
     return cfg.model_dir if use_model else None
 
 
-def monitor(store: PolicyStore, ref: str, loaded: LoadedSource, model: Path | None) -> dict:
+def monitor(
+    store: PolicyStore,
+    ref: str,
+    loaded: LoadedSource,
+    model: Path | None,
+    *,
+    informative_model: Path | None = None,
+) -> dict:
+    """MONITOR + la probabilidad informativa por evento (columna «Prob. IA (ML)»).
+
+    ``model`` es lo que el operador declara para las reglas ``kind: ml`` y no cambia; la
+    probabilidad se calcula siempre con el bundle del servidor y **no entra en el motor**, así que
+    ninguna decisión depende de ella.
+    """
     result = api.run_monitor(store, ref, loaded.events, model)
-    return {"key": {"source": loaded.fingerprint, "ref": ref_identity(store, ref)}} | result
+    summary = api.attach_probability(
+        api.ml_probability(loaded.events, informative_model), result["decisions"]
+    )
+    return {
+        "key": {"source": loaded.fingerprint, "ref": ref_identity(store, ref)},
+        "ml_probability": summary,
+    } | result
 
 
 def category_counts(decisions: list[dict]) -> dict[str, int]:

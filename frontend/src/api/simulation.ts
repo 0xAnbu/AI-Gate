@@ -1,4 +1,10 @@
 import { postJson } from './client';
+import {
+  probabilityOf,
+  probabilitySummaryOf,
+  type MlProbability,
+  type MlProbabilitySummary,
+} from './decisions';
 import type { components } from './generated/schema';
 import { isRecord, numberOf, text } from './narrow';
 
@@ -25,6 +31,8 @@ export interface ImpactExample {
   readonly before: { readonly action: string; readonly ruleId: string | null };
   readonly after: { readonly action: string; readonly ruleId: string | null };
   readonly change: string;
+  /** Probabilidad informativa de la fila (`ml_probability`): la misma que publica Tráfico. */
+  readonly mlProbability: MlProbability;
 }
 
 export interface Impact {
@@ -66,6 +74,8 @@ export interface Simulation {
   readonly key: SimulationKey;
   readonly impact: Impact | null;
   readonly plan: Plan | null;
+  /** Resumen de la probabilidad informativa; `null` cuando no hubo fuente de datos. */
+  readonly mlProbability: MlProbabilitySummary | null;
 }
 
 function stringMap(value: unknown): Record<string, string> {
@@ -135,6 +145,7 @@ function impactOf(raw: unknown): Impact | null {
           before: { action: text(before.action), ruleId: text(before.rule_id) || null },
           after: { action: text(after.action), ruleId: text(after.rule_id) || null },
           change: text(item.change),
+          mlProbability: probabilityOf(item.ml_probability),
         },
       ];
     }),
@@ -186,19 +197,14 @@ function planOf(raw: unknown): Plan | null {
  * El cuerpo lleva la identidad de la fuente y la revisión base que el operador tiene delante; el
  * borrador no viaja porque SIMULATE siempre evalúa el vigente, y su versión vuelve en
  * `key.candidate` — es contra esa huella contra la que después se decide si el resultado caducó
- * (`staleReasons`). `use_model` es el estado declarado del modelo: sin él el motor no consulta el
- * modelo de clasificación y `key.model` lo publica como ausente en vez de devolver scores en cero.
+ * (`staleReasons`). La probabilidad informativa no se pide: el servidor la publica siempre con su
+ * bundle fijo, sin conmutador.
  */
-export async function runSimulation(
-  sourceId: string | null,
-  base: string,
-  useModel = false,
-): Promise<Simulation> {
+export async function runSimulation(sourceId: string | null, base: string): Promise<Simulation> {
   const raw = await postJson<SimulationOut>('/simulation', {
     source_id: sourceId,
     base,
     manifest_agent: true,
-    use_model: useModel,
   });
   const view: unknown = raw;
   const record = isRecord(view) ? view : {};
@@ -217,6 +223,7 @@ export async function runSimulation(
     },
     impact: impactOf(record.impact),
     plan: planOf(record.plan),
+    mlProbability: probabilitySummaryOf(record.ml_probability),
   };
 }
 
@@ -225,7 +232,6 @@ export interface SimulationBasis {
   readonly source: string | null;
   readonly baseDigest: string | null;
   readonly draftVersion: number;
-  readonly model: string | null;
 }
 
 /**
@@ -234,7 +240,8 @@ export interface SimulationBasis {
  * El baseline compara además la huella del borrador; `DraftOut` no la publica (hueco del
  * contrato registrado en la evidencia), así que se compara su versión: el almacén incrementa la
  * versión en **cada** mutación del borrador, así que dos huellas distintas nunca comparten
- * versión.
+ * versión. La configuración ML no entra: la consola no la declara —el servidor puntúa siempre con
+ * su bundle fijo—, así que no puede cambiar desde aquí.
  */
 export function staleReasons(simulation: Simulation, current: SimulationBasis): string[] {
   const reasons: string[] = [];
@@ -247,24 +254,7 @@ export function staleReasons(simulation: Simulation, current: SimulationBasis): 
   ) {
     reasons.push('el borrador');
   }
-  if (simulation.key.model !== current.model) reasons.push('la configuración ML');
   return reasons;
-}
-
-/**
- * Identidad del modelo que la configuración actual implica, comparable con `key.model`.
- *
- * `key.model` publica la ruta del bundle ML cuando el motor lo usó, o `null` cuando no se pidió.
- * Sin modelo declarado la identidad presente es `null`; con el modelo declarado es la ruta que el
- * motor publicó al simular —o el marcador de «declarado sin resultado que lo confirme» si la última
- * simulación no lo consultó—, así que apagar o encender el interruptor cambia la identidad y
- * `staleReasons` marca el resultado como obsoleto en vez de presentarlo como vigente.
- */
-export const MODEL_DECLARED = 'modelo de clasificación declarado, sin simular';
-
-export function modelBasis(useModel: boolean, simulation: Simulation | null): string | null {
-  if (!useModel) return null;
-  return simulation?.key.model ?? MODEL_DECLARED;
 }
 
 /**

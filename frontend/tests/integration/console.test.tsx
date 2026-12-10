@@ -131,7 +131,6 @@ describe('fuentes contra la API real', () => {
       sourceId,
       ref: 'head',
       manifestAgent: true,
-      useModel: false,
     };
     const monitor = await runMonitor(selection);
     expect(monitor.sourceFingerprint).not.toBeNull();
@@ -166,7 +165,6 @@ describe('detalle y explicaciones contra la API real', () => {
       sourceId,
       ref: 'head',
       manifestAgent: true,
-      useModel: false,
     });
     const eventId = monitor.decisions[0]?.eventId ?? '';
     expect(eventId).not.toBe('');
@@ -187,7 +185,7 @@ describe('detalle y explicaciones contra la API real', () => {
     // las distinciones del maestro §2, no el navegador.
     const served = await net.fetch(
       `/api/v1/traffic/evidence?source_id=${encodeURIComponent(sourceId)}` +
-        `&ref=head&manifest_agent=true&use_model=false&event_id=${encodeURIComponent(eventId)}`,
+        `&ref=head&manifest_agent=true&event_id=${encodeURIComponent(eventId)}`,
     );
     const payload: unknown = await served.json();
     const classes =

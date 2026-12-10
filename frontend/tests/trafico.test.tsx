@@ -111,7 +111,7 @@ describe('vista Tráfico · cabecera y tabla', () => {
       'Agente / ámbito',
       'Nombre observado',
       'Categoría',
-      'Score ML',
+      'Prob. IA (ML)',
       'Dirección',
       'Revisión',
     ]);
@@ -465,16 +465,33 @@ describe('detalle del evento · evidencia y explicaciones', () => {
     expect(ml).not.toHaveTextContent('0.0000');
     expect(within(ml).getAllByText('sin dato')).toHaveLength(3);
 
-    // La tabla repite el estado del motor en «Score ML», no una puntuación.
+    // La columna «Prob. IA (ML)» declara `N/D` con el motivo del motor, nunca un cero.
     const table = screen.getByRole('table', { name: 'Eventos y decisiones' });
-    expect(within(table).getAllByText('absent')).toHaveLength(6);
+    const withoutScore = within(table).getAllByText('N/D');
+    expect(withoutScore).toHaveLength(6);
+    expect(withoutScore[0]?.closest('[title]')?.getAttribute('title')).toBe(
+      `Sin puntuación: ${reason}`,
+    );
 
     // El resumen publica el estado ML del cálculo y su motivo, como el baseline.
     const summary = await screen.findByTestId('policy-summary');
     expect(summary).toHaveTextContent('absent: 6');
-    // El motivo lo publica el motor y se repite donde el baseline lo repite: panel de fuente y
-    // resumen, además del detalle del evento.
+    // El motivo lo publica el motor y se repite en el resumen y en el detalle del evento.
     expect(screen.getAllByText(reason).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('la columna «Prob. IA (ML)» pinta la probabilidad y su significado como tooltip', async () => {
+    stubApi({ '/api/v1/traffic/monitor': { body: MONITOR } });
+    renderApp(['/']);
+
+    const table = await screen.findByRole('table', { name: 'Eventos y decisiones' });
+    const firstRow = within(table).getAllByRole('row')[1] as HTMLElement;
+    const cell = within(firstRow).getAllByRole('cell')[9] as HTMLElement;
+    // El número son los dos decimales de la probabilidad que publicó el motor.
+    expect(cell).toHaveTextContent('0.87');
+    expect(cell.querySelector('[title]')?.getAttribute('title')).toBe(
+      'Estimación estadística no calibrada de que el flujo presenta características propias de un agente de IA. Random Forest',
+    );
   });
 
   it('los recuentos por categoría y las facetas son los que publica el motor', async () => {
@@ -509,6 +526,10 @@ describe('detalle del evento · evidencia y explicaciones', () => {
         body: {
           ...MONITOR,
           ml: { states: { ok: 6 }, reasons: [], model_versions: ['e5-2026-01-01'] },
+          ml_probability: {
+            ...MONITOR.ml_probability,
+            model_versions: ['e5-2026-01-01'],
+          },
           decisions: DECISIONS.map((decision) => ({
             ...decision,
             ml: {

@@ -62,23 +62,22 @@ export interface IdentityRow {
 export const IDENTITY_GAP =
   'El contrato no publica ni la identidad del manifiesto v2 ni el instante de carga de la fuente: solo la huella de los eventos, la revisión y el estado del modelo.';
 
-/** Estados ML que el motor publica por evento (`policy.events.MLEvidence`), sin reinterpretar. */
-function modelStateLabel(monitor: MonitorResult, requested: boolean): string | null {
-  const states = Object.entries(monitor.ml.states)
+/**
+ * Estado del clasificador que el cálculo publicó: estados contados y versión del bundle.
+ *
+ * La probabilidad se calcula siempre con el bundle fijo del servidor, así que no hay conmutador
+ * que declarar: se lee el resumen publicado (`ml_probability`) y, si el servidor no lo trae, la
+ * evidencia de las reglas (`ml`). Un cálculo sin estados no publica identidad de modelo.
+ */
+function modelStateLabel(monitor: MonitorResult): string | null {
+  const states = Object.entries(monitor.mlProbability?.states ?? monitor.ml.states)
     .map(([state, amount]) => `${state}: ${amount}`)
     .join(', ');
-  const versions = monitor.ml.modelVersions;
+  const versions = monitor.mlProbability?.modelVersions ?? monitor.ml.modelVersions;
   if (versions.length > 0) {
-    const state = states === '' ? 'ok' : states;
-    return `${state} · bundle ${versions.join(', ')}`;
+    return `${states === '' ? 'ok' : states} · bundle ${versions.join(', ')}`;
   }
-  if (!requested) {
-    return states === '' ? 'no solicitado' : `no solicitado (estado ML: ${states})`;
-  }
-  // Solicitado sin bundle: el motor declara el estado (`absent`, `incompatible`, …) y su motivo.
-  return states === ''
-    ? 'solicitado, sin identidad publicada'
-    : `solicitado · estado ML: ${states}`;
+  return states === '' ? null : states;
 }
 
 /**
@@ -88,13 +87,12 @@ function modelStateLabel(monitor: MonitorResult, requested: boolean): string | n
  * - la **revisión** de política, con el `digest` que el servidor resolvió para ella;
  * - el **modelo de clasificación**, por su estado y versión de bundle;
  *
- * más los dos conmutadores que cambian el cálculo (manifiesto y modelo). Un campo que el
- * resultado no publica queda en `null` y la vista escribe «sin dato».
+ * más el conmutador del manifiesto. Un campo que el resultado no publica queda en `null` y la
+ * vista escribe «sin dato».
  */
 export function identityRows(
   sourceId: string | null,
   monitor: MonitorResult | null,
-  modelRequested: boolean,
 ): readonly IdentityRow[] {
   return [
     { label: 'Fuente publicada', value: sourceId },
@@ -103,7 +101,7 @@ export function identityRows(
     { label: 'Versión de política (digest)', value: monitor?.ref?.digest ?? null },
     {
       label: 'Modelo de clasificación',
-      value: monitor === null ? null : modelStateLabel(monitor, modelRequested),
+      value: monitor === null ? null : modelStateLabel(monitor),
     },
     { label: 'Manifiesto v2', value: null },
   ];
@@ -123,14 +121,14 @@ export function provenanceRow(monitor: MonitorResult | null): string | null {
 /**
  * La clave de caché de este cálculo, escrita para que se pueda comparar con la del servidor.
  *
- * Es la misma tupla que usa `trafficKeys.monitor` (fuente, revisión, manifiesto, modelo) más la
- * identidad resuelta que publica el resultado. Mostrarla es lo que permite ver que un cálculo
- * obsoleto lo es: si cambia la fuente o el digest, esta línea deja de coincidir con la vigente.
+ * Es la misma tupla que usa `trafficKeys.monitor` (fuente, revisión, manifiesto) más la identidad
+ * resuelta que publica el resultado. Mostrarla es lo que permite ver que un cálculo obsoleto lo
+ * es: si cambia la fuente o el digest, esta línea deja de coincidir con la vigente.
  */
 export function cacheKeyOf(
   selection: { readonly sourceId: string; readonly ref: string } | null,
   monitor: MonitorResult | null,
-  switches: { readonly manifestAgent: boolean; readonly useModel: boolean },
+  switches: { readonly manifestAgent: boolean },
 ): string | null {
   if (selection === null) return null;
   const fingerprint = monitor?.sourceFingerprint ?? 'sin calcular';
@@ -141,7 +139,6 @@ export function cacheKeyOf(
     `fuente=${fingerprint}`,
     `revisión=${selection.ref}:${digest}`,
     `manifiesto=${switches.manifestAgent ? 'lab-agent' : 'netns'}`,
-    `modelo=${switches.useModel ? 'solicitado' : 'no solicitado'}`,
   ].join(' · ');
 }
 

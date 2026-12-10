@@ -1,5 +1,11 @@
 import { getJson, postForm, postJson } from './client';
-import { actionCounts, decodeDecisions, type Decision } from './decisions';
+import {
+  actionCounts,
+  decodeDecisions,
+  probabilitySummaryOf,
+  type Decision,
+  type MlProbabilitySummary,
+} from './decisions';
 import type { components } from './generated/schema';
 import { counts, isRecord, numberOf, text } from './narrow';
 import { safeFileName } from './upload';
@@ -16,7 +22,6 @@ export interface MonitorSelection {
   readonly sourceId: string;
   readonly ref: string;
   readonly manifestAgent: boolean;
-  readonly useModel: boolean;
 }
 
 /**
@@ -55,6 +60,13 @@ export interface MonitorResult {
   };
   /** Procedencia que el motor asoció a la fuente (`kind` y sesión del inventario), si la publica. */
   readonly provenance: { readonly kind: string; readonly session: string | null } | null;
+  /**
+   * Resumen de la probabilidad informativa (`ml_probability`), la que se pinta en cada fila.
+   *
+   * Es otro concepto que `ml`: `ml` es la evidencia que consultan las reglas `kind: ml` y esta es
+   * la estimación del clasificador que solo se muestra. `null` si el servidor no la publicó.
+   */
+  readonly mlProbability: MlProbabilitySummary | null;
   /** Etiqueta experimental de la sesión del inventario privado, si la fuente la trae. */
   readonly sessionLabel: string | null;
   readonly revisions: {
@@ -123,6 +135,7 @@ export function monitorResultOf(result: MonitorOut): MonitorResult {
         : [],
     },
     provenance: provenanceOf(extras.provenance),
+    mlProbability: probabilitySummaryOf(extras.ml_probability),
     sessionLabel:
       result.session === null || result.session === undefined
         ? null
@@ -148,7 +161,6 @@ export async function runMonitor(selection: MonitorSelection): Promise<MonitorRe
     source_id: selection.sourceId,
     ref: selection.ref,
     manifest_agent: selection.manifestAgent,
-    use_model: selection.useModel,
   });
   return monitorResultOf(result);
 }
@@ -206,7 +218,6 @@ export async function fetchReplayFrame(
     source_id: selection.sourceId,
     ref: selection.ref,
     manifest_agent: String(selection.manifestAgent),
-    use_model: String(selection.useModel),
     offset: position.toFixed(3),
     speed: String(speed),
   });
@@ -254,7 +265,6 @@ export async function fetchEvidence(
     source_id: selection.sourceId,
     ref: selection.ref,
     manifest_agent: String(selection.manifestAgent),
-    use_model: String(selection.useModel),
     event_id: eventId,
   });
   if (seen?.sourceFingerprint != null) query.set('source_fingerprint', seen.sourceFingerprint);

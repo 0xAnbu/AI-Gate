@@ -177,6 +177,7 @@ function decision(index: number, overrides: Record<string, unknown> = {}) {
         'sin regla ganadora: nada que aplicar',
       ],
     },
+    ml_probability: { probability: 0.87, state: 'ok', reason: '' },
     ...overrides,
   };
 }
@@ -203,6 +204,12 @@ export const MONITOR = {
   mode: 'MONITOR',
   effective_state: 'not_applied',
   ml: { states: { disabled: 6 }, reasons: [], model_versions: [] },
+  ml_probability: {
+    model: 'models/flow-classifier',
+    states: { ok: 6 },
+    reasons: [],
+    model_versions: ['flow-classifier-5'],
+  },
   provenance: null,
   session: null,
   sources: ['synthetic:fixtures/policy/events-lab-e7.json'],
@@ -328,13 +335,28 @@ export const MONITOR_MANY = {
   events: 30,
   actions: { ALLOW: 30 },
   ml: { states: { disabled: 30 }, reasons: [], model_versions: [] },
+  ml_probability: {
+    model: 'models/flow-classifier',
+    states: { ok: 30 },
+    reasons: [],
+    model_versions: ['flow-classifier-5'],
+  },
 };
 
-/** MONITOR con el modelo de clasificación **solicitado** y sin bundle: el motor declara `absent` por evento. */
+/** MONITOR con la probabilidad sin modelo: el motor declara `absent` por evento. */
 export const MONITOR_NO_MODEL = {
   ...MONITOR,
   actions: { ALLOW: 6 },
   ml: {
+    states: { absent: 6 },
+    reasons: [
+      'sin clasificación ML: No hay modelo en models/flow-classifier. Entrena con: make train',
+    ],
+    model_versions: [],
+  },
+  // La probabilidad informativa no tiene bundle: cada fila publica `N/D` con el motivo.
+  ml_probability: {
+    model: null,
     states: { absent: 6 },
     reasons: [
       'sin clasificación ML: No hay modelo en models/flow-classifier. Entrena con: make train',
@@ -352,6 +374,12 @@ export const MONITOR_NO_MODEL = {
       model_threshold: null,
       model_version: null,
       contract_id: null,
+    },
+    ml_probability: {
+      probability: null,
+      state: 'absent',
+      reason:
+        'sin clasificación ML: No hay modelo en models/flow-classifier. Entrena con: make train',
     },
   })),
 };

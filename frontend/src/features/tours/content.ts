@@ -65,11 +65,6 @@ export const TOUR_CATALOG: TourCatalog = {
       view: 'trafico',
     },
     {
-      id: 't-model',
-      label: 'Evidencia ML del modelo de clasificación',
-      view: 'trafico',
-    },
-    {
       id: 't-monitor-ref',
       label: 'Revisión evaluada (MONITOR)',
       view: 'trafico',
@@ -588,18 +583,6 @@ export const TOUR_CATALOG: TourCatalog = {
           target: 'source-panel',
           position: 'left',
           covers: ['t-manifest-agent'],
-        },
-        {
-          id: 't-model',
-          title: 'Evidencia estadística (opcional)',
-          body:
-            'Añade el score del modelo de clasificación a cada flujo. Es evidencia complementaria: no identifica al proceso y nunca bloquea por sí sola.\n\n' +
-            'Si no hay modelo instalado, el motor declara el estado del modelo («absent») y MONITOR sigue funcionando igual.',
-          section: 'Tráfico · fuente',
-          view: 'trafico',
-          target: 'source-use-model',
-          position: 'left',
-          covers: ['t-model'],
         },
         {
           id: 't-monitor-ref',

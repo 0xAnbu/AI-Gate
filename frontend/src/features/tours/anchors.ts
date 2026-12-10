@@ -100,12 +100,6 @@ export const TOUR_ANCHORS: readonly TourAnchor[] = [
     state: 'always',
   },
   {
-    id: 'source-use-model',
-    element: 'Interruptor «Evidencia ML (modelo de clasificación)» del panel de fuente',
-    view: 'trafico',
-    state: 'always',
-  },
-  {
     id: 'summary-panel',
     element: 'Panel «Resumen de decisiones»',
     view: 'trafico',

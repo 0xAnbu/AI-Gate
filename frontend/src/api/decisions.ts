@@ -47,6 +47,19 @@ export interface Ml {
   readonly modelVersion: string | null;
 }
 
+/**
+ * Probabilidad informativa del clasificador Random Forest para una fila (`ml_probability`).
+ *
+ * No decide nada: es la estimación que la consola pinta en la columna «Prob. IA (ML)». `state`
+ * distingue las razones por las que no hay número (`absent`, `incompatible`, `no_features`,
+ * `invalid_input`, `disabled`), y `reason` es el motivo que publica el motor para el `N/D`.
+ */
+export interface MlProbability {
+  readonly probability: number | null;
+  readonly state: string;
+  readonly reason: string;
+}
+
 export interface Enforcement {
   readonly state: string;
   readonly networkEffect: boolean;
@@ -92,6 +105,8 @@ export interface Decision {
   readonly observed: Observed;
   readonly scope: Scope;
   readonly ml: Ml;
+  /** Probabilidad informativa del bundle fijo del servidor; `ml` es la evidencia de las reglas. */
+  readonly mlProbability: MlProbability;
   readonly revision: string | null;
   readonly action: string;
   readonly basis: string;
@@ -172,6 +187,50 @@ function mlOf(raw: unknown): Ml {
   };
 }
 
+/**
+ * Lo que la consola publica cuando la fila no trae probabilidad: el mismo valor que usa el motor
+ * (`api.NO_PROBABILITY`), para no inventar un cero que parezca medición.
+ */
+const NO_PROBABILITY: MlProbability = {
+  probability: null,
+  state: 'no_features',
+  reason: 'sin puntuación para este evento',
+};
+
+/** `ml_probability` de una fila: número y motivo tal como los publica el motor. */
+export function probabilityOf(raw: unknown): MlProbability {
+  if (!isRecord(raw)) return NO_PROBABILITY;
+  return {
+    probability: numberOf(raw.probability),
+    state: text(raw.state, 'desconocido'),
+    reason: text(raw.reason),
+  };
+}
+
+/**
+ * Resumen de la probabilidad informativa que acompaña a la respuesta de MONITOR y de SIMULATE.
+ *
+ * Es el agregado del cálculo —modelo, estados contados y motivos—; el mapa por evento no viaja,
+ * porque cada fila lleva ya el suyo. `null` cuando la respuesta no publica resumen (SIMULATE sin
+ * fuente de datos, o un servidor anterior al campo).
+ */
+export interface MlProbabilitySummary {
+  readonly model: string | null;
+  readonly states: Readonly<Record<string, number>>;
+  readonly reasons: readonly string[];
+  readonly modelVersions: readonly string[];
+}
+
+export function probabilitySummaryOf(raw: unknown): MlProbabilitySummary | null {
+  if (!isRecord(raw)) return null;
+  return {
+    model: nullableText(raw.model),
+    states: counts(raw.states),
+    reasons: strings(raw.reasons),
+    modelVersions: strings(raw.model_versions),
+  };
+}
+
 function enforcementOf(raw: unknown): Enforcement {
   const enforcement = record(raw);
   return {
@@ -221,6 +280,7 @@ export function decisionOf(raw: unknown): Decision | null {
     observed: observedOf(view.observed),
     scope: scopeOf(view.scope),
     ml: mlOf(view.ml),
+    mlProbability: probabilityOf(view.ml_probability),
     revision: nullableText(view.revision),
     action,
     basis: text(view.basis),

@@ -58,7 +58,10 @@ export function SummaryPanel({ monitor, shown }: SummaryPanelProps) {
           { label: 'Revisión', value: revisionLabel(monitor.revisions.revision) },
           {
             label: 'Estado ML',
-            value: Object.entries(monitor.ml.states)
+            // El resumen nuevo (`ml_probability`) cuenta los estados de la probabilidad
+            // informativa; sin él —un servidor anterior al campo— se mantiene la evidencia de las
+            // reglas (`ml.states`), que es lo que publicaba antes.
+            value: Object.entries(monitor.mlProbability?.states ?? monitor.ml.states)
               .map(([state, amount]) => `${state}: ${amount}`)
               .join(', ') || <Absent />,
           },

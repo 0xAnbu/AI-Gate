@@ -155,9 +155,15 @@ describe('reconciliación pasos ejecutables + pendientes', () => {
     // elemento real. T08 cierra igual su ámbito: sus trece pasos (borrador, editor y conflicto) ya
     // tienen anclaje en el shell, así que deja de tener pasos pendientes. Se afirma en vez de
     // excluir a los cerrados de la comparación, que habría dado por bueno cualquier reparto nuevo.
+    // T06 conserva un solo paso: el interruptor de evidencia ML del baseline ya no existe —la
+    // probabilidad la publica siempre el servidor con su bundle fijo—, así que su paso espera a un
+    // control que nadie va a publicar y no se ejecuta contra un anclaje ficticio.
     const owners = new Set(PENDING_STEPS.map((step) => step.owner));
-    for (const closed of ['T06', 'T07', 'T09', 'T10'] as const)
+    for (const closed of ['T07', 'T09', 'T10', 'T11'] as const)
       expect(owners.has(closed)).toBe(false);
+    expect(PENDING_STEPS.filter((step) => step.owner === 'T06').map((step) => step.stepId)).toEqual(
+      ['t-model'],
+    );
     // T08 no conserva ningún paso por falta de anclaje o de funcionalidad: sus doce pasos de
     // borrador y editor ya se ejecutan. Solo queda `r-conflict`, y por un motivo que no es un
     // hueco de este ticket: el aviso de conflicto solo existe después de un 409 real y el motor
@@ -179,12 +185,7 @@ describe('reconciliación pasos ejecutables + pendientes', () => {
     expect(PENDING_STEPS.filter((step) => step.owner === 'T11')).toEqual([]);
     expect([...owners].toSorted()).toEqual(
       OWNERS.filter(
-        (owner) =>
-          owner !== 'T06' &&
-          owner !== 'T07' &&
-          owner !== 'T09' &&
-          owner !== 'T10' &&
-          owner !== 'T11',
+        (owner) => owner !== 'T07' && owner !== 'T09' && owner !== 'T10' && owner !== 'T11',
       ).toSorted(),
     );
   });
@@ -295,13 +296,14 @@ describe('catálogo ejecutable', () => {
   });
 
   it('el catálogo no conoce anclajes que el shell no publique', () => {
-    // El inventario de anclajes no se toca desde el contenido: 43 exactos (los 29 de T04/T05, los
-    // dos que publica T06 en los controles que ancla —`source-use-model` y `events-time-filter`—,
-    // los nueve de T08 —la tira de métricas de Reglas, la selección de regla con sus dos acciones
-    // y el editor con sus cuatro anclajes— y los tres de T09: el panel de impacto, el del plan y
-    // la tabla de traducibilidad de la simulación). El diálogo de conflicto no se publica: el
-    // aviso solo existe tras un 409 real y un paso no puede provocarlo, así que su paso sigue
-    // pendiente.
+    // El inventario de anclajes no se toca desde el contenido: 60 exactos (los 29 de T04/T05, el
+    // que publica T06 en el control que ancla —`events-time-filter`—, los nueve de T08 —la tira de
+    // métricas de Reglas, la selección de regla con sus dos acciones y el editor con sus cuatro
+    // anclajes— y los tres de T09: el panel de impacto, el del plan y la tabla de traducibilidad
+    // de la simulación). El conmutador de evidencia ML del baseline ya no existe —la probabilidad
+    // la publica siempre el servidor—, así que su paso queda pendiente con su anclaje declarado. El
+    // diálogo de conflicto tampoco se publica: el aviso solo existe tras un 409 real y un paso no
+    // puede provocarlo, así que su paso sigue pendiente.
     // T10 publica los trece del ámbito de aplicación e historial: el panel de estado del helper y
     // su botón, las operaciones pendientes con su acción Resolver, la confirmación preparada con
     // su reconocimiento de retirada total, la revinculación del namespace, los dos selectores de
@@ -310,7 +312,7 @@ describe('catálogo ejecutable', () => {
     // que ejecuta las sondas, la evidencia completa y el panel de la última operación.
     // La simulación publica además la zona de carga de eventos (`sim-upload`): cargar datos es una
     // capacidad de esa vista, aunque ningún paso del recorrido la señale todavía.
-    expect(TOUR_ANCHORS).toHaveLength(61);
+    expect(TOUR_ANCHORS).toHaveLength(60);
     for (const { step } of CATALOG_STEPS) {
       if (step.target === null) continue;
       expect(TOUR_ANCHORS.some((anchor) => anchor.id === step.target)).toBe(true);

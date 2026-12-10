@@ -96,6 +96,14 @@ Todo `services/` y `facade.Console` se prueba sin interfaz (`tests/unit/test_app
 
 La clave elegida en la web se revalida contra esa lista (una ruta forjada → error).
 
+**Prob. IA (ML).** La tabla de eventos trae una columna con la probabilidad de la clase `agent-like`
+que publica el clasificador sobre cada flujo con features del artefacto: se calcula **siempre** con el
+bundle fijo del servidor, sin conmutador que activar. Es **informativa**: no entra en el motor, no
+cambia ninguna decisión y no se usa para aplicar nada (D-039, D-086). Se muestra con dos decimales
+(`0.87`); cuando no hay puntuación se publica `N/D` y el tooltip dice el motivo real (modelo ausente,
+incompatible, features insuficientes…). La misma columna, con el mismo número para el mismo flujo,
+está en la tabla de Simulación.
+
 **Resumen.** Tres tarjetas: flujos observados (total y filtrado; unidad = flujo completado),
 **decisiones** BLOCK («decisión de política, no bloqueo efectivo») y REVIEW/ALERT. Paneles con
 distribución por decisión y categoría, revisión evaluada, estado ML, intervalo y huella de la fuente.
