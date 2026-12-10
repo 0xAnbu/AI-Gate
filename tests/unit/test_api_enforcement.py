@@ -691,8 +691,17 @@ def test_an_unknown_or_malformed_confirmation_read_is_a_contract_error(
     assert malformed.json()["error"]["code"] in {"not_found", "validation_failed"}
 
 
+def _raise_if_failed(future) -> None:
+    """Si el envío en curso murió, su motivo real en vez de «no llegó a empezar»."""
+    if future.done() and future.exception() is not None:
+        raise future.exception()
+
+
 def test_a_confirmation_read_during_a_concurrent_confirm_sees_one_consistent_state(
-    helper_client: TestClient, helper_headers: dict[str, str], helper: FakeHelper
+    helper_client: TestClient,
+    helper_client_factory,
+    helper_headers: dict[str, str],
+    helper: FakeHelper,
 ) -> None:
     """La lectura no interfiere con el envío en curso ni duplica la operación."""
     _refresh(helper_client, helper_headers)
@@ -702,13 +711,14 @@ def test_a_confirmation_read_during_a_concurrent_confirm_sees_one_consistent_sta
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         sending = pool.submit(
-            helper_client.post,
+            helper_client_factory().post,
             "/api/v1/enforcement/confirm",
             json={"confirmation_id": confirmation["id"]},
             headers=helper_headers,
         )
         deadline = time.monotonic() + 5
         while not helper.executed and time.monotonic() < deadline:
+            _raise_if_failed(sending)
             time.sleep(0.01)
         assert helper.executed, "el envío no llegó a empezar"
         reading = helper_client.get(f"/api/v1/confirmations/{confirmation['id']}")

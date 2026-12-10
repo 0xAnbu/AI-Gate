@@ -183,8 +183,17 @@ def test_reads_write_nothing_and_never_reach_the_helper(
 # --- idempotencia, concurrencia y respuesta perdida -----------------------------------
 
 
+def _raise_if_failed(future) -> None:
+    """Si el envío en curso murió, su motivo real en vez de «no llegó a empezar»."""
+    if future.done() and future.exception() is not None:
+        raise future.exception()
+
+
 def test_concurrent_confirmations_dispatch_only_one_request(
-    helper_client: TestClient, helper_headers: dict[str, str], helper: FakeHelper
+    helper_client: TestClient,
+    helper_client_factory,
+    helper_headers: dict[str, str],
+    helper: FakeHelper,
 ) -> None:
     """Dos pestañas confirmando a la vez: una petición, una operación."""
     confirmation = _prepare(helper_client, helper_headers)
@@ -193,16 +202,17 @@ def test_concurrent_confirmations_dispatch_only_one_request(
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(
-            helper_client.post,
+            helper_client_factory().post,
             "/api/v1/enforcement/confirm",
             json={"confirmation_id": confirmation["id"]},
             headers=helper_headers,
         )
         deadline = time.monotonic() + 5
         while not helper.executed and time.monotonic() < deadline:
+            _raise_if_failed(first)
             time.sleep(0.01)
         assert helper.executed, "el primer envío no llegó a empezar"
-        second = helper_client.post(
+        second = helper_client_factory().post(
             "/api/v1/enforcement/confirm",
             json={"confirmation_id": confirmation["id"]},
             headers=helper_headers,
