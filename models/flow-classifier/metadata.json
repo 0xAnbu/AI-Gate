@@ -1,0 +1,109 @@
+{
+  "bundle_format": 1,
+  "classes": [
+    0,
+    1
+  ],
+  "code_version": {
+    "git_head": "aeac639cdf8c46abb39553cc443c86b8c890d0e7",
+    "package": "0.1.0",
+    "src_modified": true
+  },
+  "created_at_utc": "2026-12-05T23:27:52Z",
+  "decision_rule": "clase 1 si score >= threshold",
+  "estimator": "random_forest",
+  "estimator_params": {
+    "class": "RandomForestClassifier",
+    "params": {
+      "bootstrap": true,
+      "ccp_alpha": 0.0,
+      "class_weight": null,
+      "criterion": "gini",
+      "max_depth": 8,
+      "max_features": "sqrt",
+      "max_leaf_nodes": null,
+      "max_samples": null,
+      "min_impurity_decrease": 0.0,
+      "min_samples_leaf": 3,
+      "min_samples_split": 2,
+      "min_weight_fraction_leaf": 0.0,
+      "monotonic_cst": null,
+      "n_estimators": 300,
+      "n_jobs": 1,
+      "oob_score": false,
+      "random_state": 20261205,
+      "verbose": 0,
+      "warm_start": false
+    }
+  },
+  "files": {
+    "evaluation.json": "17793d41fd7ba11d34c7637bf38058c8fbda38ed9079ece88e6cbfb4ac4e5a42",
+    "model.joblib": "7642d40f828abe3a66c8171b5e56707a6c7b45197c7643b8eafeb3622026dec9",
+    "splits.tsv": "ca26e21aa3eabe69436da9588daa9f437e048158ffdf2870179b6050ed510f0d"
+  },
+  "input_contract": {
+    "artifact_version": 1,
+    "contract_id": "bf9fc21db0d16ed4",
+    "dtypes": {
+      "bytes_ratio": "float64",
+      "duration": "float64",
+      "flows_per_60s": "int64",
+      "orig_bytes": "int64",
+      "orig_pkts": "int64",
+      "packets_per_second": "float64",
+      "packets_ratio": "float64",
+      "resp_bytes": "int64",
+      "resp_pkts": "int64",
+      "unique_destinations_60s": "int64",
+      "unique_ports_60s": "int64"
+    },
+    "model_features": [
+      "duration",
+      "orig_pkts",
+      "resp_pkts",
+      "orig_bytes",
+      "resp_bytes",
+      "bytes_ratio",
+      "packets_ratio",
+      "packets_per_second",
+      "flows_per_60s",
+      "unique_destinations_60s",
+      "unique_ports_60s"
+    ],
+    "row_unit": "flujo completado de conn.log con ventanas retrospectivas de su sesión",
+    "unset_policy": "unset → 0 en duration, bytes y paquetes; registrado en unset_raw",
+    "window_seconds": 60
+  },
+  "libraries": {
+    "joblib": "1.6.0",
+    "numpy": "2.5.4",
+    "pandas": "3.1.1",
+    "python": "3.14.8",
+    "scikit-learn": "1.9.1",
+    "scipy": "1.18.1"
+  },
+  "model_version": "7642d40f828abe3a",
+  "positive_class": 1,
+  "producer": "aigate.models.train",
+  "score_semantics": "predict_proba de la clase 1 (AGENT_ASSOCIATED_SESSION heredada por flujo) del estimador; sin calibrar; mide parecido con flujos de sesiones de agente del experimento E3, no identifica proceso, proveedor ni autor; clase 1 si score >= threshold",
+  "self_check": {
+    "rows": "aigate.models.inference.SELF_CHECK_ROWS",
+    "scores": [
+      0.9585941910836446,
+      0.0018068950010611895,
+      0.8374276533651536
+    ]
+  },
+  "threshold": 0.5,
+  "training": {
+    "assignment_fingerprint": "ca26e21aa3eabe69436da9588daa9f437e048158ffdf2870179b6050ed510f0d",
+    "dev_flows": 982,
+    "dev_sessions": 66,
+    "e4_content_fingerprint": "037c8daab91979df6633e1a08d7116414b8b63704d2ad2e75de81f9c4b141db1",
+    "e4_features_sha256": "c77a0b6917f6994bf3f2e26bf95b6c8cde47f27d441815a5d825146b4df281ea",
+    "fit_on": "todas las sesiones de desarrollo",
+    "protocol_version": 1,
+    "seed": 20261205
+  },
+  "weighting": "session"
+}
