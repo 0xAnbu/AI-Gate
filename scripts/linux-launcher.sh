@@ -12,9 +12,9 @@
 #   2. comprueba el puerto de la consola (si ya responde la de este checkout, no duplica);
 #   3. crea `.venv` si no existe y reutiliza el existente: instala `requirements-dev.txt`
 #      y el paquete en modo editable únicamente si cambian o el entorno está incompleto;
-#   4. verifica el artefacto de la consola (manifiesto, hashes y vigencia): si falta o no
-#      coincide con su manifiesto, no arranca y explica cómo recuperarlo; si las fuentes del
-#      frontend son más nuevas que la compilación, avisa y sigue con lo compilado;
+#   4. asegura el artefacto de la consola (manifiesto, hashes y vigencia): si falta, no
+#      coincide con su manifiesto o las fuentes son más nuevas, lo construye con Node >= 22
+#      (sólo para construir) y lo vuelve a verificar; el servidor nunca compila;
 #   5. comprueba las herramientas de sistema `zeek`, `tcpdump` e `ip` (y avisa de `nft`),
 #      con instrucciones para instalarlas — no instala nada ni pide sudo;
 #   6. inicializa los almacenes locales `var/policy` y `var/console` con el código del motor
@@ -24,7 +24,8 @@
 #      en 127.0.0.1:<puerto> y anuncia la URL.
 #
 # Node no participa en el arranque: el artefacto se sirve ya compilado. Node sólo hace falta
-# para construirlo (`make bundle`), una tarea de desarrollo que este comando no ejecuta.
+# para construir el artefacto, y eso es lo que hace este comando cuando falta o no está vigente
+# — la misma tarea que `make bundle`, sin un segundo procedimiento.
 #
 # Privilegios: este comando NO usa sudo, NO pide contraseña y NO aplica ninguna regla de
 # red (ni nftables, ni sysctl, ni interfaces, ni /sys/fs/cgroup). La preparación
@@ -50,6 +51,8 @@ readonly DEMO_SCRIPT="$REPO/scripts/demo_walkthrough.py"
 #: Salud del servidor único (API versionada). La identidad y la versión viajan en el cuerpo.
 readonly HEALTH_PATH="/api/v1/system/health"
 readonly MIN_PYTHON="3.14"
+#: Versión mínima de Node para construir el artefacto de la consola (frontend/package.json).
+readonly MIN_NODE=22
 #: Códigos de `python -m aigate.api --check-bundle` (invocado con el intérprete del `.venv`).
 readonly BUNDLE_MISSING=3
 readonly BUNDLE_INCOMPATIBLE=4
@@ -267,33 +270,72 @@ prepare_demo() {
 # --- artefacto de la consola -------------------------------------------------------------------
 
 # Integridad (manifiesto ↔ ficheros) y vigencia (fuentes ↔ built_at) del artefacto compilado.
-# Ausente o incoherente: no se arranca nada, con el motivo y la recuperación a la vista.
-# Obsoleto: se sigue con lo compilado, avisando — el arranque no compila ni usa Node.
-check_bundle() {
-    local output status
+# Si falta, no cuadra con su manifiesto o quedó obsoleto, se construye aquí con el usuario
+# ordinario (Node ≥ 22, sólo para construir) y se vuelve a verificar: el servidor nunca compila.
+BUNDLE_OUTPUT=""
+BUNDLE_STATUS=0
+#: ¿Se reconstruyó el artefacto en esta ejecución? Sirve para avisar de que una consola ya en
+#: marcha sigue sirviendo el anterior.
+BUNDLE_REBUILT=0
+
+probe_bundle() {
     set +e
-    output="$("$PY" -m aigate.api --check-bundle 2>&1)"
-    status=$?
+    BUNDLE_OUTPUT="$("$PY" -m aigate.api --check-bundle 2>&1)"
+    BUNDLE_STATUS=$?
     set -e
-    case "$status" in
+}
+
+build_bundle() {
+    command -v npm >/dev/null 2>&1 ||
+        die "no encuentro npm: el artefacto de la consola hay que construirlo y eso exige
+       Node >= $MIN_NODE con npm (docs/OPERATIONS.md §2). Instálalo como administrador,
+       p. ej. 'sudo apt install nodejs npm', y repite este comando."
+    local major
+    major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || printf '0')"
+    [[ $major =~ ^[0-9]+$ ]] && ((major >= MIN_NODE)) ||
+        die "Node $(node -v 2>&1) no puede construir el artefacto: hace falta >= $MIN_NODE
+       (frontend/package.json, engines). Instálalo como administrador y repite este comando."
+    log "construyendo el artefacto de la consola con Node $(node -v): npm ci + npm run build"
+    (
+        cd "$REPO/frontend" || exit 1
+        npm ci --silent && npm run build
+    ) ||
+        die "la construcción del artefacto del frontend falló (ver el error anterior).
+       Recuperación: comprueba la red hacia el registro npm y repite; si el árbol quedó a medias,
+       bórralo con 'rm -rf frontend/node_modules frontend/dist' y vuelve a ejecutar este comando."
+    log "artefacto de la consola construido en frontend/dist"
+}
+
+ensure_bundle() {
+    probe_bundle
+    case "$BUNDLE_STATUS" in
+        0) ;;
+        "$BUNDLE_MISSING" | "$BUNDLE_INCOMPATIBLE" | "$BUNDLE_STALE")
+            printf '%s\n' "$BUNDLE_OUTPUT" | sed 's/^/       /' >&2
+            log "artefacto de la consola no válido (código $BUNDLE_STATUS): lo construyo antes de arrancar"
+            build_bundle
+            BUNDLE_REBUILT=1
+            probe_bundle
+            ;;
+        *)
+            die "la comprobación del artefacto de la consola falló (código $BUNDLE_STATUS):
+$(printf '%s\n' "$BUNDLE_OUTPUT" | sed 's/^/       /')"
+            ;;
+    esac
+    case "$BUNDLE_STATUS" in
         0)
-            log "artefacto de la consola: íntegro y vigente ($(printf '%s\n' "$output" | grep '^files:' | cut -d' ' -f2) ficheros verificados)"
+            log "artefacto de la consola: íntegro y vigente ($(printf '%s\n' "$BUNDLE_OUTPUT" | grep '^files:' | cut -d' ' -f2) ficheros verificados)"
             ;;
         "$BUNDLE_STALE")
-            warn "artefacto de la consola OBSOLETO: las fuentes del frontend cambiaron después de compilarlo."
-            printf '%s\n' "$output" | sed -n 's/^stale: /       fuente más nueva: /p' >&2
-            warn "arranco con el artefacto compilado que hay. Para publicar los cambios:
-       make bundle   (compila el frontend; Node sólo se usa para construir, nunca al arrancar)"
+            warn "artefacto de la consola OBSOLETO incluso tras construirlo: las fuentes del frontend cambiaron durante la construcción."
+            printf '%s\n' "$BUNDLE_OUTPUT" | sed -n 's/^stale: /       fuente más nueva: /p' >&2
+            warn "arranco con el artefacto compilado que hay. Para publicar los cambios: make bundle"
             ;;
-        "$BUNDLE_MISSING" | "$BUNDLE_INCOMPATIBLE")
-            printf '%s\n' "$output" | sed 's/^/       /' >&2
+        *)
+            printf '%s\n' "$BUNDLE_OUTPUT" | sed 's/^/       /' >&2
             die "no arranco sin la consola compilada (motivo arriba).
        Recuperación: instala la versión empaquetada de AIGate, o reconstruye el artefacto de
        este checkout con 'make bundle' (Node sólo para construir; el arranque no usa Node)."
-            ;;
-        *)
-            die "la comprobación del artefacto de la consola falló (código $status):
-$(printf '%s\n' "$output" | sed 's/^/       /')"
             ;;
     esac
 }
@@ -332,6 +374,10 @@ check_port() {
         log "la consola de este checkout ya está en marcha (pid $pid):"
         log "  http://127.0.0.1:$PORT   (salud: http://127.0.0.1:$PORT$HEALTH_PATH)"
         log "no arranco una segunda instancia. Para pararla: kill $pid (o Ctrl-C en su terminal)."
+        if ((BUNDLE_REBUILT)); then
+            warn "acabo de reconstruir el artefacto: la consola en marcha sigue sirviendo el
+       anterior. Reiníciala para servirlo ('kill $pid' y vuelve a ejecutar)."
+        fi
         log "para regenerar la captura de demo con la consola parada: --force-demo"
         exit 0
     fi
@@ -401,9 +447,9 @@ read_os_release
 log "sistema: $OS_NAME ($(uname -sr))"
 log "checkout: $REPO"
 
-check_port
 ensure_env
-check_bundle
+ensure_bundle
+check_port
 check_system_tools
 init_stores
 prepare_demo

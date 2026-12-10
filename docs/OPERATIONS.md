@@ -79,6 +79,13 @@ sockets raw (`tcpdump`, `nmap -sS`) siguen sin estar disponibles — ver §9.
 | `/opt` de root y no escribible por terceros | Raíz administrativa protegida |
 | Cuenta ordinaria con `/run/user/<uid>` | Ejecuta la consola, el fixture del agente y los agentes reales |
 
+El artefacto de la consola (`frontend/dist`, con su manifiesto `aigate-build.json`) es un producto
+**derivado**: `dist/` está en `.gitignore`, así que no viaja en ningún clon —ni el ordinario ni la
+copia protegida de `/opt`. La preparación (`scripts/linux-launcher.sh --prepare`) lo construye como
+el usuario autorizado (`npm ci` + `npm run build`) cuando falta, no cuadra con su manifiesto o quedó
+obsoleto, y solo entonces usa Node; el servidor nunca compila ni necesita Node. `make bundle` fuerza
+la misma construcción a mano.
+
 ### Primera ejecución: qué confía en qué
 
 `sudo ./linux-aigate.sh up --user kali` desde un checkout del operador es el **único** momento en

@@ -406,8 +406,12 @@ def test_linux_launcher_starts_the_single_server_without_node() -> None:
     assert 'exec "$PY" -m aigate.api' in script
     assert not (REPO / "src" / "aigate" / "dashboard").exists()
     assert 'HEALTH_PATH="/api/v1/system/health"' in script
-    # Node no participa en el arranque: ni como orden ni en una sustitución de proceso.
-    assert re.search(r"(?m)^\s*(exec\s+)?(node|npm|npx)\b", script) is None
+    # Node solo **construye** el artefacto: fuera de `build_bundle` no hay ninguna invocación, así
+    # que el arranque del servidor nunca lo necesita.
+    build = re.search(r"(?ms)^build_bundle\(\) \{.*?^\}", script)
+    assert build is not None and "npm ci" in build.group(0)
+    outside = script[: build.start()] + script[build.end() :]
+    assert re.search(r"(?m)^\s*(exec\s+)?(node|npm|npx)\b", outside) is None
     assert "--check-bundle" in script
     # El launcher sí se niega a arrancar sin consola: ahí vive el contrato del usuario final.
     assert "BUNDLE_MISSING=3" in script
