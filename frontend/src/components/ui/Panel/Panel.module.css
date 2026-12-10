@@ -11,9 +11,9 @@
   box-shadow: var(--shadow-panel);
   background-color: var(--color-surface-raised);
   background-image: var(--panel-overlay), var(--panel-texture);
-  background-size:
+  /* background-size:
     100% 100%,
-    var(--panel-texture-size);
+    var(--panel-texture-size); */
   background-position: center, var(--texture-position-panel);
   background-repeat: no-repeat;
 }
@@ -44,9 +44,9 @@
   padding: 15px 18px 13px;
   border-bottom: 1px solid var(--color-line);
   background-image: var(--overlay-panel-head), var(--texture-panel-side);
-  background-size:
+  /* background-size:
     100% 100%,
-    var(--texture-size-panel-head);
+    var(--texture-size-panel-head); */
   background-position: center, var(--panel-head-position);
   background-repeat: no-repeat;
   border-radius: var(--radius-panel) var(--radius-panel) 0 0;

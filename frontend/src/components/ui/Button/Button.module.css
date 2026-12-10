@@ -18,9 +18,9 @@
   cursor: pointer;
   background-color: var(--color-surface-field);
   background-image: var(--overlay-button), var(--texture-button);
-  background-size:
+  /* background-size:
     100% 100%,
-    var(--texture-size-button);
+    var(--texture-size-button); */
   background-position: center, var(--texture-position-button);
   box-shadow: var(--shadow-button);
   transition: var(--transition-properties);

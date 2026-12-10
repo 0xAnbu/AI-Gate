@@ -68,7 +68,7 @@
   border-radius: var(--radius-callout);
   color: var(--color-ink-on-texture);
   background-image: var(--overlay-card), var(--texture-card);
-  background-size: 100%, 270px;
+  /*background-size: 100%, 270px;*/
   background-position:
     center,
     14% 75%;

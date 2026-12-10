@@ -22,10 +22,10 @@
   z-index: -1;
   pointer-events: none;
   background-image: var(--overlay-hero), var(--texture-card);
-  background-size:
+  /* background-size:
     100% 100%,
     100% 100%,
-    var(--texture-size-hero);
+    var(--texture-size-hero); */
   background-position: center, center, var(--texture-position-hero);
   background-repeat: no-repeat;
 }
